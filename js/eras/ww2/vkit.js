@@ -98,15 +98,20 @@ function paintScheme(name, seed, n, opt = {}) {
   }
   // Wintertarnung: Kalkanstrich mit Pinselstrichen, Grundfarbe scheint an Kanten/Abrieb durch
   if (opt.winter) {
-    x.globalAlpha = 0.92;
-    for (let i = 0; i < 520; i++) {
-      x.fillStyle = r() < 0.7 ? '#dcdfd9' : '#c9cdc6';
-      const px = r() * n, py = r() * n, w = (30 + r() * 70) * k, h = (6 + r() * 10) * k, a = (r() - 0.5) * 0.5;
+    // deckender Kalkanstrich, feine Pinselstreifen, abgeriebene Stellen mit durchscheinender Grundfarbe
+    x.fillStyle = 'rgba(221,223,216,0.9)'; x.fillRect(0, 0, n, n);
+    for (let i = 0; i < 260; i++) {
+      x.fillStyle = r() < 0.5 ? `rgba(240,241,236,${0.25 + r() * 0.35})` : `rgba(196,200,192,${0.2 + r() * 0.3})`;
+      const px = r() * n, py = r() * n, w = (40 + r() * 120) * k, h = (2 + r() * 4) * k, a = (r() - 0.5) * 0.35;
       tiled(n, (ox, oy) => { if (px + ox < -w || px + ox > n + w || py + oy < -w || py + oy > n + w) return; x.save(); x.translate(px + ox, py + oy); x.rotate(a); x.fillRect(-w / 2, -h / 2, w, h); x.restore(); });
     }
-    x.globalAlpha = 1;
-    // abgeriebene Stellen
-    for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(70,72,52,${0.25 + r() * 0.35})`; const px = r() * n, py = r() * n; tiled(n, (ox, oy) => { blob(x, r, n, px + ox, py + oy, (4 + r() * 12) * k, 0.6); x.fill(); }); }
+    soft(x, 2 * k);
+    for (let i = 0; i < 34; i++) {
+      x.fillStyle = S.base; x.globalAlpha = 0.35 + r() * 0.45;
+      const px = r() * n, py = r() * n, rad = (5 + r() * 22) * k;
+      tiled(n, (ox, oy) => { blob(x, r, n, px + ox, py + oy, rad, 0.5); x.fill(); });
+    }
+    soft(x, 0); x.globalAlpha = 1;
   }
   // Zimmerit (nur angedeutet): feine senkrechte Riefen in Reihen
   if (opt.zim) {

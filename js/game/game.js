@@ -72,6 +72,7 @@ import { UNIT_TYPES } from './unitTypes.js';
 import { bridgeDecor, setBuildingDamage, buildingFxPoint, buildingClass } from './models.js';
 import { vrand as rand, vrandom, clamp, srand, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 import { batchHouses } from './housebatch.js'; // V3-R2: Gebäude je Viertel zusammenführen
+import { setTextureQuality } from '../engine/textures.js'; // V4-BLD: Auflösung/Normalenkarten der Gebäudetexturen je Qualitätsstufe
 
 export const TEAMS = ['UA', 'RU'];
 export const otherTeam = (t) => (t === 'UA' ? 'RU' : t === 'RU' ? 'UA' : null);
@@ -169,6 +170,7 @@ export class Game {
     this.logistics = mission.logistics === true;
     this.charges = [];
     const q = this.settings.quality;
+    setTextureQuality(q); // V4-BLD
     const map = mission.map;
     this.terrain = new Terrain(map, q);
     // Spieler: explizit übergeben > Mission > zuvor per setupPlayers gesetzt > Kampagnen-Standard

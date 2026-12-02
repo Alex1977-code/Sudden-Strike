@@ -126,7 +126,7 @@ export class Atmosphere {
     const h = gr.hemi, s = gr.sun;
     _a.copy(h.color).multiplyScalar(h.intensity * 1.05);
     _b.copy(s.color).multiplyScalar(s.intensity * 0.2);
-    _a.add(_b).multiplyScalar(0.2);
+    _a.add(_b).multiplyScalar(0.26);
     const day = gr.night ? 0 : THREE.MathUtils.clamp(s.intensity / 2, 0, 1);
     _b.setRGB(1, 1, 1).lerp(AIR_TINT, day);
     _a.multiply(_b);
@@ -138,10 +138,10 @@ export class Atmosphere {
     HF.p1.x = D * 0.25; HF.p1.y = D * 0.6;
     // Bodennebel
     const g = THREE.MathUtils.clamp(this.ground, 0, 1.2);
-    HF.p0.x = g > 0.005 ? 0.032 * g : 0;
+    HF.p0.x = g > 0.005 ? 0.045 * g : 0;
     HF.p0.y = 6 + 10 * g;
     HF.p0.z = this.y0;
-    HF.p1.w = 0.5 + 0.12 * g;
+    HF.p1.w = 0.55 + 0.15 * g;
     HF.p2.w = this.windAng;
     HF.p3.w = g;
     // Streulicht zur Sonne (nur bei sichtbarer Sonne)
@@ -291,6 +291,6 @@ export class FogBanks {
     const cx = cam.position.x + _v.x * t, cz = cam.position.z + _v.z * t;
     U.uC.value.set(Math.round(cx / cell) * cell, Math.round(cz / cell) * cell, S, 0);
     U.uP.value.set(atmo.t, Math.min(0.38, 0.12 + 0.3 * g), 0, 0);
-    U.uCol.value.copy(atmo.color).multiplyScalar(1.12);
+    U.uCol.value.copy(atmo.color).multiplyScalar(1.25);
   }
 }

@@ -139,7 +139,7 @@ export function t72(side, variant = 't72', o = {}) {
   VK.ant(t, -0.9, 0.55, -1.25, 2.2, -0.08);
   if (VK.det(2)) for (const s of [-1, 1]) VK.stow(t, s * 1.05, 0.25, -1.45, 0.7, 0.4, 0.5, cam, s * 0.6);
   // Käfig gegen Drohnen („Cope Cage“) – nur T-72
-  if (!t90 && o.cage !== false && VK.det(1)) {
+  if (!t90 && o.cage !== false && VK.det(2)) {
     const c = grp(t, 0, 0, -0.1);
     for (const s of [-1, 1]) for (const z of [-1.3, 0.9]) pcyl(c, 0.03, 0.03, 0.9, V.cage, s * 1.3, 0.85, z, 0, 0, s * 0.25, 4);
     for (let i = 0; i < 6; i++) pbox(c, 0.05, 0.04, 2.8, V.cage, -1.25 + i * 0.5, 1.28, -0.2, 0, 0, 0, 0.005);

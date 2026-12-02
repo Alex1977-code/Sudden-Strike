@@ -299,7 +299,7 @@ export const ERA_PAIRINGS = {
     },
     armies: {
       armor: {
-        UA: A(['ww2_sherman', 2], ['ww2_churchill', 1], ['ww2_firefly', 1], ['ww2_carrier', 1], ['ww2_uk_rifle', 4], ['ww2_uk_piat', 1], ['ww2_uk_bren', 1], ['ww2_uk_engineer', 1], ['ww2_uk_officer', 1]),
+        UA: A(['ww2_cromwell', 1], ['ww2_sherman', 1], ['ww2_churchill', 1], ['ww2_firefly', 1], ['ww2_carrier', 1], ['ww2_uk_rifle', 4], ['ww2_uk_piat', 1], ['ww2_uk_bren', 1], ['ww2_uk_engineer', 1], ['ww2_uk_officer', 1]),
         RU: A(['ww2_pz4', 3], ['ww2_stug3', 1], ['ww2_puma', 1], ['ww2_de_rifle', 4], ['ww2_de_panzer', 1], ['ww2_de_mg42', 1], ['ww2_de_engineer', 1], ['ww2_de_officer', 1]),
       },
       infantry: {
@@ -322,7 +322,7 @@ export const ERA_PAIRINGS = {
       logistics: { UA: ['ww2_recon_uk', { id: 'ww2_artillery', charges: 3 }], RU: ['ww2_recon_de', { id: 'ww2_artillery', charges: 3 }] },
     },
     reinf: {
-      armor: { UA: ['ww2_sherman', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_churchill', 'ww2_uk_bren', 'ww2_firefly', 'ww2_sherman'], RU: ['ww2_pz4', 'ww2_de_rifle', 'ww2_puma', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_stug3', 'ww2_de_mg42', 'ww2_pz4', 'ww2_sdkfz251'] },
+      armor: { UA: ['ww2_cromwell', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_churchill', 'ww2_uk_bren', 'ww2_firefly', 'ww2_sherman'], RU: ['ww2_pz4', 'ww2_de_rifle', 'ww2_puma', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_stug3', 'ww2_de_mg42', 'ww2_pz4', 'ww2_sdkfz251'] },
       infantry: { UA: ['ww2_uk_rifle', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_uk_bren', 'ww2_uk_sniper', 'ww2_uk_rifle', 'ww2_uk_sten', 'ww2_uk_piat'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_de_mg42', 'ww2_de_sniper', 'ww2_de_rifle', 'ww2_de_mp40', 'ww2_de_panzer'] },
       support: { UA: ['ww2_uk_rifle', 'ww2_6pdr', 'ww2_uk_piat', 'ww2_uk_rifle', 'ww2_bofors_uk', 'ww2_carrier'], RU: ['ww2_de_rifle', 'ww2_pak40', 'ww2_de_panzer', 'ww2_de_rifle', 'ww2_flak37', 'ww2_kubel'] },
       logistics: { UA: ['ww2_bedford', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_engineer', 'ww2_uk_rifle', 'ww2_cromwell', 'ww2_uk_piat', 'ww2_uk_medic'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic'] },
@@ -330,7 +330,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_uk_rifle', 'ww2_uk_rifle', 'ww2_uk_piat'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_bedford', RU: 'ww2_opel' }, crew: { UA: 'ww2_uk_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_uk_rifle', 'ww2_uk_bren'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1.15, veh: 1.25 }, RU: { inf: 1, veh: 1 } }, // Ausgleich nach KI-gegen-KI-Läufen (Afrikakorps 3/3)
+    para: null, hp: {}, teamHp: { UA: { inf: 1.05, veh: 1.05 }, RU: { inf: 1, veh: 1 } }, // Ausgleich nach KI-gegen-KI-Läufen (ohne: Afrikakorps 3/3; 2 Sherman + ×1,15/×1,25: 8. Armee 4/4)
     map: { style: 'ww2_africa' },
   },
   // ======================================================================== Afghanistan ISAF
@@ -418,7 +418,7 @@ export const ERA_PAIRINGS = {
     supply: { UA: 'af_sa_ural', RU: 'af_muj_caravan' }, crew: { UA: 'af_sa_crew', RU: 'af_muj_crew' },
     rifles: { UA: ['af_sa_rifle', 'af_sa_pk'], RU: ['af_muj_ak', 'af_muj_rifle'] },
     // Asymmetrie-Ausgleich (Gelände-/Ortskenntnis, Masse): Mudschaheddin zäher, wirksamer und mit mehr Nachschub
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.8 }, RU: { inf: 2.0, veh: 1.8 } }, teamDmg: { RU: 1.6 }, teamRange: { RU: 1.2 }, reinfMul: { RU: 1.6 },
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.8 }, RU: { inf: 2.0, veh: 1.8 } }, teamDmg: { RU: 1.5 }, teamRange: { RU: 1.1 }, reinfMul: { RU: 1.5 },
     map: { style: 'afghan' },
   },
 };

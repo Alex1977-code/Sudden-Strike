@@ -95,7 +95,7 @@ const SEC = {
 // Querschnitts-Körper: stations = [{ z, p:[[x,y]…] }] (alle p gleiche Punktzahl), Enden verschlossen.
 // o.endCh: Fase an Front/Heck (zusätzliche, eingerückte Endstation) · o.smooth: weich schattiert (Rümpfe)
 function gShell(stations, o = {}) {
-  const key = 'sh' + kf([stations, o]);
+  const key = 'sh' + (Q === 'lod' && o.endCh ? 'L' : '') + kf([stations, o]);
   return cached(key, () => {
     let st = stations.map((s) => ({ z: s.z, p: s.p.map((q) => [q[0], q[1]]) }));
     if (st[0].z > st[st.length - 1].z) st.reverse();
@@ -301,15 +301,15 @@ const SCHEMES = {
 };
 const _tex = new Map();
 function paintTexture(name) {
-  const N = Q === 'low' ? 256 : 512;
+  const N = Q === 'low' || Q === 'lod' ? 256 : Q === 'medium' ? 384 : 512;
   const k = name + N; if (_tex.has(k)) return _tex.get(k);
   const S = SCHEMES[name] || SCHEMES.ru;
   const c = document.createElement('canvas'); c.width = c.height = N; const ctx = c.getContext('2d');
   const img = ctx.createImageData(N, N), d = img.data;
   const base = hex2(S.base);
   const warp = fbm(N, 4, 101 + name.length, 3);
-  const layers = S.spots.map(([col, thr, seed, cells]) => ({ col: hex2(col), thr, n: fbm(N, cells, seed, 4, 0.55) }));
-  const mott = fbm(N, 6, 77, 4), dust = fbm(N, 5, 91, 4), grain = vnoise(N, N / 2, 5), rustN = fbm(N, 8, 63, 3);
+  const layers = S.spots.map(([col, thr, seed, cells]) => ({ col: hex2(col), thr, n: fbm(N, cells, seed, 3, 0.55) }));
+  const mott = fbm(N, 6, 77, 3), dust = fbm(N, 5, 91, 3), grain = vnoise(N, N / 2, 5), rustN = S.rust ? fbm(N, 8, 63, 3) : null;
   const sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x;
@@ -323,7 +323,7 @@ function paintTexture(name) {
     const m = 0.92 + mott[i] * 0.16 + (grain[i] - 0.5) * 0.05; r *= m; g *= m; b *= m;
     const dd = Math.max(0, dust[i] - 0.45) * 2 * S.dustA * 1.6; const dc = hex2(S.dust);
     r += (dc[0] - r) * dd; g += (dc[1] - g) * dd; b += (dc[2] - b) * dd;
-    if (S.rust) { const rr = Math.max(0, rustN[i] - 0.62) * 4 * S.rust; r += (110 - r) * rr * 0.6; g += (70 - g) * rr * 0.6; b += (40 - b) * rr * 0.6; }
+    if (rustN) { const rr = Math.max(0, rustN[i] - 0.62) * 4 * S.rust; r += (110 - r) * rr * 0.6; g += (70 - g) * rr * 0.6; b += (40 - b) * rr * 0.6; }
     d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
@@ -404,8 +404,9 @@ const _pm = new Map();
 let _vm = null;
 function paint(scheme = 'ru') {
   initMats();
-  const k = scheme + (Q === 'low' ? 'L' : '');
-  let m = _pm.get(k);
+  const k = scheme + (Q === 'low' || Q === 'lod' ? 'L' : Q === 'medium' ? 'M' : '');
+  // Fernform: vorhandenen Lack der Spielqualität mitbenutzen (kein zusätzliches Muster)
+  let m = Q === 'lod' ? (_pm.get(scheme) || _pm.get(scheme + 'M') || _pm.get(k)) : _pm.get(k);
   if (!m) {
     const S = SCHEMES[scheme] || SCHEMES.ru;
     m = new THREE.MeshStandardMaterial({ map: paintTexture(scheme), roughness: S.rust ? 0.72 : 0.8, metalness: S.rust ? 0.2 : 0.12 });
@@ -498,13 +499,13 @@ function tracks(g, o) {
   if (rz.length) for (const z of rz) circles.push([z, top - t - rr, rr + t]);
   const belt = gTrack(circles, w, t);
   const tm = trackMat(), wm = o.wheelMat || V.steel;
-  const ws = o.hidden ? sg(9, 8, 7, 6) : sg(10, 9, 8, 6);
+  const ws = o.hidden ? sg(8, 7, 6, 6) : sg(9, 8, 7, 6);
   // Laufrolle: Gummibandage + Scheibe + Nabe (nur Außenseite sichtbar)
   const tireG = gRev([[r, -w * 0.42], [r, w * 0.42], [r * 0.86, w * 0.42]], { segs: ws });
-  const discG = gRev(o.hidden ? [[r * 0.86, w * 0.4], [r * 0.3, w * 0.5], [0, w * 0.52]] : spoked ? [[r * 0.86, w * 0.4], [r * 0.4, w * 0.36], [r * 0.3, w * 0.48], [0, w * 0.5]] : [[r * 0.86, w * 0.4], [r * 0.5, w * 0.47], [r * 0.2, w * 0.54], [0, w * 0.55]], { segs: ws, knob: spoked && !o.hidden ? { band: 0, amt: 0.22, every: 2 } : null });
-  const sprG = gRev([[rSp, -w * 0.25], [rSp, w * 0.3], [rSp * 0.4, w * 0.4], [0, w * 0.5]], { segs: sg(14, 12, 10, 6), knob: { band: 0, amt: 0.16, every: 2 }, flat: true });
+  const discG = gRev(o.hidden ? [[r * 0.86, w * 0.4], [r * 0.3, w * 0.5], [0, w * 0.52]] : spoked ? [[r * 0.86, w * 0.4], [r * 0.32, w * 0.42], [0, w * 0.52]] : [[r * 0.86, w * 0.4], [r * 0.5, w * 0.47], [r * 0.2, w * 0.54], [0, w * 0.55]], { segs: ws, knob: spoked && !o.hidden ? { band: 0, amt: 0.22, every: 2 } : null });
+  const sprG = gRev([[rSp, -w * 0.25], [rSp, w * 0.3], [rSp * 0.4, w * 0.4], [0, w * 0.5]], { segs: sg(12, 10, 8, 6), knob: { band: 0, amt: 0.16, every: 2 }, flat: true });
   const idlG = gRev([[rId, -w * 0.3], [rId, w * 0.36], [rId * 0.45, w * 0.44], [0, w * 0.5]], { segs: ws });
-  const rolG = rz.length ? gRev([[rr, -w * 0.25], [rr, w * 0.25], [0, w * 0.32]], { segs: sg(7, 6, 5, 4) }) : null;
+  const rolG = rz.length ? gRev([[rr, -w * 0.25], [rr, w * 0.25], [0, w * 0.32]], { segs: sg(6, 5, 5, 4) }) : null;
   for (const s of [-1, 1]) {
     const X = s * x;
     put(g, belt, tm, X, 0, 0);
@@ -535,7 +536,7 @@ function skirts(g, o) {
       }
       if (det(2)) pbox(g, th * 0.8, 0.12, zf - zr, V.rubber, s * (x + th / 2), y0 - 0.05, (zf + zr) / 2, 0, 0, 0, 0.01);
     } else if (kind === 'rubber') {
-      const n = Math.round((zf - zr) / 0.55);
+      const n = Math.round((zf - zr) / (Q === 'high' ? 0.75 : 1.2));
       for (let i = 0; i < n; i++) pbox(g, 0.035, h, (zf - zr) / n - 0.02, V.rubber, s * (x + 0.02), ym - (i % 2) * 0.02, zr + (zf - zr) * (i + 0.5) / n, 0, 0, s * 0.04, 0.01);
     } else if (kind === 'era') {
       const n = Math.round((zf - zr) / 0.6);

@@ -153,7 +153,7 @@ const FOW_APPLY_GLSL = `
 export const FOW_GRADE_GLSL = `
   if (uFowEnabled > 0.5) {
     float fwE = smoothstep(0.0, 0.5, fowK), fwV = smoothstep(0.5, 1.0, fowK);
-    float fwDim = mix(0.44, mix(0.84, 1.0, fwV), fwE);
+    float fwDim = mix(0.36, mix(0.84, 1.0, fwV), fwE);
     float fwDs = mix(0.6, mix(0.2, 0.0, fwV), fwE);
     float fwL = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(fwL) * vec3(0.9, 0.96, 1.1), fwDs) * fwDim;
