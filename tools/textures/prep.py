@@ -2,7 +2,7 @@
 # Aufruf: python3 tools/textures/prep.py <ordner-mit-entpackten-ambientcg-sets> <ausgabe: assets/textures>
 # Je Satz: Farbe (AO eingerechnet, Helligkeit/Sättigung an die bisherige prozedurale Textur angeglichen, damit die
 # Tönung über die Materialfarbe gleich bleibt), Normal (OpenGL), optional Rauheit; jeweils 1024 px (PC) und 512 px (Handy).
-import os, sys, random
+import os, sys, random, zlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -124,7 +124,7 @@ def out_both(a, name, kind, q1, q2, mode='RGB'):
 only = sys.argv[3].split(',') if len(sys.argv) > 3 else None
 for name, (sid, ds, target, ao_k, rough, special) in SETS.items():
     if only and name not in only: continue
-    rnd = random.Random(hash(name) & 0xffff)
+    rnd = random.Random(zlib.crc32(name.encode()) & 0xffff)  # stabil (hash() ist je Prozess zufällig)
     col = load(find(sid, 'Color'))
     nor = load(find(sid, 'NormalGL'))
     aop = find(sid, 'AmbientOcclusion')
@@ -141,5 +141,7 @@ for name, (sid, ds, target, ao_k, rough, special) in SETS.items():
     out_both(nor, name, 'n', 86, 82)
     if rough:
         rp = find(sid, 'Roughness')
-        if rp: out_both(load(rp, 'L'), name, 'r', 75, 72, 'L')
+        if rp:  # Rauheit als Modulation um 1 (Mittel 0,92): die Materialrauheit bleibt der Grundwert, die Karte variiert sie nur
+            r = load(rp, 'L'); r = np.clip(r / max(1e-3, r.mean()) * 0.92, 0, 1)
+            out_both(r, name, 'r', 75, 72, 'L')
     print(name, sid, 'ok', (col.reshape(-1, 3).mean(0) * 255).round())

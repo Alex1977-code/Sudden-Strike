@@ -83,9 +83,13 @@ export class FogOfWar {
     }
   }
   revealAll() { this.visible.fill(1); this.explored.fill(1); }
-  // weiche Überblendung, damit der Nebel nicht flackert; V4-FOG: zusätzlich räumlich weichgezeichnet (binomial 5×5,
-  // separierbar, zwei Durchgänge) → breite, weiche Übergänge statt harter Kreiskanten. Nur Optik – isVisible/isExplored bleiben exakt.
+  // weiche Überblendung, damit der Nebel nicht flackert. V4-FOG: zusätzlich räumlich weichgezeichnet (binomial 5×5,
+  // separierbar, Abstand 2 Zellen ≈ σ 2 Zellen) → breite, weiche Übergänge statt harter Kreiskanten; höchstens 15× je
+  // Sekunde und nur bei Änderungen (günstiger als vorher jedes Bild). Nur Optik – isVisible/isExplored bleiben exakt.
   upload(dt) {
+    this._acc = (this._acc || 0) + dt;
+    if (this._acc < 1 / 15 && this._dirty === false) return;
+    dt = this._acc; this._acc = 0;
     const res = this.res, n = res * res, k = Math.min(1, dt * 6);
     let ch = this._dirty !== false ? 1 : 0;
     for (let i = 0; i < n; i++) {
@@ -96,26 +100,21 @@ export class FogOfWar {
     }
     if (!ch) return; // unverändert: weder Weichzeichnen noch Hochladen
     this._dirty = false;
-    const t = this._tmp || (this._tmp = new Float32Array(n)), u = this._tmp2 || (this._tmp2 = new Float32Array(n)), last = res - 1;
-    const D = this.data;
-    for (let pass = 0; pass < 2; pass++) {
-    const a = pass === 0 ? this.smooth : u;
+    const a = this.smooth, t = this._tmp || (this._tmp = new Float32Array(n)), last = res - 1, D = this.data;
+    const cl = (x) => (x < 0 ? 0 : x > last ? last : x);
     for (let j = 0; j < res; j++) {
       const r = j * res;
       for (let i = 0; i < res; i++) {
-        const i1 = i > 0 ? i - 1 : 0, i2 = i > 1 ? i - 2 : 0, i3 = i < last ? i + 1 : last, i4 = i < last - 1 ? i + 2 : last;
-        t[r + i] = (a[r + i2] + a[r + i4] + 4 * (a[r + i1] + a[r + i3]) + 6 * a[r + i]) * 0.0625;
+        t[r + i] = (a[r + cl(i - 4)] + a[r + cl(i + 4)] + 4 * (a[r + cl(i - 2)] + a[r + cl(i + 2)]) + 6 * a[r + i]) * 0.0625;
       }
     }
     for (let j = 0; j < res; j++) {
-      const j1 = (j > 0 ? j - 1 : 0) * res, j2 = (j > 1 ? j - 2 : 0) * res, j3 = (j < last ? j + 1 : last) * res, j4 = (j < last - 1 ? j + 2 : last) * res, r = j * res;
+      const j1 = cl(j - 2) * res, j2 = cl(j - 4) * res, j3 = cl(j + 2) * res, j4 = cl(j + 4) * res, r = j * res;
       for (let i = 0; i < res; i++) {
         const v = (t[j2 + i] + t[j4 + i] + 4 * (t[j1 + i] + t[j3 + i]) + 6 * t[r + i]) * 0.0625;
-        if (pass === 0) { u[r + i] = v; continue; }
         const b = (v * 255) | 0, o = (r + i) * 4;
         D[o] = b; D[o + 1] = b; D[o + 2] = b; D[o + 3] = 255;
       }
-    }
     }
     this.tex.needsUpdate = true;
   }

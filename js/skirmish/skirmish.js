@@ -380,7 +380,10 @@ export function createSkirmish(setup) {
       for (const p of g.players) {
         if (!p.ai) continue;
         const spec = players.find((q) => q.id === p.id);
-        sk.ais.push(new AICommander(g, sk, p, { difficulty: spec?.difficulty || S.difficulty, phase: 0.5 + (k++ % 8) * 0.35 }));
+        // V3-R3: Epochen-Paarungen – beide Teams mit gleichem Takt (Spieler i beider Teams denkt zur selben Zeit); die bisherige
+        // Staffelung (alle UA-KIs vor allen RU-KIs) gab UA im Wettlauf um die Mittelpunkte ~1–1,5 s Vorsprung (KI-gegen-KI 4v4: UA 10/10)
+        const ph = modern ? 0.5 + (k++ % 8) * 0.35 : 0.5 + (p.slot % 8) * 0.35;
+        sk.ais.push(new AICommander(g, sk, p, { difficulty: spec?.difficulty || S.difficulty, phase: ph }));
       }
       g.later(1.5, () => { for (const t of ['UA', 'RU']) g.sayTo(t, 'Stab', modern ? `${gen.title}: ${S.mode}v${S.mode}, Team ${TEAM_NAME[t]}. Nehmt die Zeppeline und Punkte ein – wer sie beim Countdown hält, bekommt Verstärkung!` : `${gen.title}: ${S.mode}v${S.mode}, Team ${tn(t)}. Nehmt die Punkte ein – wer sie beim Countdown hält, bekommt Verstärkung!`, 7); });
     },
