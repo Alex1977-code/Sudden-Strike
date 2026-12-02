@@ -2777,7 +2777,6 @@ export function buildModel(type, side, season, quality) {
     });
     for (const o of drop) o.removeFromParent();
   }
-  if (globalThis.__preOpt) globalThis.__preOpt(r, type); // V4-FIX-DEBUG (temporär)
   optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}${vkq}${winInf}`);
   // Infanterie wirft auf low/medium keinen Echtzeit-Schatten (Kontaktschatten reicht) – V3-R2: alle Epochen (type.infantry)
   if ((type.model === 'soldier' || (type.infantry && !legacy)) && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });

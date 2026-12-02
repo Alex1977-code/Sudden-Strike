@@ -1242,11 +1242,17 @@ export class Terrain {
             const row = sin(u * TWO_PI / per);
             const gap = (1 - smoothstep(-0.95, -0.45, row)) * fa;
             const leaf = autumn ? TP.sunDry : TP.sunLeaf, head = autumn ? TP.sunDryHead : TP.sunHead;
-            const hy = smoothstep(0.42, 0.78, nf * 0.6 + g * 0.2 + nm * 0.3);
+            // V4-FIX: Blütenköpfe als weiche, mehrskalige Flecken entlang der Reihen (Rausch-Wellenlänge 0,8–1,8 m ≥ 2,5 Texel)
+            // statt harter Schwelle über Texel-Zufall g und 0,5-m-Rauschen nf → vorher pixelig/blockiges Gelb-Grün-Muster
+            // Frequenzen an die Texelgröße gebunden (low: 1024er Karte → gröber, aber nie unter ~2,5 Texel je Welle)
+            const f1 = Math.min(0.8, 0.25 / px), f2 = Math.min(1.5, 0.4 / px);
+            const n1 = vn(u * f1 + 13.1, v * f1 - 7.7), n2 = vn(u * f2 - 4.2, v * f2 * 0.75 + 9.4);
+            const crest = 0.8 + 0.2 * smoothstep(-0.4, 0.6, row) * fa;
+            const hy = smoothstep(0.24, 0.66, n1 * 0.5 + n2 * 0.5 + (nm - 0.5) * 0.25) * crest;
             C[0] = leaf[0]; C[1] = leaf[1]; C[2] = leaf[2];
-            mx(head, hy * 0.85);
-            mx(TP.soilGreen, gap * 0.7);
-            mul(0.88 + 0.2 * nm + 0.1 * g);
+            mx(head, hy * 0.8);
+            mx(TP.soilGreen, gap * 0.6);
+            mul(0.9 + 0.14 * nm + 0.08 * g);
           } else if (crop === 'green') {
             const per = 0.6, fa = fieldAA(per);
             const row = smoothstep(-0.3, 0.4, sin(u * TWO_PI / per));

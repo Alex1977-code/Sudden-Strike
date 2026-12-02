@@ -1110,24 +1110,34 @@ export class Game {
     return !(u.type.vehicle && typeof u.fitsAt === 'function') || u.fitsAt(x, z);
   }
   // Fernglas-Kegel der eigenen Beobachter (dezent, Bodenfächer in Blickrichtung)
+  // V4-FIX: Der Fächer war ein flaches, hart begrenztes 90°-Segment ohne Tiefentest (über Gelände und Häusern) und lag bei jedem
+  // eigenen Beobachter ständig sichtbar – in Berlin/Vossenack (Offiziere mit Fernglas am Start) wirkte er wie eine helle, scharf
+  // begrenzte Fläche in der Gelände-Farbkarte. Jetzt: nur für ausgewählte Beobachter bzw. bei aktivem Sichtlinien-Werkzeug, mit
+  // weichem Verlauf (Vertex-Alpha: zur Spitze, zum Bogen und zu den Seitenkanten hin auslaufend).
   updateCones() {
     const ls = this.localSide;
     if (!this._coneGeo) {
-      const segs = 16, pos = [0, 0, 0];
-      for (let i = 0; i <= segs; i++) { const a = (i / segs - 0.5) * (Math.PI / 2); pos.push(Math.sin(a), 0, Math.cos(a)); }
-      const idx = []; for (let i = 1; i <= segs; i++) idx.push(0, i + 1, i);
+      const segs = 24, rings = [0, 0.55, 0.85, 1], pos = [], col = [], idx = [];
+      for (let r = 0; r < rings.length; r++) for (let i = 0; i <= segs; i++) {
+        const t = i / segs, a = (t - 0.5) * (Math.PI / 2), R = rings[r];
+        pos.push(Math.sin(a) * R, 0, Math.cos(a) * R);
+        const side = Math.min(1, Math.min(t, 1 - t) / 0.18), radial = R < 0.55 ? 0.35 + 0.65 * (R / 0.55) : R < 0.86 ? 1 : 0;
+        col.push(1, 1, 1, side * side * radial);
+      }
+      for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < segs; i++) { const a = r * (segs + 1) + i, b = a + segs + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
       geo.userData.shared = true;
       this._coneGeo = geo;
     }
+    const losOn = !!this.losTool?.active, sel = this.selected;
     for (const u of this.units) {
       if (!u.bino) continue;
-      const show = u.alive && u.side === ls && !u.garrison;
+      const show = u.alive && u.side === ls && !u.garrison && (losOn || sel.includes(u));
       let m = u._cone;
       if (!show) { if (m) m.visible = false; continue; }
       if (!m) {
-        m = u._cone = new THREE.Mesh(this._coneGeo, new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.06, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+        m = u._cone = new THREE.Mesh(this._coneGeo, new THREE.MeshBasicMaterial({ color: 0xffe9a0, vertexColors: true, transparent: true, opacity: 0.06, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false }));
         m.renderOrder = 4; m.raycast = () => {}; m.frustumCulled = false;
         this.scene.add(m);
       }

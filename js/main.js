@@ -75,6 +75,7 @@ const gamepad = new GamepadControl(game, input, hud); // V3-GP
 const rec = new SimRecorder(game);
 installDifficulty(game);
 const losTool = new LosTool(game, hud, input);
+game.losTool = losTool; // V4-FIX: Fernglas-Fächer auch bei aktivem Sichtlinien-Werkzeug (game.updateCones)
 setNameSources({ units: UNIT_TYPES, weapons: WEAPONS, abilities: ABILITIES }); // V3-I18N-A
 const voice = new RadioVoice(game, settings, { getLang: () => getLang(), tr, isActive: () => inMission && !current });
 const awards = new AwardTracker(game, { isActive: () => inMission && !online?.inGame });
