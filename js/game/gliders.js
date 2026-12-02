@@ -9,16 +9,24 @@ import { mkRand } from './fortworks.js';
 const PI = Math.PI;
 const _cache = new Map();
 
+// V5-OBJ: glatte Normalen für geloftete Teile (Rumpf, Flügelprofil) – geo.userData.smoothN; sonst Flächennormalen
 function mergeParts(parts) {
   let n = 0;
-  const geos = parts.map(([geo, m, col]) => { const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m); g.computeVertexNormals(); n += g.attributes.position.count; return [g, col]; });
+  const geos = parts.map(([geo, m, col]) => {
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m);
+    if (m.determinant() < 0) { // gespiegelt (linke Flügelhälfte): Wicklung umdrehen
+      for (const nm of ['position', 'normal']) { const A = g.attributes[nm].array; for (let i = 0; i < A.length; i += 9) for (let k = 0; k < 3; k++) { const t = A[i + 3 + k]; A[i + 3 + k] = A[i + 6 + k]; A[i + 6 + k] = t; } }
+    }
+    if (!geo.userData.smoothN) g.computeVertexNormals();
+    n += g.attributes.position.count; return [g, col];
+  });
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3);
   let o = 0;
   for (const [g, col] of geos) {
     const p = g.attributes.position.array, nr = g.attributes.normal.array, cnt = g.attributes.position.count;
     P.set(p, o * 3); N.set(nr, o * 3);
     for (let i = 0; i < cnt; i++) {
-      const c = typeof col === 'function' ? col(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], nr[i * 3 + 1]) : col;
+      const c = typeof col === 'function' ? col(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], nr[i * 3 + 1], nr[i * 3]) : col;
       C[(o + i) * 3] = c[0]; C[(o + i) * 3 + 1] = c[1]; C[(o + i) * 3 + 2] = c[2];
     }
     o += cnt; g.dispose();
@@ -30,66 +38,143 @@ function mergeParts(parts) {
 }
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // sRGB → linear (Vertexfarben)
 const T = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+const I4 = new THREE.Matrix4();
 
-// Tarnanstrich oben (Splitter-/Fleckmuster aus Positionsrauschen), unten heller; leicht verschmutzt
-function camo(top, top2, belly, seed) {
-  const r = mkRand(seed), ph = [r() * 9, r() * 9];
+// Rumpf als Loft über Spanten: secs [{ z, w, h, y, e }] (Halbbreite, Halbhöhe, Mittelhöhe, Superellipsen-Exponent: 2 rund … 5 kastig)
+function loftBody(secs, M = 16) {
+  const P = [], idx = [];
+  for (const s of secs) for (let k = 0; k < M; k++) {
+    const a = (k / M) * PI * 2, c = Math.cos(a), sn = Math.sin(a), e = 2 / (s.e || 2);
+    P.push(s.w * Math.sign(c) * Math.pow(Math.abs(c), e), s.y + s.h * Math.sign(sn) * Math.pow(Math.abs(sn), e), s.z);
+  }
+  for (let i = 0; i + 1 < secs.length; i++) for (let k = 0; k < M; k++) {
+    const a = i * M + k, b = i * M + (k + 1) % M, c = (i + 1) * M + k, d = (i + 1) * M + (k + 1) % M;
+    if (secs[i].z > secs[i + 1].z) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c);
+  }
+  // Enden schließen (Fächer um die Spantmitte)
+  for (const [si, flip] of [[0, true], [secs.length - 1, false]]) {
+    const ci = P.length / 3; P.push(0, secs[si].y, secs[si].z);
+    for (let k = 0; k < M; k++) { const a = si * M + k, b = si * M + (k + 1) % M; if (flip) idx.push(ci, b, a); else idx.push(ci, a, b); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(idx);
+  g.computeVertexNormals(); g.userData.smoothN = true;
+  return g;
+}
+// Tragfläche mit Profil (gewölbt, Dicke t·Sehne), entlang +x von x0 bis x1, Sehne c0→c1, Vorderkante bei z0→z1, Höhe y0→y1
+function wingLoft(x0, x1, c0, c1, z0, z1, y0, y1, t0 = 0.14, t1 = 0.1, K = 9, S = 5) {
+  const P = [], idx = [], R = 2 * K;
+  for (let j = 0; j <= S; j++) {
+    const f = j / S, x = x0 + (x1 - x0) * f, c = c0 + (c1 - c0) * f, zl = z0 + (z1 - z0) * f, y = y0 + (y1 - y0) * f, t = t0 + (t1 - t0) * f;
+    for (let k = 0; k < R; k++) { // Profil: Oberseite von Hinterkante zur Nase, Unterseite zurück
+      const up = k < K, u = up ? 1 - k / (K - 1) : (k - K) / (K - 1);
+      const sx = Math.pow(u, 0.6) === 0 ? 0 : u; // Sehnenlage 0 = Nase, 1 = Hinterkante
+      const th = 5 * t * (0.2969 * Math.sqrt(sx) - 0.126 * sx - 0.3516 * sx * sx + 0.2843 * sx ** 3 - 0.1036 * sx ** 4); // NACA 00xx
+      const cam = 0.035 * Math.sin(PI * sx);
+      P.push(x, y + c * (cam + (up ? th : -th * 0.7)), zl - sx * c);
+    }
+  }
+  for (let j = 0; j < S; j++) for (let k = 0; k < R; k++) { const a = j * R + k, b = j * R + (k + 1) % R, cc = (j + 1) * R + k, d = (j + 1) * R + (k + 1) % R; idx.push(a, cc, b, b, cc, d); }
+  for (const [j, fl] of [[0, false], [S, true]]) { for (let k = 1; k < K - 1; k++) { const a = j * R + k, b = j * R + k + 1, ca = j * R + R - k, cb = j * R + R - k - 1; if (fl) idx.push(a, ca, b, b, ca, cb); else idx.push(a, b, ca, b, cb, ca); } }
+  for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } // Außenseite nach außen
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(idx);
+  g.computeVertexNormals(); g.userData.smoothN = true;
+  return g;
+}
+// Stoffbespannung über Spanten/Rippen: leichte Hell-Dunkel-Streifen (durchhängender Stoff), Tarnflecken, Schmutz, Flicken,
+// nach der Landung (dmg) Risse/Löcher als dunkle Flecken – alles seedbasiert aus der Position (kein Zufallsstrom)
+function hsh(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
+function vnz(x, z) { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz); const a = hsh(i, 0, j), b = hsh(i + 1, 0, j), c = hsh(i, 0, j + 1), d = hsh(i + 1, 0, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+function fabric(top, top2, belly, seed, o = {}) {
+  const ph = [hsh(seed, 1, 2) * 9, hsh(seed, 3, 4) * 9], mud = lin(0x4a3b2a);
   return (x, y, z, ny) => {
-    if (ny < -0.35) return belly;
-    const s = Math.sin(x * 0.55 + ph[0]) + Math.sin(z * 0.43 + x * 0.2 + ph[1]);
-    const c = s > 0.3 ? top2 : top, d = 0.9 + 0.1 * Math.sin(x * 2.1 + z * 1.7);
-    return [c[0] * d, c[1] * d, c[2] * d];
+    const s = Math.sin(x * 0.55 + ph[0]) + Math.sin(z * 0.43 + x * 0.2 + ph[1]) + (vnz(x * 0.8, z * 0.8) - 0.5) * 1.4;
+    let c = ny < -0.35 ? belly : s > 0.3 ? top2 : top;
+    const rib = o.ribX ? 0.93 + 0.07 * Math.abs(Math.sin(x * PI / o.ribX)) : o.ribZ ? 0.94 + 0.06 * Math.abs(Math.sin(z * PI / o.ribZ)) : 1;
+    let d = rib * (0.86 + 0.2 * vnz(x * 1.7 + seed, z * 1.7)) * (0.95 + 0.05 * Math.sin(x * 2.1 + z * 1.7));
+    c = [c[0] * d, c[1] * d, c[2] * d];
+    if (o.band && o.band(x, y, z)) c = o.band(x, y, z);
+    const dirt = Math.max(0, 1 - (y - 0.15) / 1.1) * 0.6 + (ny < -0.3 ? 0.25 : 0); // Schmutz/Grasflecken unten, Bauch
+    if (dirt > 0) { const k = Math.min(0.8, dirt * (0.5 + 0.5 * vnz(x * 2.3, z * 2.3))); c = c.map((q, i) => q + (mud[i] - q) * k); }
+    if (o.dmg && vnz(x * 1.9 + 31, z * 1.9 - 7) > 0.8 && hsh(Math.floor(x * 3), 0, Math.floor(z * 3)) > 0.45) c = c.map((q) => q * 0.22); // Risse/Löcher
+    return c;
   };
 }
-function dfs230() {
-  const parts = [], top = lin(0x4f5641), top2 = lin(0x3f4535), belly = lin(0x7f8885);
-  const cm = camo(top, top2, belly, 230), dark = lin(0x2a2a26), glass = lin(0x3a4446);
-  // Rumpf: schlanker Kastenrumpf (Stahlrohr, Stoff), zum Heck verjüngt
-  parts.push([new THREE.CylinderGeometry(0.5, 0.75, 6.0, 6, 1), T(0, 1.05, 0.6, PI / 2, 0, 0, 1, 1, 1.3), cm]);
-  parts.push([new THREE.CylinderGeometry(0.18, 0.5, 5.0, 6, 1), T(0, 1.2, -4.8, PI / 2, 0, 0, 1, 1, 1.25), cm]);
-  parts.push([new THREE.SphereGeometry(0.75, 8, 6, 0, PI * 2, 0, PI / 2), T(0, 1.05, 3.6, PI / 2, 0, 0, 1, 1.25, 0.9), cm]);
-  parts.push([new THREE.BoxGeometry(0.9, 0.35, 1.2), T(0, 1.85, 3.0, 0.15), glass]); // Kanzel
-  // Hochdecker-Flügel (Spannweite ~22 m), leicht trapezförmig, Streben
+function dfs230(dmg = false) {
+  const parts = [], top = lin(0x5d6449), top2 = lin(0x4a5240), belly = lin(0x8a928c);
+  const dark = lin(0x2a2a26), glass = lin(0x2f3a3d), skidC = lin(0x3a3026);
+  const body = fabric(top, top2, belly, 230, { ribZ: 0.55, dmg });
+  // Rumpf: Stahlrohrgerüst mit Stoff, kastiger Querschnitt (Superellipse), Kanzel vorn, schlankes Heck
+  const B = [
+    { z: 4.05, w: 0.08, h: 0.12, y: 1.12, e: 2 }, { z: 3.85, w: 0.34, h: 0.42, y: 1.12, e: 2.6 }, { z: 3.4, w: 0.48, h: 0.62, y: 1.14, e: 3.2 },
+    { z: 2.4, w: 0.52, h: 0.72, y: 1.12, e: 3.8 }, { z: 0.4, w: 0.52, h: 0.74, y: 1.12, e: 4 }, { z: -1.4, w: 0.46, h: 0.62, y: 1.2, e: 3.6 },
+    { z: -3.6, w: 0.3, h: 0.42, y: 1.34, e: 3 }, { z: -5.8, w: 0.15, h: 0.26, y: 1.48, e: 2.6 }, { z: -7.1, w: 0.06, h: 0.16, y: 1.55, e: 2 },
+  ];
+  parts.push([loftBody(B, 16), I4, (x, y, z, ny, nx) => (z > 2.5 && z < 3.75 && y > 1.38 ? (Math.abs(Math.sin(z * 9)) < 0.18 ? dark : glass) : body(x, y, z, ny))]);
+  // Hochdecker-Flügel (Spannweite ~22 m) mit Profil, Rippen sichtbar; außen getrennt (nach der Landung abgeknickt)
+  const wcol = fabric(top, top2, belly, 231, { ribX: 0.6, dmg });
   for (const s of [-1, 1]) {
-    parts.push([new THREE.BoxGeometry(10.6, 0.16, 1.9), T(s * 5.6, 2.05, 0.9, 0, 0, s * -0.02, 1, 1, 1), cm]);
-    parts.push([new THREE.BoxGeometry(2.0, 0.14, 1.25), T(s * 10.6, 2.0, 0.8, 0, 0, s * -0.02), cm]);
-    parts.push([new THREE.CylinderGeometry(0.04, 0.04, 2.9, 4), T(s * 1.6, 1.4, 0.9, 0, 0, s * 0.95), dark]);
+    const inner = wingLoft(0.3, 7.2, 1.95, 1.55, 2.0, 1.85, 1.9, 2.02, 0.15, 0.12, 9, 6);
+    const outer = wingLoft(7.2, 11.0, 1.55, 0.9, 1.85, 1.6, 2.02, 2.1, 0.12, 0.09, 9, 4);
+    const mir = s < 0 ? new THREE.Matrix4().makeScale(-1, 1, 1) : I4;
+    parts.push([inner, mir, wcol]);
+    const brk = dmg && s > 0 ? new THREE.Matrix4().multiplyMatrices(T(7.2, 2.02, 1.0, 0.04, 0.05, -0.32), T(-7.2, -2.02, -1.0)) : I4;
+    parts.push([outer, new THREE.Matrix4().multiplyMatrices(mir, brk), wcol]);
+    parts.push([new THREE.CylinderGeometry(0.035, 0.035, 3.3, 5), T(s * 1.75, 1.42, 1.2, 0, 0, s * 1.03), dark]); // Strebe
+    parts.push([new THREE.CylinderGeometry(0.03, 0.03, 3.1, 5), T(s * 1.7, 1.42, 0.2, 0, 0, s * 1.05), dark]);
   }
-  // Leitwerk
-  parts.push([new THREE.BoxGeometry(3.6, 0.1, 1.0), T(0, 1.35, -6.6), cm]);
-  parts.push([new THREE.BoxGeometry(0.1, 1.5, 1.2), T(0, 2.0, -6.8, -0.2), cm]);
-  // Landekufe und Tür (dunkel)
-  parts.push([new THREE.BoxGeometry(0.22, 0.2, 5.5), T(0, 0.3, 1.2, 0.04), dark]);
-  for (const z of [-0.6, 2.2]) parts.push([new THREE.BoxGeometry(0.1, 0.6, 0.1), T(0, 0.55, z), dark]);
-  parts.push([new THREE.BoxGeometry(0.05, 0.95, 0.75), T(-0.68, 1.05, 0.4), dark]);
+  // Leitwerk mit Profil: Höhenflosse, Seitenflosse
+  const tcol = fabric(top, top2, belly, 232, { ribX: 0.4, dmg });
+  for (const s of [-1, 1]) parts.push([wingLoft(0.05, 1.9, 1.05, 0.6, -6.3, -6.5, 1.5, 1.55, 0.1, 0.08, 7, 2), s < 0 ? new THREE.Matrix4().makeScale(-1, 1, 1) : I4, tcol]);
+  parts.push([wingLoft(0, 1.5, 1.4, 0.75, 0, -0.35, 0, 0, 0.1, 0.08, 7, 2), new THREE.Matrix4().multiplyMatrices(T(0, 1.6, -5.9), T(0, 0, 0, 0, 0, PI / 2)), tcol]);
+  // Landekufe (Holz, verschmutzt), Spornrad, Tür
+  parts.push([new THREE.BoxGeometry(0.2, 0.16, 4.6), T(0, 0.3, 1.4, 0.03), skidC]);
+  parts.push([new THREE.BoxGeometry(0.18, 0.14, 0.9), T(0, 0.38, 3.9, -0.45), skidC]);
+  for (const z of [-0.5, 1.4, 3.0]) parts.push([new THREE.CylinderGeometry(0.05, 0.06, 0.55, 5), T(0, 0.6, z), dark]);
+  parts.push([new THREE.BoxGeometry(0.04, 0.9, 0.7), T(-0.53, 1.1, 0.5), dark]);
   return mergeParts(parts);
 }
-function horsa() {
-  const parts = [], top = lin(0x55553d), top2 = lin(0x655a40), belly = lin(0x262624);
-  const cm = camo(top, top2, belly, 39), white = lin(0xc9c6b8), black = lin(0x1e1e1c), glass = lin(0x3a4446);
-  parts.push([new THREE.CylinderGeometry(1.05, 1.05, 12, 10, 1), T(0, 1.6, 1.0, PI / 2), cm]);
-  parts.push([new THREE.CylinderGeometry(0.35, 1.05, 6.5, 10, 1), T(0, 1.8, -8.2, PI / 2), cm]);
-  parts.push([new THREE.SphereGeometry(1.05, 10, 7, 0, PI * 2, 0, PI / 2), T(0, 1.6, 7.0, PI / 2, 0, 0, 1, 1.3, 1), glass]);
+function horsa(dmg = false) {
+  const parts = [], top = lin(0x5a5a40), top2 = lin(0x6a5e42), belly = lin(0x2a2a27);
+  const white = lin(0xc4c0b0), black = lin(0x1e1e1c), glass = lin(0x2f3a3d), dark = lin(0x26251f), frame = lin(0x3c3a30);
+  const body = fabric(top, top2, belly, 39, { ribZ: 0.7, dmg });
+  // Rumpf: Holz-Halbschale, fast runder Querschnitt, verglaste Bugkanzel
+  const B = [
+    { z: 10.1, w: 0.2, h: 0.2, y: 1.55, e: 2 }, { z: 9.8, w: 0.72, h: 0.78, y: 1.6, e: 2 }, { z: 9.0, w: 1.0, h: 1.05, y: 1.65, e: 2.1 },
+    { z: 7.6, w: 1.1, h: 1.15, y: 1.7, e: 2.3 }, { z: 0, w: 1.12, h: 1.18, y: 1.72, e: 2.4 }, { z: -4.0, w: 1.0, h: 1.08, y: 1.82, e: 2.3 },
+    { z: -7.5, w: 0.62, h: 0.72, y: 2.1, e: 2.1 }, { z: -10.0, w: 0.25, h: 0.35, y: 2.35, e: 2 }, { z: -10.6, w: 0.08, h: 0.12, y: 2.4, e: 2 },
+  ];
+  parts.push([loftBody(B, 18), I4, (x, y, z, ny) => (z > 8.1 && ny > -0.45 ? ((Math.abs(Math.sin(z * 4.2)) < 0.16 || Math.abs(Math.sin(Math.atan2(y - 1.65, x) * 4)) < 0.12) ? frame : glass) : body(x, y, z, ny))]);
+  // Invasionsstreifen (Juni 1944) am Rumpfheck: Ringe knapp über der Haut, je Streifen ein Stück (scharfe Kanten)
+  const secAt = (z) => { for (let i = 0; i + 1 < B.length; i++) if (z <= B[i].z && z >= B[i + 1].z) { const f = (B[i].z - z) / (B[i].z - B[i + 1].z), q = (k) => B[i][k] + (B[i + 1][k] - B[i][k]) * f; return { z, w: q('w') * 1.012, h: q('h') * 1.012, y: q('y'), e: q('e') }; } return B[0]; };
+  for (let k = 0; k < 5; k++) { const z0 = -4.2 - k * 0.5, z1 = z0 - 0.5; parts.push([loftBody([secAt(z0), secAt((z0 + z1) / 2), secAt(z1)], 18), I4, k % 2 ? black : white]); }
+  const wcol = fabric(top, top2, belly, 40, { ribX: 0.7, dmg });
+  const wy = (x) => 2.85 + (x - 0.5) / 8 * 0.1, wc = (x) => 3.4 - (x - 0.5) / 8 * 0.7, wz = (x) => 3.1 - (x - 0.5) / 8 * 0.3;
   for (const s of [-1, 1]) {
-    parts.push([new THREE.BoxGeometry(12.8, 0.22, 2.9), T(s * 7, 2.75, 1.2, 0, 0, s * -0.015), cm]);
-    // Invasionsstreifen (Juni 1944)
-    for (let k = 0; k < 5; k++) parts.push([new THREE.BoxGeometry(0.5, 0.24, 2.95), T(s * (3.2 + k * 0.5), 2.76, 1.2, 0, 0, s * -0.015), k % 2 ? black : white]);
+    const mir = s < 0 ? new THREE.Matrix4().makeScale(-1, 1, 1) : I4;
+    const piece = (a, b, col, n) => parts.push([wingLoft(a, b, wc(a), wc(b), wz(a), wz(b), wy(a), wy(b), 0.16 - (a - 0.5) * 0.004, 0.16 - (b - 0.5) * 0.004, 9, n), mir, col]);
+    piece(0.5, 3.2, wcol, 2); for (let k = 0; k < 5; k++) piece(3.2 + k * 0.5, 3.7 + k * 0.5, k % 2 ? black : white, 1); piece(5.7, 8.5, wcol, 3);
+    const brk = dmg && s < 0 ? new THREE.Matrix4().multiplyMatrices(T(8.5, 2.95, 1.5, -0.05, -0.06, -0.28), T(-8.5, -2.95, -1.5)) : I4;
+    parts.push([wingLoft(8.5, 13.4, 2.7, 1.5, 2.8, 2.3, 2.95, 3.1, 0.13, 0.1, 9, 4), new THREE.Matrix4().multiplyMatrices(mir, brk), wcol]);
+    // Fahrwerk (Hauptbeine mit Rad) und Strebe
+    parts.push([new THREE.CylinderGeometry(0.42, 0.42, 0.24, 12), T(s * 1.45, 0.42, 1.4, 0, 0, PI / 2), black]);
+    parts.push([new THREE.CylinderGeometry(0.06, 0.07, 1.7, 5), T(s * 1.0, 0.95, 1.4, 0, 0, s * 0.85), dark]);
   }
-  for (let k = 0; k < 5; k++) parts.push([new THREE.CylinderGeometry(1.0, 1.0, 0.5, 10, 1, true), T(0, 1.75, -6.5 - k * 0.5, PI / 2, 0, 0, 0.95 - k * 0.04, 1, 0.95 - k * 0.04), k % 2 ? black : white]);
-  parts.push([new THREE.BoxGeometry(6.5, 0.12, 1.6), T(0, 2.1, -10.6), cm]);
-  parts.push([new THREE.BoxGeometry(0.12, 2.6, 2.0), T(0, 3.2, -10.8, -0.15), cm]);
-  for (const s of [-1, 1]) { parts.push([new THREE.CylinderGeometry(0.42, 0.42, 0.22, 10), T(s * 1.5, 0.42, 1.5, 0, 0, PI / 2), black]); parts.push([new THREE.CylinderGeometry(0.06, 0.06, 1.6, 4), T(s * 1.0, 0.9, 1.5, 0, 0, s * 0.8), black]); }
-  parts.push([new THREE.CylinderGeometry(0.3, 0.3, 0.18, 8), T(0, 0.3, 6.4, 0, 0, PI / 2), black]);
-  parts.push([new THREE.BoxGeometry(0.06, 1.4, 1.0), T(-1.04, 1.4, 4.4), black]);
+  const tcol = fabric(top, top2, belly, 41, { ribX: 0.5, dmg });
+  for (const s of [-1, 1]) parts.push([wingLoft(0.1, 3.6, 1.9, 1.1, -9.0, -9.4, 2.4, 2.45, 0.1, 0.08, 7, 3), s < 0 ? new THREE.Matrix4().makeScale(-1, 1, 1) : I4, tcol]);
+  parts.push([wingLoft(0, 2.8, 2.4, 1.2, 0, -0.6, 0, 0, 0.1, 0.08, 7, 3), new THREE.Matrix4().multiplyMatrices(T(0, 2.6, -8.6), T(0, 0, 0, 0, 0, PI / 2)), tcol]);
+  parts.push([new THREE.CylinderGeometry(0.3, 0.3, 0.18, 10), T(0, 0.3, 8.6, 0, 0, PI / 2), black]); // Bugrad
+  parts.push([new THREE.CylinderGeometry(0.05, 0.05, 0.9, 5), T(0, 0.7, 8.6), dark]);
+  parts.push([new THREE.BoxGeometry(0.05, 1.4, 1.1), T(-1.1, 1.5, 4.4), dark]); // Tür
   return mergeParts(parts);
 }
 let _mat = null;
 export function gliderMesh(kind = 'dfs230') {
   let g = _cache.get(kind);
-  if (!g) _cache.set(kind, (g = kind === 'horsa' ? horsa() : dfs230()));
+  const dmg = kind.endsWith('|d'); // V5-OBJ: '…|d' = nach der Landung beschädigt (abgeknickte Flügelspitze, Risse)
+  if (!g) _cache.set(kind, (g = kind.startsWith('horsa') ? horsa(dmg) : dfs230(dmg)));
   if (!_mat) _mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 });
   const m = new THREE.Mesh(g, _mat); m.castShadow = true; m.receiveShadow = true;
-  const root = new THREE.Group(); root.add(m); root.userData.glider = kind;
+  const root = new THREE.Group(); root.add(m); root.userData.glider = kind.replace('|d', '');
   return root;
 }
 
@@ -130,7 +215,7 @@ export function landGlider(g, o) {
     if (!g.active) return;
     const slot = gliderSlot(g, kind);
     const ter = g.terrain, fx = g.effects;
-    let dustT = 0;
+    let dustT = 0, landed = false;
     const place = (x, z, y, pitch, rl, yw) => { _e.set(pitch, h + yw, rl, 'YXZ'); _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s); slot.set(_m); };
     place(Sx, Sz, ter.surface(Sx, Sz) + alt, 0.08, 0, 0);
     g.animations.push({
@@ -155,7 +240,11 @@ export function landGlider(g, o) {
               (big ? 3.2 : 2.4) + Math.random() * 1.5, 2.2 + Math.random() * 1.6, 0.46, 0.4, 0.31, 0.55, { grow: 1.6, drag: 1.2, fadeIn: 0.06 });
           }
         }
-        if (k >= 1) place(o.x, o.z, ter.surface(o.x, o.z) + 0.05, 0, roll, yaw);
+        if (k >= 1 && !landed) { // V5-OBJ: liegt – Wechsel auf das beschädigte Modell
+          landed = true;
+          slot.set(ZERO); const ds = gliderSlot(g, kind + '|d');
+          _e.set(0, h + yaw, roll, 'YXZ'); _m.compose(_p.set(o.x, ter.surface(o.x, o.z) + 0.05, o.z), _q.setFromEuler(_e), _s); ds.set(_m);
+        }
       },
     });
   });

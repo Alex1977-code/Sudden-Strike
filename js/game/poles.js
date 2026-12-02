@@ -32,7 +32,7 @@ export class TelegraphLines {
     if (!T || !T.features || /[?&]poles=0\b/.test(globalThis.location?.search || '')) return null;
     const r = hrand((T.def?.seed || 1) * 7 + 404);
     const obst = []; // Häuser/Bauwerke (x, z, Radius)
-    for (const u of g.units) if (u.alive && u.pos && (u.type.key === 'house' || u.type.cls === 'struct' || u.type.build)) obst.push([u.pos.x, u.pos.z, (u.radius || 3) + 3.5]);
+    for (const u of g.units) if (u.alive && u.pos) obst.push([u.pos.x, u.pos.z, (u.radius || 1) + (u.type.key === 'house' || u.type.cls === 'struct' || u.type.build ? 3.5 : 4)]); // auch nicht zwischen aufgestellte Einheiten
     for (const h of T.objects.houses || []) obst.push([h.x, h.z, Math.max(h.w || 6, h.d || 6) * 0.75 + 3]);
     const free = (x, z) => {
       if (Math.abs(x) > T.half - 6 || Math.abs(z) > T.half - 6) return false;

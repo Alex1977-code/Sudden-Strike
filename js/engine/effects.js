@@ -245,6 +245,7 @@ export class Effects {
     const tm = (r, g, b, op) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending });
     this.tracerMatY = tm(7, 5, 1.8, 1); this.tracerMatR = tm(7.5, 1.8, 1.0, 1); this.tracerMatG = tm(2.2, 6.5, 2.0, 1);
     this.tracerGlowY = tm(2.6, 1.5, 0.35, 0.4); this.tracerGlowR = tm(2.8, 0.45, 0.2, 0.4); this.tracerGlowG = tm(0.5, 2.4, 0.5, 0.4);
+    this.tracerMatS = tm(2.4, 1.8, 0.9, 0.85); this.tracerGlowS = tm(0.9, 0.55, 0.2, 0.25); // V5-OBJ: Granate – kurzer, gedämpfter Streif statt greller Leuchtspur-Platte
     this.tracerPool = [];
     // Lichtblitze (gepoolt)
     this.lights = [];
@@ -626,8 +627,9 @@ export class Effects {
   }
   tracer(from, to, color = 'y', speed = 300) {
     let m = this.tracerPool.pop();
-    const mat = color === 'r' ? this.tracerMatR : color === 'g' ? this.tracerMatG : this.tracerMatY;
-    const glow = color === 'r' ? this.tracerGlowR : color === 'g' ? this.tracerGlowG : this.tracerGlowY;
+    const shell = color === 's'; // V5-OBJ: Granaten (Kanonen/Haubitzen) – keine MG-Leuchtspur
+    const mat = color === 'r' ? this.tracerMatR : color === 'g' ? this.tracerMatG : shell ? this.tracerMatS : this.tracerMatY;
+    const glow = color === 'r' ? this.tracerGlowR : color === 'g' ? this.tracerGlowG : shell ? this.tracerGlowS : this.tracerGlowY;
     if (!m) {
       m = new THREE.Mesh(this.tracerGeo, mat);
       const gl = new THREE.Mesh(this.tracerGeo, glow); gl.scale.set(4.5, 4.5, 1.15); gl.renderOrder = 3; m.add(gl);
@@ -638,7 +640,8 @@ export class Effects {
     const dir = new THREE.Vector3().subVectors(to, from);
     const len = dir.length();
     m.userData = { from: from.clone(), dir: dir.normalize(), len, d: 0, speed };
-    m.scale.set(1, 1, Math.min(5, len * 0.35));
+    if (shell) { m.scale.set(1.3, 1.3, Math.min(1.8, len * 0.15)); m.children[0].scale.set(2.2, 2.2, 1.1); }
+    else { m.scale.set(1, 1, Math.min(5, len * 0.35)); m.children[0].scale.set(4.5, 4.5, 1.15); }
     m.position.copy(from);
     m.lookAt(to);
     this.tracers.push(m);

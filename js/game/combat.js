@@ -159,7 +159,7 @@ export class Combat {
       const hit = srandom() < this.hitChance(shooter, w, target);
       const end = tp.clone();
       if (!hit) end.add(new THREE.Vector3(srand(-4, 4), 0, srand(-4, 4))).setY(game.terrain.surface(end.x, end.z));
-      fx.tracer(from, end, 'y', 450);
+      fx.tracer(from, end, 's', 450); // V5-OBJ: Granatstreif statt Leuchtspur (Kuppel-„Leuchtplatte“)
       const delay = from.distanceTo(end) / 450;
       game.later(delay, () => {
         if (hit && target.alive) {

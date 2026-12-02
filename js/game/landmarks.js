@@ -4,6 +4,8 @@
 // Schadensstufen, Kontaktschatten und Draw-Call-Reduktion (optimize: je Textur ein Mesh) übernimmt house().
 // Je Art höchstens 4–5 verschiedene Texturen → ≤ 6 Meshes nach optimize. Keine Hoheits-/verbotenen Symbole, keine Inschriften.
 import { registerBuildingKind as reg, BUILDING_KIT as K } from './models.js';
+import { fortModel } from './fortworks.js'; // V5-OBJ: Kuppel/Kasematte wie die Eben-Emael-Werke (eingegraben, Fasen, Scharten)
+import { textureQuality } from '../engine/textures.js';
 
 const {
   THREE, M, mkRand, add, boxG, cylG, sphG, tiledBoxG, planeG, cachedGeo, beam,
@@ -1092,38 +1094,36 @@ reg('wn_bunker', (c) => {
 function sandbagsRow(c, x, z, len, ry = 0) { const n = Math.max(1, Math.round(len / 0.9)); for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) BX(c.g, 0.85, 0.3, 0.5, M.sandbag, x + (i - (n - 1) / 2) * 0.9 * Math.cos(ry) + r * 0.2, 0.15 + r * 0.3, z - (i - (n - 1) / 2) * 0.9 * Math.sin(ry), 0, ry, 0); }
 // Kasematte (Beton): Frontscharten (Anzahl nach Breite), dicke Deckenplatte, Tarnanstrich, Erdanschüttung hinten.
 // Breite ≥ 16 m: Eingangsblock (Bloc 1) mit Stahltor und zwei Scharten
+// V5-OBJ: Kasematte/Panzerkuppel nutzen die Betonwerk-Modelle aus fortworks.js (statt Quadern): eingegrabener Baukörper mit
+// Fasen, Scharten-Laibungen, Erdanschüttung; Kuppeln als Stahlkuppel im Betonkragen. Maße an die Grundfläche angepasst.
+let _fortSnow = null;
+function fortInto(c, kind, sx = 1, sz = 1) {
+  const f = fortModel(kind, textureQuality() === 'low' ? 'low' : 'high');
+  f.root.scale.set(sx, 1, sz); c.g.add(f.root);
+  let body = null;
+  const snowMat = c.snow ? (_fortSnow || (_fortSnow = new THREE.MeshStandardMaterial({ color: 0xcfd1d2, roughness: 1 }))) : null;
+  f.root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.userData.shared = true; if (!body) body = o; // Geometrie ist gecacht – nicht freigeben
+    if (snowMat && o.material && o.material.map && o.material.roughness === 1) o.material = snowMat; // Winter: Anschüttung verschneit
+  });
+  return { f, body };
+}
 reg('casemate', (c) => {
-  const { w, d } = c, con = wmat('panel', 0xa6a093), dk = DARK(), earth = pm(0x6a6a44, 1), cam1 = pm(0x6f6a4e, 0.95), cam2 = pm(0x8a7b5c, 0.95);
-  const bd = d * 0.72, bz = d / 2 - bd / 2, H = 3.6 + (c.floors > 1 ? 1.4 : 0), F = boxFaces(0, bz, w, bd);
-  const body = TB(c.g, w, H, bd, con, 0, H / 2, bz, 0, 3);
-  BX(c.g, w + 0.9, 1.0, bd + 0.6, con, 0, H + 0.5, bz + 0.15);
-  add(c.g, frustG(w + 0.6, d - bd + 1.6, w - 1, 0.8, H + 0.6), earth, 0, 0, -d / 2 + (d - bd) / 2 + 0.4);
-  const entry = w >= 16, ns = entry ? 2 : Math.max(1, Math.round(w / 4.5));
-  for (let k = 0; k < ns; k++) {
-    const u = entry ? (k ? 1 : -1) * w * 0.33 : -w / 2 + (k + 0.5) * w / ns;
-    fp(c, F, planeG(1.6, 0.7), dk, 0, u, H * 0.55, 0.06);
-    fp(c, F, boxG(2.4, 0.3, 0.5), con, 0, u, H * 0.55 + 0.55, 0.2); fp(c, F, boxG(2.4, 0.3, 0.5), con, 0, u, H * 0.55 - 0.55, 0.2);
-    fp(c, F, boxG(0.3, 1.4, 0.5), con, 0, u - 1.05, H * 0.55, 0.2); fp(c, F, boxG(0.3, 1.4, 0.5), con, 0, u + 1.05, H * 0.55, 0.2);
-  }
-  if (entry) { fp(c, F, planeG(3.6, 3.0), pm(0x3e4442, 0.5, 0.6), 0, 0, 1.5, 0.06); for (let k = 0; k < 5; k++) fp(c, F, boxG(3.6, 0.08, 0.06), pm(0x2c302f, 0.5, 0.6), 0, 0, 0.3 + k * 0.6, 0.1); BX(c.g, 5, 0.3, 3, M.concrete, 0, 0.15, d / 2 + 0.0 - 1.5 + 1.4); }
-  for (let k = 0; k < 7; k++) { fp(c, F, boxG(r3(1.0 + c.rnd() * 1.8), r3(0.5 + c.rnd() * 1.2), 0.04), k % 2 ? cam1 : cam2, k % 3 === 0 ? 2 : k % 3 === 1 ? 3 : 0, (c.rnd() - 0.5) * (k % 3 === 2 ? w : bd) * 0.7, 0.6 + c.rnd() * (H - 1.4), 0.03); }
+  const { w, d } = c, H = 3.3 + (c.floors > 1 ? 0.6 : 0);
+  const { body } = fortInto(c, 'casemate', Math.max(0.7, Math.min(2.4, w / 10)), Math.max(0.75, Math.min(1.6, d / 6.4)));
+  const bd = d * 0.72, F = boxFaces(0, d / 2 - bd / 2, w, bd);
   useBox(c, F, w, bd, H);
-  roofInfoFlat(c, H + 1.0, w * 0.6, bd * 0.6);
-  return { height: H + 1.5, body };
+  roofInfoFlat(c, H + 0.6, w * 0.6, bd * 0.6);
+  return { height: H + 1.2, body };
 }, 'concrete');
-// Panzerkuppel: Betonsockel mit drehbarer Stahlkuppel; ≥ 8 m: Doppelturm mit zwei 12-cm-Rohren, sonst MG-/Beobachtungskuppel
 reg('panzerkuppel', (c) => {
-  const { w, d } = c, S = Math.min(w, d), con = pm(0xa29c90, 0.95), steel = pm(0x3c4043, 0.45, 0.75), dk = DARK();
-  const body = CY(c.g, S * 0.48, S * 0.5, 1.2, con, 0, 0.6, 0, 20);
-  CY(c.g, S * 0.4, S * 0.42, 0.4, pm(0x7d786e, 0.95), 0, 1.4, 0, 20);
-  const big = S >= 7.8, R = S * (big ? 0.3 : 0.2);
-  add(c.g, latheG(`kup${R}`, [[R, 0], [R * 0.98, R * 0.25], [R * 0.86, R * 0.5], [R * 0.6, R * 0.75], [R * 0.3, R * 0.88], [0, R * 0.9]], 18), steel, 0, 1.6, 0);
-  if (big) for (const s of [-1, 1]) { CY(c.g, 0.17, 0.2, 4.2, steel, s * 0.55, 2.3, R + 1.6, 8, HP); CY(c.g, 0.32, 0.32, 0.5, steel, s * 0.55, 2.3, R - 0.3, 8, HP); }
-  else for (let k = 0; k < 4; k++) { const a = k * HP; add(c.g, boxG(0.5, 0.18, 0.1), dk, Math.sin(a) * R * 0.95, 1.6 + R * 0.35, Math.cos(a) * R * 0.95, 0, a, 0); }
-  CY(c.g, 0.4, 0.4, 0.3, steel, 0, 1.6 + R * 0.9, 0, 10);
+  const { w, d } = c, S = Math.min(w, d), big = S >= 7.8;
+  const k = big ? Math.max(0.8, Math.min(1.3, S / 10)) : Math.max(0.8, Math.min(1.6, S / 5));
+  const { body } = fortInto(c, big ? 'cupola120' : 'cupola', k, k);
   useBox(c, boxFaces(0, 0, S * 0.85, S * 0.85), S * 0.85, S * 0.85, 1.4);
   roofInfoFlat(c, 1.6, S * 0.5, S * 0.5);
-  return { height: 1.6 + R + 1, body };
+  return { height: (big ? 2.0 : 2.0) * k + 0.6, body };
 }, 'concrete');
 // Normannisches Steinhaus: Kalkstein, steiles Schieferdach (oder Ziegel), Gauben, Giebelschornsteine, Klappläden
 reg('norman_stone', (c) => {
