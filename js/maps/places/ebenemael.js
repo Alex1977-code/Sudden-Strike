@@ -1,21 +1,34 @@
 // Fort Eben-Emael 1940 – angelehnt an das Fort auf dem Plateau über dem Albert-Kanal (Caster-Einschnitt).
-import { bldg, faceTo, road, river, water, hill, field, settlement, bridge, landmarksOf } from './_kit.js';
+import { bldg, faceTo, road, river, water, hill, settlement, bridge, landmarksOf } from './_kit.js';
 
-// Fortumriss (Rhombus) mit Graben
-const OUT = [[-10, -190], [120, -10], [-10, 170], [-150, 0]];
+// V5-EMAEL: Festungsplateau als natürliche Anhöhe statt Rhombus mit 20 m tiefem V-Graben („eckig“): abgerundeter,
+// leicht unregelmäßiger Umriss (Chaikin-Glättung + seedbasierte Verbeulung), flaches Plateau mit verrauschten Böschungen,
+// zum Albert-Kanal hin steiler Abbruch (Caster-Einschnitt). Der historische Fortgraben ist im verdichteten Maßstab entfallen.
+function rnd(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+function softOutline(pts, iter = 3, wob = 3, seed = 1005) {
+  let P = pts;
+  for (let k = 0; k < iter; k++) {
+    const Q = [];
+    for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+    P = Q;
+  }
+  const r = rnd(seed);
+  let cx = 0, cz = 0; for (const [x, z] of P) { cx += x; cz += z; } cx /= P.length; cz /= P.length;
+  return P.map(([x, z], i) => { const d = Math.hypot(x - cx, z - cz) || 1, w = (r() - 0.5) * 2 * wob + Math.sin(i * 0.7) * wob * 0.5; return [Math.round((x + (x - cx) / d * w) * 10) / 10, Math.round((z + (z - cz) / d * w) * 10) / 10]; });
+}
+// Umriss: Spitze im Norden (Maastricht), lange Kanalseite im Osten, Spitze im Süden (Visé), Westflanke zum Geer-Tal
+const PLATEAU = softOutline([[-10, -212], [70, -176], [138, -112], [156, -30], [156, 60], [146, 126], [64, 178], [-10, 198], [-98, 128], [-172, 26], [-160, -62], [-96, -156]]);
 const feats = [
   // Albert-Kanal im tiefen Einschnitt am Ostrand des Plateaus
   water([[150, -260], [196, -260], [196, 260], [150, 260]], { depth: 5, bank: 3 }),
-  // Plateau mit steilem Abfall zum Kanal
-  hill(-20, -10, 210, 16), hill(118, -120, 48, 14), hill(120, 10, 46, 15), hill(116, 130, 48, 14),
-  // Fortgraben
-  river([...OUT, OUT[0]], 9, { depth: 2, bank: 2, name: 'Fortgraben' }),
+  // Plateau: flache Kuppe, Böschung ~24 m mit Rauschen; leichte Wellung der Grasfläche
+  { type: 'plateau', poly: PLATEAU, h: 16, edge: 24 },
+  hill(-30, -20, 120, 1.4), hill(40, 70, 70, 0.9),
   // Geer-Tal (Süden) und Kanne-Brücke
   river([[-260, 230], [-80, 215], [80, 228], [150, 236]], 8, { depth: 2, bank: 3, name: 'Geer (Jeker)' }),
   ...bridge([[146, 190], [200, 190]], 8, 'Brücke Kanne (gesprengt)', true, 'concrete_beam'),
   road([[-260, 190], [-60, 200], [146, 190]], 7), road([[200, 190], [260, 200]], 7),
-  road([[-150, 0], [-190, 80], [-200, 190]], 6, false, { name: 'Zufahrt Bloc 1' }),
-  { type: 'causeway', pts: [[-142, -6], [-160, 14]], width: 8 },
+  road([[-176, 18], [-192, 80], [-200, 190]], 6, false, { name: 'Zufahrt Bloc 1' }),
   // Kasematten, Kuppeln und Eingang (Gebäude) – Namen wie im Original
   bldg('casemate', -184, 12, 18, 10, faceTo(-184, 12, -165, 30), 1, 'Bloc 1 (Eingang)'),
   bldg('casemate', -20, -150, 12, 8, Math.PI, 1, 'Maastricht 1'),
@@ -28,8 +41,6 @@ const feats = [
   bldg('casemate', 96, -60, 9, 7, -Math.PI / 2, 1, 'Kanal Nord'),
   bldg('casemate', 92, 60, 9, 7, -Math.PI / 2, 1, 'Kanal Süd'),
   bldg('casemate', -100, -10, 9, 7, -Math.PI / 2, 1, 'Mi-Nord'),
-  // Grasflächen auf dem Plateau (Landeflächen der Lastensegler)
-  field([[-80, -120], [50, -120], [70, 60], [-90, 60]], 'green', 0.4),
 ];
 feats.push(
   settlement('normandy_village', -170, 230, 60, 1940, { mainRoadAngle: 0.05, density: 0.6, cemetery: false }),

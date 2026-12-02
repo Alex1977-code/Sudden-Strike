@@ -227,7 +227,7 @@ export function corniceG(w, d, prof = [[0.06, 0.08], [0.14, 0.1], [0.22, 0.08]],
 export function plinthG(w, d, h, g = 0.08, s = 3) {
   return cached(`pl${w},${d},${h},${g},${s}`, () => {
     const B = new GB(), X = w / 2 + g, Z = d / 2 + g, hb = Math.max(0.05, h - g);
-    B.box(-X, X, 0, hb, -Z, Z, 'yY', s);
+    B.box(-X, X, -0.6, hb, -Z, Z, 'yY', s); // V5-LAND: Sockel reicht 0,6 m in den Boden (kein Spalt am Hang)
     // Schräge vom Vorsprung zurück zur Wand
     const q = (a, b, c, d2) => B.quad(a, b, c, d2);
     q([-X, hb, Z], [X, hb, Z], [w / 2, h, d / 2], [-w / 2, h, d / 2]);

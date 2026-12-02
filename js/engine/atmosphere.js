@@ -102,7 +102,7 @@ const HF_UNIFORMS = { uHF0: { value: HF.p0 }, uHF1: { value: HF.p1 }, uHF2: { va
 })();
 
 const _a = new THREE.Color(), _b = new THREE.Color(), _v = new THREE.Vector3();
-const AIR_TINT = new THREE.Color(0.93, 0.98, 1.08); // Luftperspektive: Tagesdunst leicht bläulich
+const AIR_TINT = new THREE.Color(1.0, 0.99, 0.955); // V5-T9: Tagesdunst warm-graubeige (Sudden Strike) statt bläulich
 
 export class Atmosphere {
   constructor(gr) {

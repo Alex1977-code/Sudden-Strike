@@ -110,6 +110,7 @@ export class Tracks {
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.mesh.receiveShadow = true; this.mesh.castShadow = false;
     this.mesh.name = 'tracks';
+    this.mesh.onBeforeRender = () => this._flush(); // Upload unmittelbar vor dem Zeichnen (mehrere update()-Aufrufe je Frame sammeln sich)
     game.scene.add(this.mesh);
     this._kindCache = new Int8Array(this.terrain.gw * this.terrain.gw).fill(-1);
     this._dims = new Map(); // Einheitentyp → { tracked, half, w } oder null
@@ -204,7 +205,6 @@ export class Tracks {
       if (!u.root.visible) { u._trk = null; continue; }
       this._unit(u);
     }
-    this._flush();
   }
 
   _unit(u) {

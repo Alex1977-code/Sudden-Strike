@@ -249,6 +249,7 @@ export class Game {
       if (mission.abilities) this.setAbilities(mission.abilities);
     }
     this.houseBatch = batchHouses(this); // V3-R2: intakte Häuser je Viertel/Material zu einem Mesh (Auslösen bei Schaden)
+    this.terrain.weatherHouses?.(this.houseBatch); // V5-LAND: Hausfarben verwittert/an Szene angleichen (Vertexfarben der Kacheln)
     this.unitLod = new UnitLod(this); // V3-R2: Fahrzeug-Fernformen (root.userData.lod) ab LOD_UNIT m
     const cam = mission.camera || { x: 0, z: 0 };
     this.camera.reset(cam.x, cam.z, cam.dist ?? 80, cam.yaw ?? 0);

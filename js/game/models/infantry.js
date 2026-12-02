@@ -11,6 +11,7 @@
 // pro Bild ein – nur wenn sich die Haltung ändert (sonst keine Neuberechnung, kein Textur-Upload).
 // Kein Simulations-Zufall: Optik-Zufall nur über mkRand(seed).
 import * as THREE from 'three';
+import { makeSS } from './infantry_ss.js'; // V5-T5: Infanterie-Stil „Sudden Strike“ (?inf=ss / Standard), alter Stil per ?inf=v4
 
 let KIT = null;
 /** Von models.js gesetzt: { uberMat(map, fow) } */
@@ -1012,13 +1013,24 @@ function ik2(S, T, a, b, pole) {
 // o: { look: 'UA'|'RU'|'BW'|'BWP'|'SA'|'SAV'|'TAL'|'MUJ'|'US'|'UK'|'SU'|'DE'|'PRIS', weapon, helmet, role: {medic, officer, engineer,
 //      binoc, radio, ew, spool, mortar, ied, detector, slungRifle}, iffRU, variant, lookOver, scale, height, quality }
 // Rückgabe wie bisher soldier(): { root, turret:null, barrel:null, muzzle, height, body, legs:[L,R], arm, inner }
+// V5-T5: Stilwahl. URL ?inf=v4 → bisheriger V4-Stil, ?inf=ss → neuer Stil; ohne Parameter: INF_DEFAULT.
+const INF_DEFAULT = 'v4';
+const INF_URL = (() => { try { const v = new URLSearchParams(globalThis.location ? globalThis.location.search : '').get('inf'); return v === 'v4' || v === 'ss' ? v : null; } catch { return null; } })();
+export function infantryStyle() { return INF_URL || INF_DEFAULT; }
+let _ss = null;
+function SS() {
+  if (!_ss) _ss = makeSS({ THREE, Builder, tube, lathe, ellipsoid, boxGeo, mat, mtx, Parts, BONE, PATTERNS, noiseFill, blobs, mkRand, hashStr, clamp, weaponDef, buildWeapon, buildProp, getKit: () => KIT,
+    J: { HIP_X, HIP_Y, KNEE_Y, ANKLE_Y, SH_X, SH_Y, SH_Z, EL_Y, WR_Y, PALM_Y } });
+  return _ss;
+}
 export function buildSoldier(o) {
   const quality = o.quality || 'high';
   const winter = o.winter ?? (_season === 'winter');
-  const wl = winter ? WINTER[o.look || 'UA'] : null;
+  const style = o.style || infantryStyle(); // V5-T5
+  const wl = winter ? (style === 'ss' ? SS().WINTER : WINTER)[o.look || 'UA'] : null;
   const spec = { look: o.look, weapon: o.weapon, helmet: o.helmet, role: o.role, iffRU: o.iffRU, variant: o.variant, lookOver: wl ? { ...wl, ...(o.lookOver || {}) } : o.lookOver, skirt: o.skirt, beretCol: o.beretCol, capCol: o.capCol, scale: o.scale };
   for (const k of Object.keys(spec)) if (spec[k] === undefined) delete spec[k];
-  const pr = makeProto(spec);
+  const pr = style === 'ss' ? SS().makeProto(spec) : makeProto(spec);
   const g = new THREE.Group();
   const inner = new THREE.Group(); g.add(inner);
   const body = new THREE.Group(); inner.add(body);
@@ -1026,7 +1038,7 @@ export function buildSoldier(o) {
   const sk = new THREE.Skeleton(DUMMY_BONES, ID_INV);
   const rig = new Rig(body, [legL, legR], pr.wd, sk);
   sk.update = () => rig.update();
-  const material = KIT.uberMat(pr.tex, false);
+  const material = pr.mat || KIT.uberMat(pr.tex, false); // V5-T5: SS-Stil bringt eigenes Material (Silhouettenrand)
   const mk = (geo) => {
     const m = new THREE.SkinnedMesh(geo, material);
     m.bindMode = THREE.DetachedBindMode; m.bind(sk, new THREE.Matrix4());
@@ -1048,7 +1060,8 @@ export function buildSoldier(o) {
   g.scale.setScalar(pr.scale);
   g.addEventListener('removed', () => sk.dispose());
   // Fernform für Galerie/LOD-Infrastruktur: eigenständiges Modell mit der Fernform-Geometrie
-  g.userData.lod = () => buildSoldier({ ...o, winter, quality: 'low' });
+  g.userData.lod = () => buildSoldier({ ...o, winter, style, quality: 'low' });
+  g.userData.infStyle = style;
   g.userData.infantry = { near: pr.near.userData.tris, far: pr.far.userData.tris, parts: pr.near.userData.parts, partsFar: pr.far.userData.parts };
   return { root: g, turret: null, barrel: null, muzzle, height: o.height || 2.9 * pr.scale / 1.45, body, legs: [legL, legR], arm: null, inner };
 }
@@ -1097,7 +1110,7 @@ function bakeSeated(o, far) {
 export function buildRiders(list, quality) {
   const far = quality === 'low' || quality === 'lod';
   const winter = _season === 'winter';
-  const key = JSON.stringify(list) + (far ? '|far' : '|near') + (winter ? '|w' : '');
+  const key = JSON.stringify(list) + (far ? '|far' : '|near') + (winter ? '|w' : '') + '|' + infantryStyle(); // V5-T5
   let parts = _riderCache.get(key);
   if (!parts) {
     const byMat = new Map();

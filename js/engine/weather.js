@@ -208,12 +208,14 @@ const SKY_PATCH = {
 };
 
 const _c = new THREE.Color(), _c2 = new THREE.Color();
+// V5-T9 (Sudden-Strike-Look): gedeckte Licht-Farben – Mond/Nachthimmel graublau statt kräftig blau, Dämmerung warm-gedeckt
+// statt rosa/violett, Wolkenlicht neutral-warmgrau statt kühlblau
 const COL = {
-  moon: new THREE.Color(0xa8bce8), dusk: new THREE.Color(0xff9458), duskSky: new THREE.Color(0xb48aa0), nightSky: new THREE.Color(0x5a72a8),
-  nightGnd: new THREE.Color(0x242a3c), duskFog: new THREE.Color(0xa08a86), nightFog: new THREE.Color(0x141c2e), grey: new THREE.Color(0xc8d0da),
+  moon: new THREE.Color(0xaeb6c8), dusk: new THREE.Color(0xf0a070), duskSky: new THREE.Color(0xa89684), nightSky: new THREE.Color(0x606a80),
+  nightGnd: new THREE.Color(0x26282e), duskFog: new THREE.Color(0x9c8c7c), nightFog: new THREE.Color(0x14181e), grey: new THREE.Color(0xc6c4bc),
   flare: new THREE.Color(0xffe6b0),
 };
-const NIGHT_GRADE = { contrast: 0.1, sat: 0.94, shadowTint: [-0.004, 0.004, 0.02], highTint: [0.012, 0.008, 0.0], vignette: 0.26 };
+const NIGHT_GRADE = { contrast: 0.06, sat: 0.8, shadowTint: [-0.002, 0.002, 0.012], highTint: [0.012, 0.008, 0.0], vignette: 0.26 };
 const AIR_ICONS = new Set(['✈️', '🛩️', '🚁', '🐝', '🧵', '🛸']);
 const AIR_ID = /fpv|lancet|drone|cas|air|f16|mirage|su\d|mig|medevac|kab|molniya|gleit|shahed|orlan|heli|mi24/i;
 const WHEELED = /truck|pickup|btr|himars|radartruck|patriot|s400|pantsir|irist|jeep|wheel|kamaz|ural|hmmwv|iskander|tornado|neptun|supply|stryker|lkw|bm21|grad|tel$/i;
@@ -614,7 +616,7 @@ export class Weather {
     this.skyU.uOvercast.value = clamp(cloud * 0.95 + c.fog * 0.25, 0, 1);
     this.skyU.uFlash.value = flash;
     this.skyU.uTimeS.value = this.t % 5000;
-    _c.setRGB(0.6, 0.64, 0.72).multiplyScalar(0.12 + 0.88 * L * (1 - 0.3 * c.rain)); this.skyU.uCloudCol.value.copy(_c);
+    _c.setRGB(0.62, 0.62, 0.6).multiplyScalar(0.12 + 0.88 * L * (1 - 0.3 * c.rain)); this.skyU.uCloudCol.value.copy(_c); // V5-T9: neutral statt blau
     if (flash > 0.01) { gr.hemi.intensity += 2.4 * flash; gr.renderer.toneMappingExposure *= 1 + 0.3 * flash; }
     // Grade
     const G = this.grade, bg = B.grade;
@@ -626,9 +628,10 @@ export class Weather {
         G.highTint[i] = lerp(bg.highTint[i], NIGHT_GRADE.highTint[i], nightF) + [0.03, 0.01, -0.025][i] * twil;
       }
     } else { G.contrast = bg.contrast; G.sat = bg.sat; G.vignette = bg.vignette; for (let i = 0; i < 3; i++) { G.shadowTint[i] = bg.shadowTint[i]; G.highTint[i] = bg.highTint[i]; } }
-    G.sat *= 1 - 0.16 * cloud - 0.06 * c.snow;
+    G.sat *= 1 - 0.1 * cloud - 0.06 * c.snow; // V5-T9: Grundsättigung ist schon gedeckt → Wolken entsättigen weniger
     G.contrast *= 1 - 0.18 * cloud;
     gr.setGrade(G);
+    if (this.hasTime && gr.setLookMix) gr.setLookMix(nightF); // V5-T9: Farb-Look Tag → Nacht
     // Nässe/Pfützen/Schnee am Boden
     this.wxU.value.set(wet, c.mud, Math.min(1, c.snow * 1.2), 0);
     // Effekte nachts heller

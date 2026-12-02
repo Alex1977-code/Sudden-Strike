@@ -1,6 +1,7 @@
 // WK2: Flugzeuge, Landungsboot, Panzerzug, Feldbefestigungen
 import { K, THREE, add, box, cyl, cylG, sphG, wheel, fm, X, profGeo, dome, insignia, numerals, tube, mkBarrel, mkMuzzle, once } from './kit.js';
 import { vm, VX, plate, cast, lathe, cbox, gun, roadWheel, hatchRound, cupola, headlamp, antennaW, lodFrom, tiltGeo, finishV } from './vkit.js';
+import { fortModel } from '../../game/fortworks.js'; // V5-EMAEL
 const PI = Math.PI;
 
 // ---------------- Flugzeuge ----------------
@@ -257,16 +258,11 @@ const STRUCT_MODELS = {
     box(g, 0.04, 0.4, 0.04, M.darkMetal, 0, 0.5, 0.9);
     return { root: g, height: 1.2 };
   },
-  ww2_bunker(side, type, ctx) {
-    const f = fort(), g = new THREE.Group();
-    box(g, 6.0, 2.4, 5.0, f.conc, 0, 1.2, 0);
-    box(g, 6.4, 0.4, 5.4, f.concD, 0, 2.5, 0);
-    box(g, 6.0, 0.2, 1.0, f.concD, 0, 2.7, 2.2); // Stirnschräge
-    box(g, 2.2, 0.6, 0.4, f.steel, 0, 1.6, 2.55); box(g, 2.0, 0.4, 0.3, ctx.M.optic, 0, 1.6, 2.7); // Schießscharte
-    box(g, 1.0, 1.6, 0.3, f.steel, -2.0, 0.8, -2.55); // Eingang
-    for (const s of [-1, 1]) box(g, 0.6, 0.1, 5.2, f.concD, s * 3.0, 2.8, 0);
-    return { root: g, height: 3.2 };
-  },
+  // V5-EMAEL: Betonbauwerke eingegraben, mit Fasen/Scharten-Laibung/Erdanschüttung (js/game/fortworks.js)
+  ww2_bunker(side, type, ctx) { return fortModel('bunker', ctx.quality); },
+  ww2_casemate(side, type, ctx) { return fortModel('casemate', ctx.quality); },
+  ww2_cupola(side, type, ctx) { return fortModel('cupola', ctx.quality); },
+  ww2_cupola120(side, type, ctx) { return fortModel('cupola120', ctx.quality); },
   ww2_tetrahedron(side, type, ctx) {
     const f = fort(), g = new THREE.Group();
     for (const [x, z, r] of [[-1.1, 0, 0.2], [1.1, 0.4, -0.3]]) {

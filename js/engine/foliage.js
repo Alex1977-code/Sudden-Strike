@@ -43,7 +43,7 @@ export function foliageAtlas(size = 1024) {
       const e = hw - Math.abs(w); if (e <= -0.6) continue;
       const cov = Math.min(1, e + 0.6);
       const rib = Math.abs(w) < 0.6 ? 1.08 : 1, side = 0.92 + 0.16 * (w > 0 ? 1 : 0);
-      const vv = v * rib * side * (0.9 + 0.2 * t);
+      const vv = Math.min(0.8, v * rib * side * (0.9 + 0.2 * t)); // ≤ 0,8: Laub nie als „Schnee“ erkannt (Shader)
       put(x, y, [vv * tint[0], vv * tint[1], vv * tint[2]], cov);
     }
   };
@@ -101,7 +101,7 @@ export function foliageAtlas(size = 1024) {
         const t = i / n, px = ax + (bx - ax) * t, py = ay + (by - ay) * t;
         for (const sgn of [-1, 1]) {
           const a = dir + sgn * (0.6 + rnd() * 0.55), nl = (12 + rnd() * 9) * S1 * (1 - 0.3 * t);
-          const v = 0.5 + rnd() * 0.36;
+          const v = 0.5 + rnd() * 0.3;
           line(px, py, px + Math.cos(a) * nl, py + Math.sin(a) * nl, 2.6 * S1, 1.1 * S1, [v * 0.92, v, v * 0.9]);
         }
       }

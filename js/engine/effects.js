@@ -1,5 +1,6 @@
 // Partikel, Explosionen, Leuchtspur, Krater, Lichtblitze
 import * as THREE from 'three';
+import { CraterDecals } from './craters.js'; // V5-EMAEL
 import { rand } from './util.js';
 
 // ---------- prozedurale Texturen (einmalig, per CanvasTexture) ----------
@@ -81,42 +82,6 @@ function makeRingTex() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
   return toTex(c);
 }
-function makeCraterTex() {
-  const S = 128, c = mkCanvas(S, S);
-  if (!c) return null;
-  const ctx = c.getContext('2d');
-  ctx.translate(64, 64);
-  // Auswurf-Strahlen
-  for (let i = 0; i < 22; i++) {
-    const a = srand() * 6.283, l = 38 + srand() * 26;
-    ctx.strokeStyle = `rgba(20,14,8,${0.12 + srand() * 0.18})`; ctx.lineWidth = 1 + srand() * 3;
-    ctx.beginPath(); ctx.moveTo(Math.cos(a) * 20, Math.sin(a) * 20); ctx.lineTo(Math.cos(a) * l, Math.sin(a) * l); ctx.stroke();
-  }
-  // unregelmäßiger Brandfleck
-  for (let i = 0; i < 14; i++) {
-    const a = srand() * 6.283, d = srand() * 12, r = 24 + srand() * 22;
-    const x = Math.cos(a) * d, y = Math.sin(a) * d;
-    const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
-    g.addColorStop(0, 'rgba(12,9,6,0.55)'); g.addColorStop(0.7, 'rgba(26,18,10,0.25)'); g.addColorStop(1, 'rgba(26,18,10,0)');
-    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  // aufgeworfener Rand (heller)
-  const rim = ctx.createRadialGradient(0, 0, 18, 0, 0, 50);
-  rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(0.55, 'rgba(0,0,0,0)');
-  rim.addColorStop(0.75, 'rgba(120,96,70,0.28)'); rim.addColorStop(1, 'rgba(120,96,70,0)');
-  ctx.fillStyle = rim; ctx.fillRect(-64, -64, 128, 128);
-  // dunkler Kern
-  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, 32);
-  core.addColorStop(0, 'rgba(4,3,2,0.95)'); core.addColorStop(0.6, 'rgba(10,7,4,0.8)'); core.addColorStop(1, 'rgba(14,10,6,0)');
-  ctx.fillStyle = core; ctx.fillRect(-64, -64, 128, 128);
-  // Randverlauf
-  ctx.globalCompositeOperation = 'destination-in';
-  const m = ctx.createRadialGradient(0, 0, 40, 0, 0, 64);
-  m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = m; ctx.fillRect(-64, -64, 128, 128);
-  return toTex(c);
-}
-
 // ---------- Partikel-Shader ----------
 const PARTICLE_VS = `
   attribute float aSize; attribute vec4 aColor; attribute float aRot; attribute float aAge; attribute float aSeed; attribute float aHeat;
@@ -266,7 +231,6 @@ export class Effects {
     this.starTex = makeStarTex();
     this.glowTex = makeGlowTex();
     this.ringTex = makeRingTex();
-    this.craterTex = makeCraterTex();
     this.smoke = new ParticlePool(Math.floor(3200 * mul), false, scene, this.puffTex);
     this.fire = new ParticlePool(Math.floor(2400 * mul), true, scene, this.puffTex);
     this.wind = new THREE.Vector3(0.8, 0, 0.4);
@@ -292,12 +256,8 @@ export class Effects {
       this.lights.push(l);
     }
     this.maxOwned = Math.max(0, nLights - 2);
-    // Krater (gepoolt)
-    this.craterGeo = new THREE.CircleGeometry(1, 24);
-    this.craterGeo.rotateX(-Math.PI / 2);
-    this.craterMat = new THREE.MeshBasicMaterial({ map: this.craterTex, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    this.craters = [];
-    this.craterIdx = 0;
+    // Krater (gepoolt) – V5-EMAEL: unregelmäßige Bodenmarke mit Erdwall (js/engine/craters.js) statt Kreisscheibe
+    this.craterFx = new CraterDecals(scene, terrain, quality);
     // Druckwellen-Ringe (gepoolt)
     this.ringGeo = new THREE.CircleGeometry(1, 40);
     this.ringGeo.rotateX(-Math.PI / 2);
@@ -654,16 +614,7 @@ export class Effects {
     const l = e.light; if (!l) return;
     l.userData.owner = null; l.intensity = 0; l.userData.t = 0; l.color.setHex(0xffaa55); l.distance = 40; e.light = null;
   }
-  addCrater(x, z, r) {
-    let m = this.craters[this.craterIdx];
-    if (!m) { m = new THREE.Mesh(this.craterGeo, this.craterMat); m.renderOrder = 1; this.scene.add(m); this.craters.push(m); }
-    this.craterIdx = (this.craterIdx + 1) % 60;
-    m.position.set(x, this.terrain.surface(x, z) + 0.06, z);
-    const rr = r * 1.15;
-    m.scale.set(rr * rand(0.9, 1.1), rr, rr * rand(0.9, 1.1));
-    m.rotation.y = Math.random() * 6.28;
-    m.visible = !this.terrain.isWater(x, z);
-  }
+  addCrater(x, z, r) { this.craterFx.add(x, z, r); } // V5-EMAEL
   flash(x, y, z, intensity, dur) {
     intensity *= this.flashMul || 1; // V3-W: Mündungsfeuer/Explosionen leuchten nachts stärker
     const free = this.lights.filter((l) => !l.userData.owner);

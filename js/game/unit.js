@@ -4,6 +4,7 @@ import { UNIT_TYPES } from './unitTypes.js';
 import { buildModel, house as houseModel, rubble, wreckify } from './models.js';
 import { angleDiff, clamp, vrand as rand, vrandom, srand, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 import { initTactical } from './tactics.js';
+import { fortRuin } from './fortworks.js'; // V5-EMAEL
 
 let NEXT_ID = 1;
 // Je Mission ab 1 zählen (game.load): Häuser/Punkte bekommen auf Host und Online-Clients dieselben ids
@@ -805,6 +806,17 @@ export class Unit {
     const p = this.pos;
     const type = this.type;
     if (this.ring) this.ring.visible = false;
+    // V5-EMAEL: Betonbauwerke (Bunker, Kasematten, Kuppeln) hinterlassen Trümmer statt eines leeren Kraters
+    const fk = this.root?.userData?.fortKind;
+    if (fk) {
+      fx.explosion(p.x, p.y + 1.2, p.z, 1.8, { crater: false, sound: !silent });
+      const rp = this.root.position, ry = this.root.rotation.y;
+      game.scene.remove(this.root);
+      const ru = fortRuin(fk, Math.round(rp.x * 7 + rp.z * 13 + 5000), game.settings?.quality);
+      ru.position.copy(rp); ru.rotation.y = ry; game.scene.add(ru);
+      fx.addEmitter(ru, 1.5, 45, 1.1);
+      return;
+    }
     if (type.build) { // Pionierbauwerk: kleine Staubwolke, Rasterfreigabe erledigt game.removeUnit
       fx.explosion(p.x, p.y + 0.6, p.z, 0.7, { crater: false, sound: !silent });
       game.scene.remove(this.root);
