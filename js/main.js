@@ -4,6 +4,7 @@ import './eras/index.js';
 import { GameRenderer } from './engine/renderer.js';
 import { Audio } from './engine/audio.js';
 import { Music } from './engine/music.js';
+import { installAudioLifecycle } from './engine/audiolife.js';
 import { Terrain } from './engine/terrain.js';
 import { Game } from './game/game.js';
 import { SatNet } from './game/satnet.js'; // V3-SL: Satellitennetz
@@ -100,6 +101,7 @@ if (typeof settings.musicVolume !== 'number') settings.musicVolume = 0.7;
 music.setVolume(settings.musicVolume); music.setEnabled(settings.music); music.start('menu');
 document.addEventListener('click', () => music.resume(), true);
 document.addEventListener('touchstart', () => music.resume(), { once: true, passive: true });
+installAudioLifecycle(audio); // Ton aus, sobald das Spiel nicht mehr sichtbar ist (App zu, Tab weg, Handy gesperrt)
 const eraOf = (m) => { const e = m?.era || m?.meta?.era; if (e) return e === 'ww1' ? 'ww2' : e; const d = String(m?.date || ''); return /19[34]\d/.test(d) ? 'ww2' : /afghan|198\d|200\d/i.test(d) ? 'afghan' : 'modern'; };
 let combat = 0;
 game.on('loaded', () => { combat = 0; music.setIntensity(0); music.start(game.demo || !game.mission ? 'menu' : eraOf(game.mission)); });
