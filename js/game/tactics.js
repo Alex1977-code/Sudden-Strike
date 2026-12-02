@@ -19,7 +19,7 @@
 //                       · {t:'dig', ids}
 import * as THREE from 'three';
 import { UNIT_TYPES } from './unitTypes.js';
-import { rand, clamp, angleDiff } from '../engine/util.js';
+import { rand, srand, srandom, clamp, angleDiff } from '../engine/util.js';
 
 export const TAC = {
   tick: 0.25,
@@ -56,7 +56,7 @@ export function initTactical(u) {
   u.mods = t.vehicle && !t.structure ? { eng: 0, tur: 0, gun: 0, crw: 0 } : null;
   u.smokeN = smokeCharges(t); u.smokeMax = u.smokeN;
   u.ambush = null; u.throwOrder = null; u.burnT = 0;
-  for (const ws of u.weapons) if (ws.def.kind === 'grenade' && ws.cd > 1.5) ws.cd = rand(0, 1.5); // erster Wurf ohne lange Wartezeit
+  for (const ws of u.weapons) if (ws.def.kind === 'grenade' && ws.cd > 1.5) ws.cd = srand(0, 1.5); // erster Wurf ohne lange Wartezeit
 }
 // Bitfeld der Fahrzeugmodule (Snapshot): eng 2 Bit | tur | gun | crw 2 Bit
 export const packMods = (m) => (m ? (m.eng & 3) | (m.tur ? 4 : 0) | (m.gun ? 8 : 0) | ((m.crw & 3) << 4) : 0);
@@ -171,7 +171,7 @@ export class Tactics {
     u.job = null; u.throwOrder = null;
     if (u.ambush) u.ambush.on = false;
     const sx = u.suppX ?? u.pos.x - Math.sin(u.heading), sz = u.suppZ ?? u.pos.z - Math.cos(u.heading);
-    let a = Math.atan2(u.pos.x - sx, u.pos.z - sz) + rand(-0.4, 0.4);
+    let a = Math.atan2(u.pos.x - sx, u.pos.z - sz) + srand(-0.4, 0.4);
     const T = g.terrain, L = TAC.supp.flee;
     let tx = u.pos.x + Math.sin(a) * L, tz = u.pos.z + Math.cos(a) * L;
     if (!T.inBounds(tx, tz, -8)) { a += Math.PI; tx = u.pos.x + Math.sin(a) * L; tz = u.pos.z + Math.cos(a) * L; }
@@ -246,7 +246,7 @@ export class Tactics {
     }[zone];
     const sev = clamp(amount / (t.maxHp * 0.15), 0.4, 1.6);
     t.lastZone = zone;
-    for (const [m, p] of P) if (Math.random() < p * sev) this.damageModule(t, m, src);
+    for (const [m, p] of P) if (srandom() < p * sev) this.damageModule(t, m, src);
   }
   damageModule(t, m, src = null) {
     const g = this.g, md = t.mods;
@@ -256,7 +256,7 @@ export class Tactics {
     if (m === 'trk') { if (t.immobilized || t.type.rail) return false; t.immobilized = true; t.selfFixT = 0; txt = wheeled ? 'Räder/Antrieb zerstört' : 'Kette zerstört'; }
     else if (m === 'eng') {
       if (md.eng === 2) return false;
-      md.eng = md.eng === 1 || Math.random() < 0.4 ? 2 : 1;
+      md.eng = md.eng === 1 || srandom() < 0.4 ? 2 : 1;
       if (md.eng === 2) { t.engBurnT = TAC.repair.burn; t.burnSrc = src && src.side ? src : null; txt = 'Motor brennt!'; } else txt = 'Motor beschädigt';
     } else if (m === 'tur') { if (md.tur) return false; md.tur = 1; t.turFixT = 0; txt = t.model?.turret ? 'Turm klemmt' : 'Richtanlage beschädigt'; }
     else if (m === 'gun') { if (md.gun || !t.weapons.length) return false; md.gun = 1; txt = 'Hauptwaffe zerstört'; }
@@ -288,7 +288,7 @@ export class Tactics {
     const launcher = isLauncher(w);
     const acc = clamp((w.acc ?? 0.6) * this.accMul(s, target, w), 0.05, 0.98);
     const sc = (target?.type?.key === 'house' ? 0 : d * (1 - acc) * 0.25) + (launcher ? 0.6 : 0.3);
-    const a = rand(0, Math.PI * 2), rr = rand(0, sc);
+    const a = srand(0, Math.PI * 2), rr = srand(0, sc);
     const tx = x + Math.cos(a) * rr, tz = z + Math.sin(a) * rr;
     const ty = g.terrain.surface(tx, tz) + (target?.type?.key === 'house' ? 1.5 : 0);
     const flight = w.kind === 'charge' ? 0.35 : launcher ? 0.25 + d / TAC.grenade.launcherSpeed : 0.45 + d / TAC.grenade.throwSpeed;
@@ -318,9 +318,9 @@ export class Tactics {
         if (u !== house) continue; // nur das anvisierte Haus (Wurf durchs Fenster)
         const hm = w.houseMul || 1.4;
         const room = (u.occupants || []).filter((o) => !(o.side === side && o.owner === owner));
-        while (room.length > 2) room.splice(Math.floor(Math.random() * room.length), 1);
+        while (room.length > 2) room.splice(Math.floor(srandom() * room.length), 1);
         for (const o of room) {
-          const amt = w.dmg * 0.55 * hm * rand(0.8, 1.2);
+          const amt = w.dmg * 0.55 * hm * srand(0.8, 1.2);
           this.addSupp(o, 30, src.pos);
           g.gar.hurt(o, amt, src);
           if (w.incendiary && o.alive) o.burnT = Math.max(o.burnT || 0, 4);
@@ -336,7 +336,7 @@ export class Tactics {
       g.applyDamage(u, w.dmg * k * mul, w, src, opts);
       if (w.incendiary && u.alive && k > 0.3) {
         if (u.type.infantry) u.burnT = Math.max(u.burnT || 0, 5);
-        else if (u.mods && Math.random() < (u.armor === 'heavy' ? 0.25 : 0.6)) this.damageModule(u, 'eng', src);
+        else if (u.mods && srandom() < (u.armor === 'heavy' ? 0.25 : 0.6)) this.damageModule(u, 'eng', src);
       }
     }
     this.onBlast(x, z, r, w.dmg, side);

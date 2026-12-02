@@ -2643,10 +2643,13 @@ export function buildModel(type, side, season, quality) {
   // Winter-Tarnung
   if (season === 'winter' && side === 'UA') r.root.traverse((o) => { if (o.material === M.camoUA) o.material = M.camoWinter; });
   // Statische Teile je Transform-Knoten zusammenführen (Geometrie je Typ/Seite/Saison gecacht)
-  const keep = [r.turret, r.barrel, r.muzzle, r.body, r.arm, r.radar, r.radar2, r.hull, r.deck, r.sway, r.balloon, r.flag, ...(r.legs || []), ...(r.rotors || [])];
-  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}`);
-  // Infanterie wirft auf low/medium keinen Echtzeit-Schatten (Kontaktschatten reicht)
-  if (type.model === 'soldier' && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  // V3-R2: Infanterie auf „low“ (Handy): Beine/Arm werden mit dem Körper zusammengeführt (1–2 statt ~5 Draw Calls je Soldat,
+  // ohne Schrittanimation; Haltungen/Fallen über den Körper bleiben)
+  const lowInf = quality === 'low' && (type.infantry || type.model === 'soldier');
+  const keep = [r.turret, r.barrel, r.muzzle, r.body, lowInf ? null : r.arm, r.radar, r.radar2, r.hull, r.deck, r.sway, r.balloon, r.flag, ...(lowInf ? [] : r.legs || []), ...(r.rotors || [])];
+  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}`);
+  // Infanterie wirft auf low/medium keinen Echtzeit-Schatten (Kontaktschatten reicht) – V3-R2: alle Epochen (type.infantry)
+  if ((type.model === 'soldier' || type.infantry) && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   // Kontaktschatten für Boden-Einheiten und Strukturen
   if (!NO_BLOB.has(type.model) && !type.cp) {
     const bb = footprint(r.root, TURRET_SKIP.has(type.model) ? r.turret : null);

@@ -22,7 +22,7 @@
 // Wegfindung: Häuser halten zu jeder Straße (auch fremden road-Features) mindestens ROAD_MIN m Abstand von der
 // Fahrbahnkante; zwischen Häuserfronten bleiben so ≥ Straßenbreite + 2·Rücksprung (≥ 9 m) frei.
 import { mulberry32, distToPolyline, pointInPoly } from './util.js';
-import { pickBuilding, BUILDING_SETS } from '../game/buildingKinds.js';
+import { pickBuilding, BUILDING_SETS, fitKind, maxFloorsOf } from '../game/buildingKinds.js';
 
 export const SETTLEMENT_TYPES = ['ukr_village', 'ukr_town', 'soviet_city', 'afghan_village', 'afghan_town', 'normandy_village', 'eu_town', 'german_city', 'desert_village'];
 export const SETTLEMENT_LABELS = {
@@ -954,6 +954,13 @@ export function generateSettlement(f, def = {}, existing = null) {
   // Bodentönung (Dorfboden/Pflaster) über das vorhandene village-Feature ohne eigene Häuser
   C.out.push({ type: 'village', x: r1(C.cx), z: r1(C.cz), r: r1(C.r * 0.85), houses: -1, urban: Tt.layout === 'grid' && stype !== 'afghan_town', gen: 'settlement', decor: true });
   if (f.flatten) C.out.push({ type: 'flat', x: r1(C.cx), z: r1(C.cz), r: r1(C.r * 1.15), h: f.flatH ?? def.baseHeight ?? 3, gen: 'settlement' });
+  // Größenprüfung der Gebäudearten (rein kosmetisch, kein RNG, Position/Grundfläche bleiben): Sonderbauten unter ihrer
+  // Mindestgröße werden zu regionstypischen Kleinbauten (Häuschen/Lehmhaus/Kiosk) – Tabelle KIND_SIZE in buildingKinds.js.
+  const region = Tt.set === 'afghan' ? 'afghan' : Tt.set === 'normandy' ? 'normandy' : Tt.set === 'german_town' ? 'german' : C.era === 'ww2' ? 'east' : 'ukraine';
+  for (const h of []) {
+    const k = fitKind(h.kind, h.w, h.d, region);
+    if (k !== h.kind) { h.kind = k; h.floors = Math.min(h.floors || 1, maxFloorsOf(k)); if (k === 'kiosk' && h.modern === undefined && C.era === 'modern') h.modern = true; }
+  }
   // Reihenfolge: Straßen zuerst (für Lesbarkeit), dann der Rest
   const roads = C.out.filter((g) => g.type === 'road' || g.type === 'causeway' || g.type === 'river');
   const rest = C.out.filter((g) => !(g.type === 'road' || g.type === 'causeway' || g.type === 'river'));

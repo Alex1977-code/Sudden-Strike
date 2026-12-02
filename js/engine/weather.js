@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { icon } from '../game/icons.js';
 import { MODEL_KIT } from '../game/models.js';
+import { srandom } from './util.js'; // V3-R1: Spielwirkung (Abbruch Lufteinsatz, Leuchtraketen) im Sim-Strom; Blitze/Partikel nativ
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -477,7 +478,7 @@ export class Weather {
     if (this.airFactor <= 1.02 || !this.isAirAbility(def)) return { cdMul: 1, abort: false };
     const f = this.airFactor;
     const p = f >= 1.5 ? 0.1 + (f - 1.5) * 0.6 : 0;
-    return { cdMul: f, abort: Math.random() < p, msg: `Einsatz wegen ${WX_TYPES[this.type]?.name || 'Wetter'} abgebrochen – kein Flugwetter! Neuer Versuch in Kürze.` };
+    return { cdMul: f, abort: srandom() < p, msg: `Einsatz wegen ${WX_TYPES[this.type]?.name || 'Wetter'} abgebrochen – kein Flugwetter! Neuer Versuch in Kürze.` };
   }
 
   // ---------------- Leuchtraketen ----------------
@@ -505,9 +506,9 @@ export class Weather {
       for (const u of g.units) {
         if (!u.alive || u.side !== A || u.type.structure || u.type.air || !u.seenBy?.[B]) continue;
         if (this.flares.some((f) => (u.pos.x - f.x) ** 2 + (u.pos.z - f.z) ** 2 < (f.r * 0.8) ** 2)) continue;
-        if (++n === 1 || Math.random() < 1 / n) pick = u;
+        if (++n === 1 || srandom() < 1 / n) pick = u;
       }
-      if (pick) { this._addFlare(pick.pos.x + (Math.random() - 0.5) * 10, pick.pos.z + (Math.random() - 0.5) * 10, B); this.flareCd[B] = 26; }
+      if (pick) { this._addFlare(pick.pos.x + (srandom() - 0.5) * 10, pick.pos.z + (srandom() - 0.5) * 10, B); this.flareCd[B] = 26; }
     }
   }
   _updateFlares(dt) {

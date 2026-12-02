@@ -121,3 +121,31 @@ export function pickBuilding(rnd, setName, { urban = false, modern } = {}) {
     modern: modern ?? MODERN_SETS.has(setName),
   };
 }
+
+// Mindest-/Höchstgröße je Gebäudeart: [min, max] der LÄNGSTEN Kante (max(w, d)) in Metern. Arten ohne Eintrag sind frei.
+// Der Siedlungsgenerator ersetzt Bauten außerhalb des Bereichs per fitKind() durch passende Kleinbauten
+// (nur die Art ändert sich, nie Position/Grundfläche – das Layout und der Zufallsverbrauch bleiben unberührt).
+export const KIND_SIZE = {
+  warehouse: [14, 60], industrial: [14, 60], qalat: [14, 40], bazaar: [8, 40],
+  church_orthodox: [10, 30], church_west: [10, 40], church_ardennes: [10, 34],
+  khrushchyovka: [14, 45], panel_high: [14, 45], stalin_brick: [14, 45], gruenderzeit: [12, 45],
+  barn: [8, 24], farmhouse_eu: [8, 18], norman_stone: [7, 16], townhouse_eu: [8, 30], fachwerk: [7, 20],
+  shop: [6, 36], kiosk: [2, 6], watchtower: [3, 7],
+  cottage: [5, 14], izba: [5, 14], mud_house: [4, 16],
+};
+// Regionstypischer Kleinbau (Wohn-/Nebengebäude) je Region
+const SMALL_KIND = { afghan: 'mud_house', normandy: 'norman_stone', german: 'fachwerk', east: 'izba', ukraine: 'cottage' };
+// Liefert die Art, die zur längsten Kante passt: unverändert, wenn im Bereich; sonst ein Kleinbau (winzig → Kiosk/Bude,
+// sonst regionstypisches Häuschen/Lehmhaus/Schuppenhaus). region: 'afghan'|'normandy'|'german'|'east'|'ukraine'.
+// Nach dem Tausch auf eine Wohnart sollte floors auf maxFloorsOf(kind) begrenzt werden.
+export function fitKind(kind, w, d, region = 'ukraine') {
+  const rg = KIND_SIZE[kind]; if (!rg) return kind;
+  const L = Math.max(w, d);
+  if (L >= rg[0] && L <= rg[1]) return kind;
+  let alt = SMALL_KIND[region] || 'cottage';
+  if (alt === 'fachwerk' || alt === 'norman_stone') { if (L < KIND_SIZE[alt][0]) alt = 'cottage'; }
+  if (L < KIND_SIZE[alt][0]) alt = 'kiosk';
+  if (L > KIND_SIZE[alt][1] && alt !== kind) alt = 'townhouse_eu';
+  return alt;
+}
+export const maxFloorsOf = (kind) => (kind === 'kiosk' || kind === 'mud_house' || kind === 'cottage' || kind === 'izba' ? (kind === 'kiosk' ? 1 : 2) : 3);

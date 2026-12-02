@@ -244,7 +244,7 @@ export class HUD {
         ctx.lineWidth = 2; ctx.strokeStyle = p.owner ? SK_COL[p.owner] : '#c8ccd0';
         ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.stroke();
         if (p.capTeam && p.progress > 0) { ctx.strokeStyle = p.contested ? '#ffa030' : SK_COL[p.capTeam]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r + 2.5, -Math.PI / 2, -Math.PI / 2 + p.progress * 6.2832); ctx.stroke(); }
-        drawIcon(ctx, 'cp_' + p.kind, x, y, Math.max(9, r * 1.5), '#fff');
+        drawIcon(ctx, p.icon || 'cp_' + p.kind, x, y, Math.max(9, r * 1.5), '#fff');
       }
     }
     for (const u of g.units) {
@@ -661,9 +661,11 @@ export class HUD {
     if (!bar) return;
     bar.classList.toggle('hidden', !sk); teams.classList.toggle('hidden', !sk);
     this.lastBeep = null;
+    // V3-R3: Teamfarben der Paarung (Epochen-Gefechte); ohne Gefecht die Standardfarben
+    Object.assign(SK_COL, SK_COL0, sk?.teamColor ? { UA: sk.teamColor.UA, RU: sk.teamColor.RU } : {});
     if (!sk) return;
     if (window.innerWidth > 900 && window.innerHeight > 560) teams.classList.add('open'); else teams.classList.remove('open');
-    $('sk-cps').innerHTML = sk.points.map((p) => `<div class="cp" data-id="${p.id}" title="${p.name}"><i class="ring"></i><b>${icon('cp_' + p.kind, { label: p.name })}</b></div>`).join('');
+    $('sk-cps').innerHTML = sk.points.map((p) => `<div class="cp" data-id="${p.id}" title="${p.name}"><i class="ring"></i><b>${icon(p.icon || 'cp_' + p.kind, { label: p.name })}</b></div>`).join('');
     this.skCpEls = [...$('sk-cps').children];
     this.skCpEls.forEach((el, i) => { el.onclick = () => { const p = sk.points[i]; this.game.camera.focus(p.x, p.z); }; });
     this.skDirty = true; this.skT = 0;
@@ -693,19 +695,20 @@ export class HUD {
       const ring = el.firstChild;
       if (p.capTeam && p.progress > 0) ring.style.background = `conic-gradient(${p.contested ? '#ffa030' : SK_COL[p.capTeam]} ${Math.round(p.progress * 360)}deg, transparent 0)`;
       else ring.style.background = 'none';
-      el.title = `${p.name} – ${p.owner ? (p.owner === 'UA' ? 'Ukraine' : 'Russland') : 'neutral'}${p.contested ? ' (umkämpft)' : ''}`;
+      el.title = `${p.name} – ${p.owner ? (sk.teamName?.[p.owner] || (p.owner === 'UA' ? 'Ukraine' : 'Russland')) : 'neutral'}${p.contested ? ' (umkämpft)' : ''}`;
     });
     const ls = g.localSide, os = ls === 'UA' ? 'RU' : 'UA';
     let extra = '';
     if (sk.pointsLimit) extra = `<span class="lim">Ziel ${sk.pointsLimit}</span>`;
     else if (sk.timeLimit) extra = `<span class="lim">${icon('clock', { cls: 'ic-in' })} ${fmtTime(Math.max(0, sk.timeLimit - g.time))}</span>`;
-    $('sk-score').innerHTML = `<span style="color:${SK_COL[ls]}">${ls} ${sk.scores[ls]}</span> : <span style="color:${SK_COL[os]}">${sk.scores[os]} ${os}</span>${extra}`;
+    const sh = sk.teamShort || { UA: 'UA', RU: 'RU' };
+    $('sk-score').innerHTML = `<span style="color:${SK_COL[ls]}">${sh[ls]} ${sk.scores[ls]}</span> : <span style="color:${SK_COL[os]}">${sk.scores[os]} ${sh[os]}</span>${extra}`;
     const tl = $('sk-teams');
     if (!tl.classList.contains('open')) return;
     const rows = [];
     for (const team of [ls, os]) {
       const held = sk.points.filter((p) => p.owner === team).length;
-      rows.push(`<div class="tl-head" style="color:${SK_COL[team]}">${team === 'UA' ? 'Ukraine' : 'Russland'} · ${held} Punkt(e) · ${sk.scores[team]}</div>`);
+      rows.push(`<div class="tl-head" style="color:${SK_COL[team]}">${sk.teamName?.[team] || (team === 'UA' ? 'Ukraine' : 'Russland')} · ${held} Punkt(e) · ${sk.scores[team]}</div>`);
       for (const p of g.playersOfTeam(team)) {
         let n = 0; for (const u of g.units) if (u.alive && u.owner === p.id && !u.type.structure && !u.type.kamikaze) n++;
         if (p.netUnits !== undefined) n = p.netUnits; // Online-Client: Zahl vom Host (Feinde sind nicht alle bekannt)
@@ -718,5 +721,6 @@ export class HUD {
   }
   _beep(f) { const a = this.game.audio; if (!a.ctx) return; if (typeof a._tone === 'function') a._tone({ freq: f, dur: 0.12, type: 'square', gain: 0.06 }); else a.ui?.('click'); } // neues Audio ohne _tone
 }
-const SK_COL = { UA: '#2f7de1', RU: '#e5484d', N: '#8c9096' };
+const SK_COL0 = { UA: '#2f7de1', RU: '#e5484d', N: '#8c9096' };
+const SK_COL = { ...SK_COL0 }; // V3-R3: im Gefecht mit den Farben der Paarung überschrieben (setupSkirmish)
 const SK_ROLE = { armor: 'role_armor', infantry: 'role_infantry', support: 'role_support', logistics: 'role_logistics' };

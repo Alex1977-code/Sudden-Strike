@@ -55,7 +55,7 @@ export default placeMission(PLACE_BY_ID.brest, {
     g.later(110, () => { g.alert('Angriff von Westen – Terespoler Tor!', 4); wave(g, 'RU', [[E.rifle, 8], [E.smg, 2], [E.at, 1]], -196, -70, [[-128, -44], [-60, -16]], { tags: ['w'] }); });
     g.later(205, () => { g.say('Wolkow', 'Sturmgeschütze am Brester Tor! Panzerbüchsen nach vorn!', 5); wave(g, 'RU', [[E.stug, 2], [E.rifle, 8], [E.mg, 1]], 6, -190, [[0, -96], [0, -34]], { tags: ['w'] }); });
     g.later(300, () => { wave(g, 'RU', [[E.rifle, 7], [E.mg, 1], [E.smg, 2]], 190, 40, [[112, 34], [40, 4]], { tags: ['w'] }); wave(g, 'RU', [[E.rifle, 6], [E.at, 1]], -190, -90, [[-128, -44], [-50, -14]], { tags: ['w'] }); });
-    g.every(45, () => { if (g.ended || this.phase !== 'hold') return false; g.combat.incomingShell(-40 + Math.random() * 80, -40 + Math.random() * 50, { name: 'Granate', dmg: 90, splash: 6, vs: { soft: 1, light: 0.8, heavy: 0.3, air: 0, struct: 0.3 } }, 'RU', 4, null, 1.2, null); }, 60);
+    g.every(45, () => { if (g.ended || this.phase !== 'hold') return false; g.combat.incomingShell(-40 + g.rng() * 80, -40 + g.rng() * 50, { name: 'Granate', dmg: 90, splash: 6, vs: { soft: 1, light: 0.8, heavy: 0.3, air: 0, struct: 0.3 } }, 'RU', 4, null, 1.2, null); }, 60);
   },
 
   onKill(g, u) {

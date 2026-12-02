@@ -81,6 +81,7 @@ export function setupFromStart(info, myId, role) {
     difficulty: st.difficulty || 'normal', reinforce: st.reinforce || 180, victory: st.victory || 'points', seed: info.seed,
     // Wetter, Tageszeit und Satellitennetz-Ausfälle aus den Lobby-Einstellungen des Hosts – für alle Rechner gleich
     weather: st.weather || 'clear', daytime: st.daytime || 'day', satOutage: st.satOutage !== false,
+    era: st.era || 'modern', // V3-R3: Epoche/Paarung aus den Lobby-Einstellungen (Client baut dieselbe Karte/Paarung)
     ...(st.timeLimit > 0 ? { timeLimit: +st.timeLimit } : {}), // V3-RS: feste Spieldauer (Tests/Turniere)
   });
   S.players = playersFromStart(info, myId);

@@ -74,7 +74,7 @@ export default {
     for (const [t, r, lv] of plan) g.later(t, () => this.attack(g, r, lv));
     g.every(70, () => {
       if (g.ended) return false;
-      const tg = living(g, 'UA', (u) => ground(u) && !u.garrison && u.seenBy?.RU).sort(() => Math.random() - 0.5)[0];
+      const tg = living(g, 'UA', (u) => ground(u) && !u.garrison && u.seenBy?.RU).sort(() => g.rng() - 0.5)[0];
       if (tg) { g.artilleryBarrage(tg.pos.x, tg.pos.z, 9, 4, { delay: 4, dmg: 180 }); g.alert('⚠ Artilleriefeuer!', 2); }
     }, 60);
     g.later(200, () => {

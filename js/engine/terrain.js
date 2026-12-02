@@ -1838,33 +1838,61 @@ export class Terrain {
       const lo = mk(treeGeometry(sp, winter, false), 'tree' + sp + 'lo');
       const hi = lodDist > 0 ? mk(treeGeometry(sp, winter, true), 'tree' + sp + 'hi') : null;
       if (hi) { hi.count = 0; hi.visible = false; }
-      groups.push({ hi, lo, M, Cc, P, n });
+      // V3-R2: Instanzen in Zellen (TREE_CELL m) mit Hüllkugel → nur Zellen im Sicht- oder Schattenkegel werden gezeichnet
+      const lg = lo.geometry; if (!lg.boundingSphere) lg.computeBoundingSphere();
+      const gs = lg.boundingSphere, byCell = new Map();
+      idx.forEach((ti, i) => { const t = trees[ti], k = Math.floor(t.x / TREE_CELL) * 4096 + Math.floor(t.z / TREE_CELL); if (!byCell.has(k)) byCell.set(k, []); byCell.get(k).push(i); });
+      const cells = [];
+      for (const list of byCell.values()) {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity, rm = 0;
+        for (const i of list) {
+          const sc = Math.max(M[i * 16], M[i * 16 + 5], M[i * 16 + 10], Math.hypot(M[i * 16], M[i * 16 + 1], M[i * 16 + 2]), Math.hypot(M[i * 16 + 4], M[i * 16 + 5], M[i * 16 + 6]));
+          const cx = M[i * 16 + 12], cy = M[i * 16 + 13] + gs.center.y * sc, cz = M[i * 16 + 14];
+          x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy); z0 = Math.min(z0, cz); z1 = Math.max(z1, cz);
+          rm = Math.max(rm, gs.radius * sc * 1.15 + 1);
+        }
+        const c = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        cells.push({ c, r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + rm, idx: Int32Array.from(list) });
+      }
+      groups.push({ hi, lo, M, Cc, P, n, cells });
     }
-    this._lod = lodDist > 0 ? { groups, d2: lodDist * lodDist, lx: 1e9, ly: 1e9, lz: 1e9 } : null;
+    this._lod = { groups, d2: lodDist > 0 ? lodDist * lodDist : -1, lx: 1e9, ly: 1e9, lz: 1e9, q: new THREE.Quaternion(), sk: '' };
     this.treeMeshes = g;
     return g;
   }
   // LOD: Instanzen nach Abstand zur Kamera auf nah/fern verteilen (nur bei Kamerabewegung > 3 m)
-  _updateLod(cam) {
+  // V3-R2: zusätzlich Zellen außerhalb von Sicht- und Schattenkegel weglassen (gleiche Optik, weniger Dreiecke);
+  // neu verteilt bei Kamerabewegung > 3 m, Drehung oder geänderter Schattenbox
+  _updateLod(cam, scene) {
     const L = this._lod, c = cam.position;
-    if (Math.abs(c.x - L.lx) + Math.abs(c.y - L.ly) + Math.abs(c.z - L.lz) < 3) return;
-    L.lx = c.x; L.ly = c.y; L.lz = c.z;
+    let sun = L.sun;
+    if (!sun || sun.parent !== scene) { sun = L.sun = null; for (const o of scene.children) if (o.isDirectionalLight && o.castShadow) { sun = L.sun = o; break; } }
+    const sh = sun && sun.castShadow ? sun.shadow : null;
+    const sk = sh ? `${sun.position.x.toFixed(1)},${sun.position.y.toFixed(1)},${sun.position.z.toFixed(1)},${sh.camera.left},${sh.camera.top},${sh.camera.far}` : '-';
+    if (Math.abs(c.x - L.lx) + Math.abs(c.y - L.ly) + Math.abs(c.z - L.lz) < 3 && Math.abs(cam.quaternion.dot(L.q)) > 0.99995 && sk === L.sk) return;
+    L.lx = c.x; L.ly = c.y; L.lz = c.z; L.q.copy(cam.quaternion); L.sk = sk;
+    _trFr.setFromProjectionMatrix(_trM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    if (sh) { sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sh.updateMatrices(sun); }
+    const sfr = sh ? sh.getFrustum() : null;
     for (const G of L.groups) {
-      const { M, Cc, P, n, hi, lo } = G;
-      const hm = hi.instanceMatrix.array, lm = lo.instanceMatrix.array, hc = hi.instanceColor.array, lc = lo.instanceColor.array;
+      const { M, Cc, P, hi, lo } = G;
+      const hm = hi ? hi.instanceMatrix.array : null, lm = lo.instanceMatrix.array, hc = hi ? hi.instanceColor.array : null, lc = lo.instanceColor.array;
       let nh = 0, nl = 0;
-      for (let i = 0; i < n; i++) {
-        const dx = P[i * 3] - c.x, dy = P[i * 3 + 1] - c.y, dz = P[i * 3 + 2] - c.z;
-        const near = dx * dx + dy * dy + dz * dz < L.d2;
-        const dm = near ? hm : lm, dc = near ? hc : lc, o = near ? nh++ : nl++;
-        const s16 = i * 16, d16 = o * 16;
-        for (let k = 0; k < 16; k++) dm[d16 + k] = M[s16 + k];
-        dc[o * 3] = Cc[i * 3]; dc[o * 3 + 1] = Cc[i * 3 + 1]; dc[o * 3 + 2] = Cc[i * 3 + 2];
+      for (const C of G.cells) {
+        _trS.center.copy(C.c); _trS.radius = C.r;
+        if (!_trFr.intersectsSphere(_trS) && !(sfr && sfr.intersectsSphere(_trS))) continue;
+        for (const i of C.idx) {
+          const dx = P[i * 3] - c.x, dy = P[i * 3 + 1] - c.y, dz = P[i * 3 + 2] - c.z;
+          const near = hm !== null && dx * dx + dy * dy + dz * dz < L.d2;
+          const dm = near ? hm : lm, dc = near ? hc : lc, o = near ? nh++ : nl++;
+          const s16 = i * 16, d16 = o * 16;
+          for (let k = 0; k < 16; k++) dm[d16 + k] = M[s16 + k];
+          dc[o * 3] = Cc[i * 3]; dc[o * 3 + 1] = Cc[i * 3 + 1]; dc[o * 3 + 2] = Cc[i * 3 + 2];
+        }
       }
-      hi.count = nh; lo.count = nl;
-      hi.visible = nh > 0; lo.visible = nl > 0;
-      hi.instanceMatrix.needsUpdate = true; lo.instanceMatrix.needsUpdate = true;
-      hi.instanceColor.needsUpdate = true; lo.instanceColor.needsUpdate = true;
+      lo.count = nl; lo.visible = nl > 0;
+      lo.instanceMatrix.needsUpdate = true; lo.instanceColor.needsUpdate = true;
+      if (hi) { hi.count = nh; hi.visible = nh > 0; hi.instanceMatrix.needsUpdate = true; hi.instanceColor.needsUpdate = true; }
     }
   }
   _hookLod(scene) {
@@ -1872,7 +1900,7 @@ export class Terrain {
     const prev = scene.onBeforeRender, self = this;
     const hook = function (r, sc, cam, rt) {
       prev.call(this, r, sc, cam, rt);
-      if (self._lod && cam && cam.isPerspectiveCamera) self._updateLod(cam);
+      if (self._lod && cam && cam.isPerspectiveCamera) self._updateLod(cam, sc);
     };
     scene.onBeforeRender = hook;
     this._lodScene = scene; this._lodHook = hook; this._lodPrev = prev;
@@ -2026,6 +2054,8 @@ export class Terrain {
 
 // =====================================================================
 // Qualitätsstufen
+const TREE_CELL = 48; // V3-R2: Zellgröße für das Sichtkegel-Culling der Bäume
+const _trFr = new THREE.Frustum(), _trM = new THREE.Matrix4(), _trS = new THREE.Sphere();
 const QUALITY = {
   low: { seg: 2.5, tex: 1024, aniso: 2, cover: 0, bushes: 0, stones: 0, rocks: 50, bump: false, treeDetail: 0, treeLod: 0 },
   medium: { seg: 2, tex: 2048, aniso: 4, cover: 5000, bushes: 160, stones: 140, rocks: 150, bump: false, treeDetail: 1, treeLod: 140 },

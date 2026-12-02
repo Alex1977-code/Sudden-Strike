@@ -1,7 +1,7 @@
 // Schüsse, Lenkflugkörper, Abfangjäger, Artillerie, Hyperschall- und Marschflugkörper
 import * as THREE from 'three';
 import { projectileModel } from './models.js';
-import { rand } from '../engine/util.js';
+import { rand, srand, srandom } from '../engine/util.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -128,12 +128,12 @@ export class Combat {
       // Gegen Marschflugkörper/Drohnen mit Rohrwaffen
       if (threat) {
         for (let i = 0; i < Math.min(2, n); i++) fx.tracer(from, _a.copy(tp).add(new THREE.Vector3(rand(-2, 2), rand(-2, 2), rand(-2, 2))), w.tracer || 'y', 400);
-        if (Math.random() < (w.intercept[threat.threat] || 0) * 0.35) threat.intercepted();
+        if (srandom() < (w.intercept[threat.threat] || 0) * 0.35) threat.intercepted();
         return;
       }
       let hits = 0;
       const pc = this.hitChance(shooter, w, target);
-      for (let i = 0; i < n; i++) if (Math.random() < pc) hits++;
+      for (let i = 0; i < n; i++) if (srandom() < pc) hits++;
       const tracers = Math.min(n, w.tracer ? 2 : 0);
       for (let i = 0; i < tracers; i++) {
         const miss = i >= hits;
@@ -156,9 +156,9 @@ export class Combat {
     if (w.kind === 'shell') {
       fx.muzzle(from.x, from.y, from.z, true);
       if (tac) tac.onShot(shooter, w, target);
-      const hit = Math.random() < this.hitChance(shooter, w, target);
+      const hit = srandom() < this.hitChance(shooter, w, target);
       const end = tp.clone();
-      if (!hit) end.add(new THREE.Vector3(rand(-4, 4), 0, rand(-4, 4))).setY(game.terrain.surface(end.x, end.z));
+      if (!hit) end.add(new THREE.Vector3(srand(-4, 4), 0, srand(-4, 4))).setY(game.terrain.surface(end.x, end.z));
       fx.tracer(from, end, 'y', 450);
       const delay = from.distanceTo(end) / 450;
       game.later(delay, () => {
@@ -172,14 +172,14 @@ export class Combat {
     }
 
     if (w.kind === 'atgm') {
-      const hit = Math.random() < this.hitChance(shooter, w, target);
+      const hit = srandom() < this.hitChance(shooter, w, target);
       const d = shooter.distTo(target);
       new Missile(game, {
-        from, target: hit ? target : null, to: hit ? null : tp.clone().add(new THREE.Vector3(rand(-5, 5), -tp.y + game.terrain.surface(tp.x, tp.z), rand(-5, 5))),
+        from, target: hit ? target : null, to: hit ? null : tp.clone().add(new THREE.Vector3(srand(-5, 5), -tp.y + game.terrain.surface(tp.x, tp.z), srand(-5, 5))),
         speed: w.speed || 40, arc: w.topAttack ? Math.max(8, d * 0.45) : w.straight ? 1 : 3, side: shooter.side, model: 'atgm',
         onHit: (m) => {
           // Rauch zwischen Schütze und Ziel: Lenkung verliert das Ziel (65 %)
-          const blind = hit && tac && target.alive && tac.lineSmoked(shooter.pos, target.pos) && Math.random() < 0.65;
+          const blind = hit && tac && target.alive && tac.lineSmoked(shooter.pos, target.pos) && srandom() < 0.65;
           if (hit && !blind && target.alive) game.applyDamage(target, w.dmg, w, shooter, { topAttack: w.topAttack });
           fx.explosion(m.pos.x, m.pos.y, m.pos.z, 0.9, { crater: !hit || blind });
           if (w.splash) game.splashDamage(m.pos.x, m.pos.z, w.splash, w.dmg * 0.2, w, shooter.side, hit ? target : null, false, shooter.owner);
@@ -198,7 +198,7 @@ export class Combat {
         onHit: (mm) => {
           if (threat) {
             threat.engaged = Math.max(0, threat.engaged - 1);
-            if (!threat.dead && Math.random() < (w.intercept[threat.threat] || 0)) {
+            if (!threat.dead && srandom() < (w.intercept[threat.threat] || 0)) {
               threat.intercepted();
               const ip = game.ownerPlayer(shooter);
               if (ip) ip.stats.intercepts++;
@@ -206,7 +206,7 @@ export class Combat {
             } else fx.explosion(mm.pos.x, mm.pos.y, mm.pos.z, 0.4, { crater: false, air: true });
           } else if (target && target.alive) {
             const chance = target.type.kamikaze || target.type.key === 'orlan' ? (w.intercept?.drone ?? w.airAcc) : w.airAcc;
-            if (Math.random() < chance) game.applyDamage(target, w.dmg, w, shooter);
+            if (srandom() < chance) game.applyDamage(target, w.dmg, w, shooter);
             fx.explosion(mm.pos.x, mm.pos.y, mm.pos.z, 0.5, { crater: false, air: true });
           }
         },
@@ -221,7 +221,7 @@ export class Combat {
     if (w.kind === 'artillery') {
       fx.muzzle(from.x, from.y, from.z, true);
       const spread = w.spread || 8;
-      const tx = tp.x + rand(-spread, spread), tz = tp.z + rand(-spread, spread);
+      const tx = tp.x + srand(-spread, spread), tz = tp.z + srand(-spread, spread);
       this.incomingShell(tx, tz, w, shooter.side, 3.5 + shooter.distTo(target) / 80, shooter, 1.4, shooter.owner);
       return;
     }
@@ -232,7 +232,7 @@ export class Combat {
       fx.marker(tgt.pos.x, tgt.pos.z, 0xff3030, 2.5, 3);
       fx.throwable(from, tgt.aimPoint(), 0.35, 2.5, 'charge'); // Ladung sichtbar angebracht
       game.later(2.5, () => {
-        if (!shooter.alive && Math.random() < 0.5) return;
+        if (!shooter.alive && srandom() < 0.5) return;
         const p = tgt.pos;
         if (tgt.alive) game.applyDamage(tgt, w.dmg, w, shooter);
         fx.explosion(p.x, p.y + 1, p.z, 1.6);
@@ -249,7 +249,7 @@ export class Combat {
     const d = shooter.distTo(target), flight = 0.3 + d / 45;
     let hits = 0;
     for (let i = 0; i < n; i++) {
-      const hit = Math.random() < pc;
+      const hit = srandom() < pc;
       if (hit) hits++;
       const end = tp.clone();
       if (!hit) end.add(new THREE.Vector3(rand(-3, 3), 0, rand(-3, 3)));

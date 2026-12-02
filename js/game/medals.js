@@ -78,6 +78,11 @@ export const AWARDS = [
   { id: 'veteran_win', title: 'Alter Hase', desc: 'Eine Mission auf „Veteran“ gewonnen.', icon: 'aw_vet' },
   { id: 'skirmish_win', title: 'Gefechtssieger', desc: 'Ein Gefecht gewonnen.', icon: 'aw_sk' },
   { id: 'skirmish_big', title: 'Großschlacht', desc: 'Ein Gefecht 4 gegen 4 oder größer gewonnen.', icon: 'aw_big' },
+  // V3-R3: Gefechte der Epochen
+  { id: 'skirmish_ww2', title: 'Gefecht im Weltkrieg', desc: 'Ein Gefecht im Zweiten Weltkrieg gewonnen (West-, Ostfront oder Nordafrika).', icon: 'aw_book' },
+  { id: 'skirmish_afghan', title: 'Gefecht am Hindukusch', desc: 'Ein Gefecht in Afghanistan gewonnen (ISAF oder 1980er).', icon: 'aw_mountain' },
+  { id: 'skirmish_eras', title: 'Zeitreisender', desc: 'Gefechte in allen drei Epochen gewonnen (Gegenwart, Zweiter Weltkrieg, Afghanistan).', icon: 'aw_sk' },
+  { id: 'skirmish_all6', title: 'Alle Fronten', desc: 'In allen sechs Gefechtspaarungen mindestens einmal gewonnen.', icon: 'aw_flag' },
   { id: 'drones_25', title: 'Drohnenjäger', desc: '25 Drohnen oder Luftfahrzeuge abgeschossen.', icon: 'aw_drone', counter: 'air', goal: 25 },
   { id: 'intercept', title: 'Schutzschirm', desc: 'Einen Flugkörper abgefangen.', icon: 'aw_intercept' },
   { id: 'elite', title: 'Elite', desc: 'Eine Einheit hat den Elitestatus erreicht.', icon: 'aw_elite' },
@@ -150,7 +155,16 @@ export class AwardTracker {
     if (g.time - (g.stats.start || 0) < 480 && info.kind === 'mission') this.unlock('speedrun');
     if (info.level === 'veteran' && info.kind === 'mission') this.unlock('veteran_win');
     if (info.medal === 'gold') { this.unlock('gold_1'); this.inc('golds'); }
-    if (info.kind === 'skirmish') { this.unlock('skirmish_win'); if ((info.mode || 0) >= 4) this.unlock('skirmish_big'); }
+    if (info.kind === 'skirmish') {
+      this.unlock('skirmish_win'); if ((info.mode || 0) >= 4) this.unlock('skirmish_big');
+      // V3-R3: Epochen/Paarungen (Zähler je Epoche und Paarung im Speicher)
+      const era = info.era || 'modern', pr = info.pairing || 'modern', c = this.store.c;
+      if (era === 'ww2') this.unlock('skirmish_ww2');
+      if (era === 'afghan') this.unlock('skirmish_afghan');
+      c['skEra_' + era] = (c['skEra_' + era] || 0) + 1; c['skPair_' + pr] = (c['skPair_' + pr] || 0) + 1; this._dirty = true;
+      if (['modern', 'ww2', 'afghan'].every((e) => c['skEra_' + e])) this.unlock('skirmish_eras');
+      if (['modern', 'ww2_west', 'ww2_east', 'ww2_africa', 'af_isaf', 'af_soviet'].every((e) => c['skPair_' + e])) this.unlock('skirmish_all6');
+    }
     this.checkStatic();
     this.flush();
     return this.fresh.slice();

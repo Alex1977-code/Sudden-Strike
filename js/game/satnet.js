@@ -27,7 +27,7 @@
 // Einbindung: main.js (new SatNet(game)), Simulation über einen Wrapper um game.stepSim (Host und Client), Fähigkeiten
 // über Wrapper um game.abilityAvailable/useAbility, HUD über hud.update → satnet.hudUpdate, Snapshot-Feld 'sn'.
 import * as THREE from 'three';
-import { rand, fmtTime } from '../engine/util.js';
+import { srand, fmtTime } from '../engine/util.js';
 import { ABILITIES } from './abilities.js';
 import { icon, drawIcon } from './icons.js';
 
@@ -70,7 +70,7 @@ export class SatNet {
     const random = !!(m.setupData?.satOutage || m.satnet?.randomOutages);
     this.teams = {};
     for (const t of TEAMS) {
-      this.teams[t] = { enabled: m.satnet === false ? false : null, out: null, random, rnd: rand(...SATNET.randomFirst), status: 'none', msgT: -99 };
+      this.teams[t] = { enabled: m.satnet === false ? false : null, out: null, random, rnd: srand(...SATNET.randomFirst), status: 'none', msgT: -99 };
     }
     this.regions = []; this.jams = [];
     this.terms = { UA: [], RU: [] };
@@ -226,7 +226,7 @@ export class SatNet {
     this.tickT = 0;
   }
   setEnabled(team, on) { this._sync(); if (this.teams[team]) { this.teams[team].enabled = !!on; this.tickT = 0; } }
-  setRandomOutages(on, team = null) { this._sync(); for (const t of team ? [team] : TEAMS) { this.teams[t].random = !!on; this.teams[t].rnd = rand(...SATNET.randomFirst); } }
+  setRandomOutages(on, team = null) { this._sync(); for (const t of team ? [team] : TEAMS) { this.teams[t].random = !!on; this.teams[t].rnd = srand(...SATNET.randomFirst); } }
   addTerminal(team, x, z, o = {}) {
     this._sync();
     const key = o.type || (team === 'RU' ? 'm_starlink_ru' : 'm_starlink');
@@ -287,7 +287,7 @@ export class SatNet {
       const T = this.teams[t];
       if (T.random && this.active(t) && !T.out) {
         T.rnd -= step;
-        if (T.rnd <= 0) { T.rnd = rand(...SATNET.randomEvery); this.outage({ seconds: rand(...SATNET.randomDur), reason: 'Störung', team: t }); this._scan(); }
+        if (T.rnd <= 0) { T.rnd = srand(...SATNET.randomEvery); this.outage({ seconds: srand(...SATNET.randomDur), reason: 'Störung', team: t }); this._scan(); }
       }
       this._statusChange(t);
     }
@@ -342,7 +342,7 @@ export class SatNet {
       u.netLinked = false;
       this.stats.linkLost++;
       if (u.order?.type === 'attack' && u.order.target?.alive) u.netBlind = true; // Endanflug geradeaus
-      else { u.jammed = rand(1.5, 3.5); this.stats.crashed++; }
+      else { u.jammed = srand(1.5, 3.5); this.stats.crashed++; }
       lost.set(u.owner, (lost.get(u.owner) || 0) + 1);
     }
     for (const [owner, n] of lost) g.sayTo(owner, 'Drohnenpilot', `Verbindung zu ${n} FPV-Drohne(n) verloren – kein Netz!`, 3);

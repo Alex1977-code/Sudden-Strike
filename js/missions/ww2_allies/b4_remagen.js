@@ -124,7 +124,7 @@ const mission = placeMission(PLACE, {
     });
     g.later(150, () => { g.say('Kowal', 'Zweite Welle über die Brücke: Schützen mit Bazookas.', 4); g.spawnGroup([[us.rifle, 6], [us.at, 2]], 'UA', -150, -20, { spacing: 3.4, cols: 4, heading: Math.PI / 2, ai: { mode: 'attackMove', points: [[40, -4], [185, 14]], after: 'guard' }, tags: ['own'] }); });
     // Artillerie des Gegners auf den Brückenkopf (nicht auf die Brücke)
-    g.every(45, () => { if (!g.ended) { const c = alive(g, 'UA', (u) => u.type.infantry && u.pos.x > 170); if (c.length) { const u = c[Math.floor(Math.random() * c.length)]; g.artilleryBarrage(u.pos.x, u.pos.z, 10, 3, { delay: 4, dmg: 90 }); } } }, 60);
+    g.every(45, () => { if (!g.ended) { const c = alive(g, 'UA', (u) => u.type.infantry && u.pos.x > 170); if (c.length) { const u = c[Math.floor(g.rng() * c.length)]; g.artilleryBarrage(u.pos.x, u.pos.z, 10, 3, { delay: 4, dmg: 90 }); } } }, 60);
   },
   victory: 'Die Ludendorff-Brücke blieb befahrbar und sicherte den ersten Brückenkopf östlich des Rheins. Wenige Tage später stürzte sie, durch die Zerstörungen und Überlastung, in den Fluss – da standen aber schon Pontonbrücken.',
 });

@@ -41,8 +41,29 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const dist2 = (ax, az, bx, bz) => { const dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; };
 export const angleDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+// Optik-/Allgemeinzufall (nativ): Effekte, Modelle, Audio, UI. NICHT für Spielzustand verwenden – dafür srandom/srand/spick.
 export const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// V3-R1: Simulations-Zufall (Seed-Strom, mulberry32) – für alles, was den Spielzustand beeinflusst (Treffer, Streuung, KI,
+// Spawn-Versatz, Missionsskripte, Wetter-Abbruch, Satnet-Ausfälle …). Speichern/Laden und Wiederholungen (savegame.js) setzen
+// den Seed und schalten den Strom nur während Laden/Simulationsschritt/Spielerkommando ein (SIM_RNG.on). Außerhalb (Menü,
+// Online-Client, Editor-Vorschau, Optik-Methoden) liefert srandom() den nativen Zufall – so verschieben Optik, Caches,
+// Qualitätsstufe oder Vorgeschichte der Seite den Strom nie. Zugriff in Missionen: g.rng().
+export const SIM_RNG = { s: 0x2545f491, on: false, n: 0 };
+const _native = Math.random;
+export function srandom() {
+  if (!SIM_RNG.on) return _native();
+  SIM_RNG.n++;
+  let a = (SIM_RNG.s = (SIM_RNG.s + 0x6d2b79f5) >>> 0);
+  a = Math.imul(a ^ (a >>> 15), a | 1);
+  a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
+  return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
+}
+export const srand = (a = 0, b = 1) => a + srandom() * (b - a);
+export const spick = (arr) => arr[Math.floor(srandom() * arr.length)];
+// Fisher-Yates mit Sim-Zufall (statt sort(() => Math.random() - 0.5))
+export function sshuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(srandom() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; }
 
 // Abstand Punkt zu Strecke (2D)
 export function distToSegment(px, pz, ax, az, bx, bz) {

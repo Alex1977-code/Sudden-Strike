@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ABILITIES, netMod, netNote, netRange } from '../../game/abilities.js';
 import { Missile } from '../../game/combat.js';
-import { rand } from '../../engine/util.js';
+import { srand as rand } from '../../engine/util.js'; // V3-R1: Fähigkeiten laufen im Simulationsschritt – Zufall aus dem Sim-Strom
 import { airMission, bombRun, bombLead, getAirShow } from '../../engine/aircraft.js';
 
 const VS_ALL = { soft: 1, light: 1, heavy: 1, air: 0, struct: 1 };

@@ -1,6 +1,7 @@
 // Gebäude-Besetzung (MP-T4c). Kommandos: {t:'garrison', ids, target: Haus-id} · {t:'ungarrison', ids} (ids = Insassen oder Häuser)
 // Zustand (einfache Felder): Haus.occupants = [Unit], Haus.garrisonSide, Haus.revealT; Insasse.garrison = Haus, Insasse.garrisonGoal = Haus (unterwegs).
 import * as THREE from 'three';
+import { srandom } from '../engine/util.js';
 
 export const GAR = {
   hitMul: 0.25,        // Schadensfaktor für Insassen
@@ -126,7 +127,7 @@ export class Garrison {
     const list = [...h.occupants];
     for (const u of list) {
       if (!u.alive) continue;
-      if (Math.random() < 0.5) { this.leave(u); this.g.killUnit(u, null, true); }
+      if (srandom() < 0.5) { this.leave(u); this.g.killUnit(u, null, true); }
       else this.leave(u, GAR.fleeHp);
     }
     h.occupants = [];
@@ -141,7 +142,7 @@ export class Garrison {
     const soft = w.vs?.soft ?? 0.3;
     // V3-R: Insassen stehen rechnerisch alle in der Hausmitte – Splash trifft sie deshalb NICHT einzeln (game.splashDamage
     // überspringt sie), sondern nur über das Haus: je Treffer höchstens ein Insasse (Kugel durchs Fenster bzw. Splitter/Einsturz).
-    const u = list[Math.floor(Math.random() * list.length)];
+    const u = list[Math.floor(srandom() * list.length)];
     if (w.kind === 'bullet') this.hurt(u, dmg * soft * 0.12, src);
     else this.hurt(u, dmg * Math.max(0.3, soft) * 0.3, src);
   }

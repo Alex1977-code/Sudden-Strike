@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UNIT_TYPES } from './unitTypes.js';
 import { buildModel, house as houseModel, rubble, wreckify } from './models.js';
-import { angleDiff, clamp, rand } from '../engine/util.js';
+import { angleDiff, clamp, rand, srand, srandom } from '../engine/util.js';
 import { initTactical } from './tactics.js';
 
 let NEXT_ID = 1;
@@ -89,13 +89,13 @@ export class Unit {
     this._losT = -99; this._losOk = true;
     this.kills = 0;
     this.moving = false;
-    this.animT = Math.random() * 10;
+    this.animT = srandom() * 10; // V3-R1: Phase der Schwebe-Animation – bestimmt bei Luftfahrzeugen pos.y (Sim-Strom)
     this.turretYaw = 0;
     this.barrelPitch = 0;
     // Logistik (MP-T4b, nur mit game.logistics): stock = Munitionsvorrat in Schuss (Infinity = unbegrenzt), fuel = Fahrzeit in s.
     // Alles einfache Zahlen/Flags → direkt in Snapshots übertragbar.
     const L = !!game.logistics;
-    this.weapons = type.weaponDefs.map((w) => ({ def: w, cd: rand(0, w.reload || 1), ammo: w.ammo ?? Infinity, reloadT: 0, target: null, acqT: rand(0, 0.4), stock: L && w.stock ? w.stock : Infinity, stockMax: L && w.stock ? w.stock : Infinity }));
+    this.weapons = type.weaponDefs.map((w) => ({ def: w, cd: srand(0, w.reload || 1), ammo: w.ammo ?? Infinity, reloadT: 0, target: null, acqT: srand(0, 0.4), stock: L && w.stock ? w.stock : Infinity, stockMax: L && w.stock ? w.stock : Infinity }));
     this.maxFuel = L && type.vehicle ? (type.fuel || (type.armor === 'heavy' ? 480 : 600)) : 0;
     this.fuel = this.maxFuel;
     this.maxMaterial = type.engineer ? type.engineer.material : 0; // Baumaterial-Ladungen (Pionier)
@@ -665,7 +665,7 @@ export class Unit {
       if (ws.stock < 1) { ws.target = null; ws.threat = null; continue; } // Vorrat leer (Logistik): Waffe schweigt
       ws.acqT -= dt;
       if (ws.acqT <= 0) {
-        ws.acqT = w.intercept ? 0.12 : 0.35 + Math.random() * 0.2;
+        ws.acqT = w.intercept ? 0.12 : 0.35 + srandom() * 0.2;
         ws.threat = this.pickThreat(ws);
         if (!w.threatsOnly || !ws.threat) {
           if (!ws.target || !ws.target.alive || !this.canWeaponTarget(w, ws.target) || !this.inRange(w, ws.target) || !this.isSpotted(ws.target) || (this.order?.type === 'attack' && this.order.target !== ws.target && this.canWeaponTarget(w, this.order.target))) ws.target = this.pickTarget(ws);
@@ -690,7 +690,7 @@ export class Unit {
         this.heading = desired;
       } else if (this.type.infantry && this.moving && w.kind !== 'bullet') continue;
       if (w.indirect && this.moving) continue;
-      ws.cd = w.reload * rand(0.9, 1.1) * (tac ? tac.reloadMul(this) : 1);
+      ws.cd = w.reload * srand(0.9, 1.1) * (tac ? tac.reloadMul(this) : 1);
       if (w.ammo) { ws.ammo--; if (ws.ammo <= 0) ws.reloadT = w.reloadAmmo; }
       if (ws.stock !== Infinity) ws.stock--;
       if (this.garrison) this.garrison.revealT = game.time;
@@ -739,7 +739,7 @@ export class Unit {
     const ai = this.ai;
     ai.t = (ai.t || 0) - dt;
     if (ai.t > 0) return;
-    ai.t = 0.6 + Math.random() * 0.4;
+    ai.t = 0.6 + srandom() * 0.4;
     const game = this.game;
     if (ai.mode === 'attackMove' || ai.mode === 'convoy' || ai.mode === 'patrol') {
       ai.i = ai.i || 0;

@@ -15,9 +15,9 @@ import { CAMPAIGN, DEMO } from './missions/index.js';
 import { refreshMissionLang, deText } from './i18n/runtime.js'; // V3-I18N-B: englische Missions-/Kampagnentexte
 import { isMobile, isTouchDevice, fmtTime } from './engine/util.js';
 import { createOnline } from './net/onlineui.js';
-import { startSkirmish, createSkirmish, normalizeSetup, roleSummary, roleSummaryText, ROLES, DIFFICULTIES, VICTORY, TEAM_NAME, TEAM_COLOR, MAP_PRESETS, MAP_SIZES } from './skirmish/skirmish.js';
+import { startSkirmish, createSkirmish, normalizeSetup, roleSummary, roleSummaryText, ROLES, DIFFICULTIES, VICTORY, TEAM_NAME, TEAM_COLOR, MAP_PRESETS, MAP_SIZES, PAIRINGS, teamName, teamColor, teamFlag } from './skirmish/skirmish.js';
 import { describeSetting } from './engine/weather.js';
-import { generateSkirmishMap } from './skirmish/maps.js';
+import { generateSkirmishMap, presetsFor, mapStyleOf } from './skirmish/maps.js';
 import { createEditor } from './editor/editor.js';
 import { createModsUI } from './editor/modsui.js';
 import { initMods, listCustomMaps, getCustomMap } from './editor/mods.js';
@@ -382,12 +382,17 @@ async function startMission(m, opts = {}) {
 
 // ================= Gefecht (Skirmish) =================
 let currentSkirmish = null;
-let skSetup = { mode: 2, preset: 'random', size: 'auto', season: 'summer', night: false, team: 'UA', role: 'armor', difficulty: 'normal', reinforce: 180, victory: 'points', seed: Math.floor(Math.random() * 99999) + 1 };
+let skSetup = { mode: 2, preset: 'random', size: 'auto', season: 'summer', night: false, team: 'UA', role: 'armor', difficulty: 'normal', reinforce: 180, victory: 'points', seed: Math.floor(Math.random() * 99999) + 1, era: 'modern' };
 try { Object.assign(skSetup, JSON.parse(localStorage.getItem(SKIRMISH_KEY) || '{}')); } catch (e) { /* ignorieren */ }
 const saveSk = () => { try { localStorage.setItem(SKIRMISH_KEY, JSON.stringify(skSetup)); } catch (e) { /* ignorieren */ } };
 const opt = (v, t) => `<option value="${v}">${t}</option>`;
 $('sk-mode').innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `<button data-v="${n}">${n}v${n}</button>`).join('');
 $('sk-role').innerHTML = Object.entries(ROLES).map(([k, r]) => opt(k, r.name)).join('');
+// V3-R3: Epoche/Paarung (Gefecht-Setup und Lobby)
+const eraOptions = () => Object.values(PAIRINGS).map((P) => opt(P.id, t('sk.era.' + P.id, P.label))).join('');
+$('sk-era').innerHTML = eraOptions();
+$('ls-era').innerHTML = eraOptions();
+if (!PAIRINGS[skSetup.era]) skSetup.era = 'modern';
 $('sk-preset').innerHTML = opt('random', 'Zufall') + MAP_PRESETS.map((p) => opt(p.id, p.name)).join('');
 $('sk-size').innerHTML = opt('auto', 'Auto (empfohlen)') + Object.entries(MAP_SIZES).map(([k, z]) => opt(k, `${z.label} (${z.size} m, bis ${z.maxPerTeam}v${z.maxPerTeam})`)).join('');
 $('sk-diff').innerHTML = Object.entries(DIFFICULTIES).map(([k, t]) => opt(k, t)).join('');
@@ -413,6 +418,12 @@ function skCustomGen(key) {
 }
 function renderSkSetup() {
   renderSkCustom();
+  // V3-R3: Paarung – Team-Knöpfe mit Fahne/Name, Kartenthemen und Jahreszeiten der Epoche
+  $('sk-era').value = skSetup.era || 'modern';
+  $('sk-team').querySelectorAll('button').forEach((b) => { b.innerHTML = `${teamFlag(skSetup.era, b.dataset.v)} ${teamName(skSetup.era, b.dataset.v)}`; b.style.setProperty('--tc', teamColor(skSetup.era, b.dataset.v)); });
+  { const allowed = presetsFor(skSetup.era); $('sk-preset').querySelectorAll('option').forEach((o) => { o.disabled = o.value !== 'random' && !allowed.includes(o.value); }); if (skSetup.preset !== 'random' && !allowed.includes(skSetup.preset)) skSetup.preset = 'random';
+    const seasons = mapStyleOf(skSetup.era)?.seasons; $('sk-season').querySelectorAll('option').forEach((o) => { o.disabled = !!seasons && !seasons.includes(o.value); }); if (seasons && !seasons.includes(skSetup.season)) skSetup.season = seasons[0];
+    if ($('skirmish-satoutage')) $('skirmish-satoutage').closest('label').classList.toggle('hidden', skSetup.era !== 'modern'); }
   for (const [id, key] of [['sk-mode', 'mode'], ['sk-team', 'team']]) $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('active', String(skSetup[key]) === b.dataset.v));
   $('sk-role').value = skSetup.role; $('sk-preset').value = skSetup.preset; $('sk-size').value = skSetup.size; $('sk-season').value = skSetup.season;
   $('sk-night').checked = !!skSetup.night; $('sk-diff').value = skSetup.difficulty; $('sk-reinforce').value = String(skSetup.reinforce);
@@ -423,15 +434,15 @@ function renderSkSetup() {
 }
 // MP-T7 (P3a): Was bringt die Rolle mit? (Zeile unter der Auswahl + Tooltip je Option, abhängig vom Team)
 function renderRoleDesc() {
-  const team = skSetup.team === 'RU' ? 'RU' : 'UA';
-  const r = roleSummary(skSetup.role, team);
+  const team = skSetup.team === 'RU' ? 'RU' : 'UA', era = skSetup.era || 'modern';
+  const r = roleSummary(skSetup.role, team, era);
   $('sk-role-desc').innerHTML = `<span>${r.text}</span><br><b>Bringt mit:</b> ${r.units}<br><b>Fähigkeiten:</b> ${r.abil}<br><span class="muted">${r.logi}</span>`;
-  $('sk-role').querySelectorAll('option').forEach((o) => { o.title = roleSummaryText(o.value, team); });
-  $('sk-role').title = roleSummaryText(skSetup.role, team);
+  $('sk-role').querySelectorAll('option').forEach((o) => { o.title = roleSummaryText(o.value, team, era); });
+  $('sk-role').title = roleSummaryText(skSetup.role, team, era);
 }
 const skChanged = () => { saveSk(); renderSkSetup(); };
 for (const id of ['sk-mode', 'sk-team']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; skSetup[id === 'sk-mode' ? 'mode' : 'team'] = id === 'sk-mode' ? +b.dataset.v : b.dataset.v; skChanged(); });
-for (const [id, key, conv] of [['sk-role', 'role'], ['sk-preset', 'preset'], ['sk-size', 'size'], ['sk-season', 'season'], ['sk-diff', 'difficulty'], ['sk-reinforce', 'reinforce', Number], ['sk-victory', 'victory'], ['sk-seed', 'seed', (v) => Math.max(1, Math.floor(+v) || 1)]]) {
+for (const [id, key, conv] of [['sk-era', 'era'], ['sk-role', 'role'], ['sk-preset', 'preset'], ['sk-size', 'size'], ['sk-season', 'season'], ['sk-diff', 'difficulty'], ['sk-reinforce', 'reinforce', Number], ['sk-victory', 'victory'], ['sk-seed', 'seed', (v) => Math.max(1, Math.floor(+v) || 1)]]) {
   $(id).addEventListener('change', () => { skSetup[key] = conv ? conv($(id).value) : $(id).value; skChanged(); });
 }
 $('sk-night').addEventListener('change', () => { skSetup.night = $('sk-night').checked; skChanged(); });
@@ -453,9 +464,9 @@ function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeo
 function drawPreview() {
   const cg = skSetup.customKey ? skCustomGen(skSetup.customKey) : null;
   const S = normalizeSetup(cg ? { ...skSetup, customMap: cg } : skSetup);
-  const gen = cg || generateSkirmishMap({ size: S.sizeResolved, seed: S.seed, playersPerTeam: S.mode, season: S.season, night: S.night, preset: S.presetResolved });
+  const gen = cg || generateSkirmishMap({ size: S.sizeResolved, seed: S.seed, playersPerTeam: S.mode, season: S.season, night: S.night, preset: S.presetResolved, era: S.era });
   const c = $('sk-map'), ctx = c.getContext('2d');
-  const key = cg ? 'custom|' + skSetup.customKey + '|' + gen.map.features.length + '|' + gen.map.seed : `${S.seed}|${S.presetResolved}|${S.sizeResolved}|${S.season}|${S.mode}`;
+  const key = cg ? 'custom|' + skSetup.customKey + '|' + gen.map.features.length + '|' + gen.map.seed : `${S.seed}|${S.presetResolved}|${S.sizeResolved}|${S.season}|${S.mode}|${S.era}`;
   let img = previewCache.get(key);
   if (!img) { try { img = new Terrain(gen.map, 'low').minimapImage(240); previewCache.set(key, img); } catch (e) { console.error(e); } }
   ctx.fillStyle = '#111'; ctx.fillRect(0, 0, c.width, c.height);
@@ -466,17 +477,18 @@ function drawPreview() {
     ctx.fillStyle = 'rgba(140,144,150,.55)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(x, y, Math.max(5, cp.radius / N * c.width), 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = '700 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(cp.kind === 'zeppelin' ? 'Z' : cp.kind === 'aerostat' ? 'B' : '•', x, y + 0.5);
+    ctx.fillText(cp.kind === 'zeppelin' ? (S.era === 'modern' ? 'Z' : 'H') : cp.kind === 'aerostat' ? (S.era === 'modern' ? 'B' : 'F') : '•', x, y + 0.5);
   }
   for (const team of ['UA', 'RU']) gen.spawns[team].forEach((sp, i) => {
     const [x, y] = toC(sp.x, sp.z);
-    ctx.fillStyle = TEAM_COLOR[team]; ctx.fillRect(x - 4, y - 4, 8, 8);
+    ctx.fillStyle = teamColor(S.era, team); ctx.fillRect(x - 4, y - 4, 8, 8);
     if (team === S.team && i === 0) { ctx.strokeStyle = '#5dff8a'; ctx.lineWidth = 2; ctx.strokeRect(x - 6, y - 6, 12, 12); }
   });
   ctx.textBaseline = 'alphabetic';
   const zep = gen.capturePoints.filter((p) => p.kind === 'zeppelin').length;
   if (cg) { $('sk-info').innerHTML = `<b>${gen.title}</b> · ${S.mode}v${S.mode}<br>${gen.place}<br>${gen.description}<br>${gen.capturePoints.length} Eroberungspunkte (${zep} Zeppelin) · Startzonen ${gen.spawns.UA.length}/${gen.spawns.RU.length}` + (Math.max(gen.spawns.UA.length, gen.spawns.RU.length) < S.mode ? `<br><span class="warn">Weniger Startzonen als Spieler – Spieler teilen sich Startzonen.</span>` : ''); return; }
-  $('sk-info').innerHTML = `<b>${gen.title}</b> · ${S.mode}v${S.mode}<br>${MAP_PRESETS.find((p) => p.id === gen.preset)?.description || ''}<br>${gen.capturePoints.length} Eroberungspunkte (${zep} Zeppelin) · Seed <b>${S.seed}</b>` +
+  const mainCp = S.era === 'modern' ? 'Zeppelin' : gen.capturePoints.find((p) => p.kind === 'zeppelin')?.name.replace(/ Mitte$/, '') || 'Hauptpunkt';
+  $('sk-info').innerHTML = `<b>${gen.title}</b> · ${S.mode}v${S.mode}${S.era !== 'modern' ? ` · ${PAIRINGS[S.era].name}` : ''}<br>${gen.place}<br>${MAP_PRESETS.find((p) => p.id === gen.preset)?.description || ''}<br>${gen.capturePoints.length} Eroberungspunkte (${zep} ${mainCp}) · Seed <b>${S.seed}</b>` +
     (S.sizeAdjusted ? `<br><span class="warn">Größe auf „${MAP_SIZES[S.sizeResolved].label}" angehoben (${S.mode} Spieler je Team).</span>` : '');
 }
 function openSkirmish() { returnTo = 'title'; renderSkSetup(); show('skirmish'); }
@@ -525,6 +537,7 @@ const online = createOnline({
 $('ls-weather').innerHTML = Object.entries(SK_WEATHER).map(([k, v]) => opt(k, v)).join('');
 $('ls-daytime').innerHTML = Object.entries(SK_DAYTIME).map(([k, v]) => opt(k, v)).join('');
 $('ls-weather').addEventListener('change', () => online.setSetting({ weather: $('ls-weather').value }));
+$('ls-era').addEventListener('change', () => online.setSetting({ era: $('ls-era').value })); // V3-R3: Epoche/Paarung
 $('ls-daytime').addEventListener('change', () => online.setSetting({ daytime: $('ls-daytime').value }));
 $('ls-satoutage').addEventListener('change', () => online.setSetting({ satOutage: $('ls-satoutage').checked }));
 {
@@ -537,7 +550,9 @@ $('ls-satoutage').addEventListener('change', () => online.setSetting({ satOutage
       $('ls-weather').value = SK_WEATHER[st.weather] ? st.weather : 'clear';
       $('ls-daytime').value = SK_DAYTIME[st.daytime] ? st.daytime : 'day';
       $('ls-satoutage').checked = st.satOutage !== false;
-      for (const id of ['ls-weather', 'ls-daytime', 'ls-satoutage']) $(id).disabled = !host;
+      $('ls-era').value = PAIRINGS[st.era] ? st.era : 'modern';
+      $('ls-satoutage').closest('label')?.classList.toggle('hidden', !!st.era && st.era !== 'modern');
+      for (const id of ['ls-weather', 'ls-daytime', 'ls-satoutage', 'ls-era']) $(id).disabled = !host;
     }
     return r;
   };
@@ -581,7 +596,7 @@ function updatePauseInfo() {
   lbl('btn-restart', sk ? 'Gefecht neu starten' : 'Mission neu starten');
   $('pause-over').textContent = game.mission?.title ? `${t('pause.over', 'Einsatz unterbrochen')} · ${game.mission.title}` : t('pause.over', 'Einsatz unterbrochen');
   if (sk && on) { const S = sk.setup; el.innerHTML = `${game.mission.title}<br>Online · Seed <b>${S.seed}</b> · ${ROLES[game.localPlayer?.role]?.name || ''} · ${VICTORY[S.victory]}<br>Das Spiel läuft im Hintergrund weiter.`; return; }
-  if (sk) { const S = sk.setup; el.innerHTML = `${game.mission.title}<br>Seed <b>${S.seed}</b> · ${ROLES[S.role].name} · KI ${DIFFICULTIES[S.difficulty]} · Verstärkung alle ${Math.round(S.reinforce / 60 * 10) / 10} min · ${VICTORY[S.victory]}`; }
+  if (sk) { const S = sk.setup; el.innerHTML = `${game.mission.title}<br>${PAIRINGS[S.era || 'modern']?.label || ''}<br>Seed <b>${S.seed}</b> · ${ROLES[S.role].name} · KI ${DIFFICULTIES[S.difficulty]} · Verstärkung alle ${Math.round(S.reinforce / 60 * 10) / 10} min · ${VICTORY[S.victory]}`; }
 }
 function showSkirmishEnd(won, text) {
   const sk = game.mission.skirmish;
@@ -592,7 +607,7 @@ function showSkirmishEnd(won, text) {
   for (const team of [game.localSide, game.localSide === 'UA' ? 'RU' : 'UA']) {
     const ps = game.playersOfTeam(team);
     const sum = (k) => ps.reduce((s, p) => s + (p.stats[k] || 0), 0);
-    rows.push(`<tr class="team"><td style="color:${TEAM_COLOR[team]}">${TEAM_NAME[team]} – ${sk.scores[team]} Punkte</td><td>${sum('kills')}</td><td>${sum('lost')}</td><td>${sum('captured')}</td><td>${sum('reinf')}</td></tr>`);
+    rows.push(`<tr class="team"><td style="color:${sk.teamColor?.[team] || TEAM_COLOR[team]}">${teamFlag(sk.pairing, team)} ${sk.teamName?.[team] || TEAM_NAME[team]} – ${sk.scores[team]} Punkte</td><td>${sum('kills')}</td><td>${sum('lost')}</td><td>${sum('captured')}</td><td>${sum('reinf')}</td></tr>`);
     for (const p of ps) rows.push(`<tr class="${p.id === game.localPlayerId ? 'me' : ''}"><td><span class="dot" style="background:${p.color}"></span>${ROLES[p.role] ? icon(ROLES[p.role].iconKey, { cls: 'ic-in', label: ROLES[p.role].name }) : ''} ${p.name}${p.defeated ? ' ' + icon('close', { cls: 'ic-in', label: 'Ausgeschieden' }) : ''}</td><td>${p.stats.kills}</td><td>${p.stats.lost}</td><td>${p.stats.captured || 0}</td><td>${p.stats.reinf || 0}</td></tr>`);
   }
   $('end-stats').innerHTML = statTiles([['attack', t('end.stat.kills', 'Abschüsse'), game.stats.kills], ['close', t('end.stat.lost', 'Verluste'), game.stats.lost], ['clock', t('end.stat.duration', 'Gefechtsdauer'), fmtTime(game.time)], ['ammo', t('end.stat.shots', 'Schüsse'), game.stats.shots]]) +
@@ -608,7 +623,7 @@ function showSkirmishEnd(won, text) {
   }
   next.textContent = 'Gefechtsmenü';
   next.onclick = async () => { await loadDemo(); openSkirmish(); };
-  { const fresh = won && !draw ? awards.onWin({ kind: 'skirmish', mode: sk.setup.mode, level: normLevel(sk.setup.difficulty) }) : (awards.flush(), []); const mb = $('end-medals'); if (fresh.length) { mb.innerHTML = awardsOnlyHTML(fresh); mb.classList.remove('hidden'); } } // V3-X
+  { const fresh = won && !draw ? awards.onWin({ kind: 'skirmish', mode: sk.setup.mode, level: normLevel(sk.setup.difficulty), era: game.mission.era || 'modern', pairing: sk.pairing || 'modern' }) : (awards.flush(), []); const mb = $('end-medals'); if (fresh.length) { mb.innerHTML = awardsOnlyHTML(fresh); mb.classList.remove('hidden'); } } // V3-X
   $('btn-end-retry').textContent = 'Revanche';
   $('btn-end-retry').onclick = () => { game.paused = false; startSkirmishGame(currentSkirmish); };
   show('end');

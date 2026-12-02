@@ -105,7 +105,7 @@ export default {
         if (u.side !== 'UA' || !u.alive || u.type.air || u.type.structure || !u.moving) continue;
         if (Math.hypot(u.pos.x - m.x, u.pos.z - m.z) > m.r) continue;
         const p = u.type.vehicle ? 0.45 : 0.18;
-        if (Math.random() < p * dt) {
+        if (g.rng() < p * dt) {
           g.effects.explosion(u.pos.x, u.pos.y, u.pos.z, u.type.vehicle ? 1.4 : 0.7);
           g.applyDamage(u, u.type.vehicle ? 420 : 90, { vs: { soft: 1, light: 1, heavy: 0.9, struct: 0, air: 0 } }, null, { topAttack: true });
           if (!m.found) { m.found = true; m.marker.hidden = false; g.effects.marker(m.x, m.z, 0xff3030, 9999, m.r).userData.persistent = true; g.say('Shevchuk', 'Mine! Wir sind in ein Minenfeld gefahren!', 4); }

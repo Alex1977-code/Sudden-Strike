@@ -248,7 +248,7 @@ const mission = {
     for (const u of this.pris) {
       if (!u.alive || u.moving) continue;
       let best = null, bd = 1e9; for (const c of team) { const d = Math.hypot(c.pos.x - u.pos.x, c.pos.z - u.pos.z); if (d < bd) { bd = d; best = c; } }
-      if (best && bd > 10) u.moveTo(best.pos.x + (Math.random() - 0.5) * 6, best.pos.z + (Math.random() - 0.5) * 6);
+      if (best && bd > 10) u.moveTo(best.pos.x + (g.rng() - 0.5) * 6, best.pos.z + (g.rng() - 0.5) * 6);
     }
   },
   victory: 'Die Anlage im Fels ist eine Erfindung. Ihr Vorbild nicht: Im Mittelwerk bei Nordhausen und im Lager Mittelbau-Dora wurden Zehntausende Häftlinge zur Arbeit an der V2 gezwungen. Viele von ihnen überlebten es nicht.',

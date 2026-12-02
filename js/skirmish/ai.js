@@ -9,6 +9,7 @@
 // schnellen Einheiten „klauen") → Fähigkeit der Rolle auf sichtbare Gegnerballungen.
 
 import { knownHostile } from '../game/garrison.js';
+import { srandom } from '../engine/util.js'; // V3-R1: KI-Entscheidungen im Sim-Strom (Speichern/Laden, Wiederholungen)
 import { buildKindsFor } from '../game/logistics.js';
 import { UNIT_TYPES } from '../game/unitTypes.js';
 // V3-M2: Pioniere bauen das Baumenü ihrer Epoche/Fraktion (buildKindsFor) und nehmen feindliche Minen auf (pickmines) statt
@@ -63,7 +64,7 @@ export class AICommander {
   update(dt) {
     this.t -= dt;
     if (this.t > 0) return;
-    this.t = this.L.interval * (0.85 + Math.random() * 0.3);
+    this.t = this.L.interval * (0.85 + srandom() * 0.3);
     if (this.p.defeated || this.g.ended) return;
     this.think();
   }
@@ -80,7 +81,7 @@ export class AICommander {
       else if (u.type.naval) continue;
       else if (u.bino) observers.push(u);
       else if (u.type.engineer) engineers.push(u);
-      else if (u.type.key === 'ua_crew' || u.type.key === 'e_crew') crews.push(u);
+      else if (u.type.isCrew || u.type.key === 'ua_crew' || u.type.key === 'e_crew') crews.push(u); // V3-R3: Besatzungen aller Epochen
       else if (u.type.key === 'himars' || u.weapons.some((w) => w.def.indirect)) arty.push(u);
       else if (u.supply || u.type.repair || !u.weapons.length) trucks.push(u);
       else ground.push(u);
@@ -104,7 +105,7 @@ export class AICommander {
           const gr = this.assign.get(u.id); if (gr) gr.ids.delete(u.id);
           this.assign.delete(u.id);
           this.stats.retreats++;
-          this.cmd({ t: 'move', ids: [u.id], x: this.home[0] + (Math.random() - 0.5) * 16, z: this.home[1] + (team === 'UA' ? 8 : -8) });
+          this.cmd({ t: 'move', ids: [u.id], x: this.home[0] + (srandom() - 0.5) * 16, z: this.home[1] + (team === 'UA' ? 8 : -8) });
         }
       }
     }
@@ -165,7 +166,7 @@ export class AICommander {
       this.assign.set(u.id, gr);
     }
   }
-  newGroup(kind) { return { id: ++this.gid, kind, ids: new Set(), target: null, dest: null, lastCmd: -99, jx: (Math.random() - 0.5) * 8, jz: (Math.random() - 0.5) * 8, since: this.g.time }; }
+  newGroup(kind) { return { id: ++this.gid, kind, ids: new Set(), target: null, dest: null, lastCmd: -99, jx: (srandom() - 0.5) * 8, jz: (srandom() - 0.5) * 8, since: this.g.time }; }
 
   // Stärke aufgeklärter Feinde in der Nähe eines Punkts
   enemyPower(enemies, x, z, r) { let s = 0; const r2 = r * r; for (const e of enemies) if (!e.type.air && d2(e.pos.x, e.pos.z, x, z) < r2) s += weightOf(e); return s; }
@@ -300,7 +301,7 @@ export class AICommander {
     if (!take.length) return;
     const gq = this.newGroup('garrison'); gq.target = cp; this.groups.push(gq);
     for (const u of take) { gr.ids.delete(u.id); gq.ids.add(u.id); this.assign.set(u.id, gq); }
-    this.cmd({ t: 'move', ids: take.map((u) => u.id), x: cp.x + (Math.random() - 0.5) * 6, z: cp.z + (Math.random() - 0.5) * 6 });
+    this.cmd({ t: 'move', ids: take.map((u) => u.id), x: cp.x + (srandom() - 0.5) * 6, z: cp.z + (srandom() - 0.5) * 6 });
   }
   // Beobachter: vor der Hauptgruppe (zum Ziel hin) in Stellung gehen, still halten, Fernglas aufs Ziel richten
   runObservers(obs, lead, enemies) {
@@ -476,10 +477,10 @@ export class AICommander {
     if (u.cantMove && !u.immobilized && u.maxFuel && u.fuel <= 0) return; // Tank leer: Lkw kommt zu ihm
     const tr = this.nearestSupplyTruck(u);
     let x, z;
-    if (tr && d2(tr.pos.x, tr.pos.z, u.pos.x, u.pos.z) < 260 * 260) { x = tr.pos.x + (Math.random() - 0.5) * 8; z = tr.pos.z + (Math.random() - 0.5) * 8; }
+    if (tr && d2(tr.pos.x, tr.pos.z, u.pos.x, u.pos.z) < 260 * 260) { x = tr.pos.x + (srandom() - 0.5) * 8; z = tr.pos.z + (srandom() - 0.5) * 8; }
     else {
       const pts = this.supplyDirectPoints().sort((a, b) => d2(a.x, a.z, u.pos.x, u.pos.z) - d2(b.x, b.z, u.pos.x, u.pos.z));
-      if (pts.length) { x = pts[0].x + (Math.random() - 0.5) * 12; z = pts[0].z + (Math.random() - 0.5) * 12; } else { x = this.home[0]; z = this.home[1]; }
+      if (pts.length) { x = pts[0].x + (srandom() - 0.5) * 12; z = pts[0].z + (srandom() - 0.5) * 12; } else { x = this.home[0]; z = this.home[1]; }
     }
     this.cmd({ t: 'move', ids: [u.id], x, z });
   }
@@ -532,7 +533,7 @@ export class AICommander {
       if (!u.type.vehicle || !g.logi.canBail(u) || u.hp > u.maxHp * 0.45) continue;
       if (this.throttled(u, 6)) continue;
       const near = enemies.some((e) => !e.type.air && d2(e.pos.x, e.pos.z, u.pos.x, u.pos.z) < 55 * 55);
-      if (near && Math.random() < 0.5 && this.cmd({ t: 'bailout', ids: [u.id] })) this.stats.bailouts++;
+      if (near && srandom() < 0.5 && this.cmd({ t: 'bailout', ids: [u.id] })) this.stats.bailouts++;
     }
   }
   engineerLogic(engineers, mains, enemies) {
@@ -584,8 +585,8 @@ export class AICommander {
             const bd = UNIT_TYPES[kind]?.build || {};
             const off = { tanktrap: cp.radius * 0.95, sandbag: cp.radius * 0.5, minefield: cp.radius * 1.5 + 6, trench: cp.radius * 0.25 }[kind] ?? (bd.mines ? cp.radius * 1.5 + 6 : bd.blocks ? cp.radius * 0.95 : cp.radius * 0.5);
             for (let tryN = 0; tryN < 5; tryN++) {
-              const lat = (Math.random() - 0.5) * (8 + tryN * 4);
-              const x = cp.x + dx * off - dz * lat + (Math.random() - 0.5) * 2, z = cp.z + dz * off + dx * lat + (Math.random() - 0.5) * 2;
+              const lat = (srandom() - 0.5) * (8 + tryN * 4);
+              const x = cp.x + dx * off - dz * lat + (srandom() - 0.5) * 2, z = cp.z + dz * off + dx * lat + (srandom() - 0.5) * 2;
               const helpers = engineers.filter((o) => o !== e && !o.job && d2(o.pos.x, o.pos.z, e.pos.x, e.pos.z) < 20 * 20).slice(0, 1).map((o) => o.id);
               if (this.cmd({ t: 'build', ids: [e.id, ...helpers], kind, x, z, rot: Math.atan2(dx, dz) })) { this.stats.builds++; break; }
             }
@@ -631,8 +632,8 @@ export class AICommander {
 
   useAbilities(ground, enemies) {
     const g = this.g, p = this.p, team = p.team, L = this.L;
-    if (Math.random() > L.abilityChance) return;
-    const err = () => (Math.random() + Math.random() - 1) * L.err;
+    if (srandom() > L.abilityChance) return;
+    const err = () => (srandom() + srandom() - 1) * L.err;
     for (const a of p.abilities) {
       if (!g.abilityAvailable(a)) continue;
       let target = null;
@@ -643,7 +644,7 @@ export class AICommander {
         if (main && !fow.isVisible(main.target.x, main.target.z)) target = [main.target.x, main.target.z];
         else {
           const c = this.sk.points.filter((q) => q.owner === other(team) && !fow.isVisible(q.x, q.z)).sort((x, y) => d2(x.x, x.z, this.home[0], this.home[1]) - d2(y.x, y.z, this.home[0], this.home[1]))[0];
-          if (c && Math.random() < 0.5) target = [c.x, c.z];
+          if (c && srandom() < 0.5) target = [c.x, c.z];
         }
       } else if ((a.id === 'ew' || a.id === 'm_tobol') && g.satnet?.enemyTerminalsSeen?.(team).some((t) => !t._satJam)) {
         // V3-SL: sichtbare, noch nicht gestörte feindliche Satellitenterminals stören (Tobol 60 m, EloKa-Störsender 38 m)
@@ -669,10 +670,33 @@ export class AICommander {
         // Luftlandung auf einen nicht gehaltenen, schwach verteidigten Punkt
         const cands = this.sk.points.filter((q) => q.owner !== team && this.enemyPower(enemies, q.x, q.z, 45) < 3).sort((x, y) => d2(x.x, x.z, this.home[0], this.home[1]) - d2(y.x, y.z, this.home[0], this.home[1]));
         if (cands.length && g.time > 90) target = [cands[0].x, cands[0].z];
-      } else if (a.id === 'artillery' || a.id === 'himars' || a.id === 'tornado' || a.id === 'stormshadow') {
+      } else if (a.id === 'artillery' || a.id === 'himars' || a.id === 'tornado' || a.id === 'stormshadow' || a.def.ai === 'strike' || a.def.ai === 'carpet') {
+        // V3-R3: Feuerschläge der Epochen (Artillerie, Jabo, Raketenwerfer, Mörser, Hubschrauber) – Einsatzart def.ai
         const gnd = enemies.filter((e) => !e.type.air);
-        const c = this.bestCluster(gnd, R);
-        if (c && c.score >= L.clusterMin && !this.friendlyNear(c.x, c.z, R + 4)) target = [c.x, c.z];
+        const c = this.bestCluster(gnd, Math.min(R, 18));
+        const need = a.def.ai === 'carpet' ? L.clusterMin * 2 : L.clusterMin;
+        if (c && c.score >= need && !this.friendlyNear(c.x, c.z, Math.min(R, 18) + 4)) target = [c.x, c.z];
+      } else if (a.def.ai === 'recon') {
+        // Aufklärungsflug/Späher wie 'scan': Ziel der Hauptgruppe bzw. nächster feindlicher Punkt im Nebel
+        const fow = g.fowFor(team);
+        const main = this.groups.find((q) => q.kind === 'main' && q.target);
+        if (main && !fow.isVisible(main.target.x, main.target.z)) target = [main.target.x, main.target.z];
+        else {
+          const c = this.sk.points.filter((q) => q.owner === other(team) && !fow.isVisible(q.x, q.z)).sort((x, y) => d2(x.x, x.z, this.home[0], this.home[1]) - d2(y.x, y.z, this.home[0], this.home[1]))[0];
+          if (c && srandom() < 0.5) target = [c.x, c.z];
+        }
+      } else if (a.def.ai === 'para') {
+        const cands = this.sk.points.filter((q) => q.owner !== team && this.enemyPower(enemies, q.x, q.z, 45) < 3).sort((x, y) => d2(x.x, x.z, this.home[0], this.home[1]) - d2(y.x, y.z, this.home[0], this.home[1]));
+        if (cands.length && g.time > 90) target = [cands[0].x, cands[0].z];
+      } else if (a.def.ai === 'medevac') {
+        const hurt = ground.filter((u) => u.type.infantry && u.hp < u.maxHp * 0.6);
+        const c = hurt.length >= 3 ? this.bestCluster(hurt, 12) : null;
+        if (c && c.score >= 3) target = [c.x, c.z];
+      } else if (a.def.ai === 'ambush') {
+        // Hinterhalt: aufgeklärte Feindballung nahe (≤ 60 m) einer eigenen Gruppe
+        const near = enemies.filter((e) => !e.type.air && ground.some((u) => d2(u.pos.x, u.pos.z, e.pos.x, e.pos.z) < 60 * 60));
+        const c = near.length >= 2 ? this.bestCluster(near, 14) : null;
+        if (c && c.score >= 3) target = [c.x, c.z];
       }
       if (!target) continue;
       const x = target[0] + err(), z = target[1] + err();

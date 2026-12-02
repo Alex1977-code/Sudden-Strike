@@ -1,7 +1,7 @@
 // Afghanistan-Epoche: Fähigkeiten, werden in das exportierte ABILITIES-Objekt (js/game/abilities.js) eingetragen.
 // Ids (V3-A: Luftschläge nur Optik über AirShow): af_bw_cas, af_bw_medevac, af_bw_drone, af_bw_arty | af_sa_su25, af_sa_hind, af_sa_grad | af_muj_ambush, af_muj_mortar | af_tal_mortar, af_tal_ambush
 import { ABILITIES } from '../../game/abilities.js';
-import { rand } from '../../engine/util.js';
+import { srand as rand } from '../../engine/util.js'; // V3-R1: Fähigkeiten laufen im Simulationsschritt – Zufall aus dem Sim-Strom
 import { airMission, bombRun, bombLead, AIRCRAFT_MODELS } from '../../engine/aircraft.js';
 
 const BOMB = { name: 'Präzisionsbombe', dmg: 430, splash: 8, vs: { soft: 1, light: 1, heavy: 0.9, air: 0, struct: 1 } };

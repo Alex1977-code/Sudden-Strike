@@ -2,13 +2,16 @@
 //
 // Warum kein reiner Zustands-Snapshot? Missionsskripte arbeiten mit Closures (g.later(t, () => …), u.ai.onArrive, Einheiten-
 // referenzen in this.*). Diese lassen sich nicht serialisieren – Wellen/Ereignisse gingen nach dem Laden verloren. Stattdessen:
-//   • Während Laden + Simulation ersetzt ein Seed-RNG (mulberry32) Math.random. Optik/Audio/Ambient-Flüge/Wetter-Partikel laufen
-//     isoliert mit dem nativen Zufall (sie verbrauchen je Qualität/Gerät unterschiedlich viele Zufallszahlen).
+//   • V3-R1: Spielzustand nutzt ausschließlich den Sim-Strom (util.js srandom/srand/spick/sshuffle, Missionen g.rng()); er läuft
+//     nur während Laden, Simulationsschritt, Spielerkommando und Spielwirkung von Flugzeug-Hooks und wird hier geseedet.
+//     Optik/Audio/Modelle/Caches nutzen Math.random und können den Sim-Strom nicht verschieben. Math.random selbst wird während der
+//     Simulation nur noch als Sicherheitsnetz auf einen getrennten Altstrom gelegt (siehe VISUAL_CALLER, Prüfmodus rec.audit).
 //   • game.update quantisiert dt auf 1/240 s (mit Übertrag) und protokolliert es lauflängenkodiert; Spielerkommandos
 //     (game.issueCommand) werden mit Schrittindex protokolliert.
 //   • Laden = Mission mit demselben Seed neu laden und das Protokoll ohne Rendern vorspulen.
-//   • Zusätzlich ein kompakter Prüf-Snapshot (Einheiten, Ziele, Statistik, Fähigkeiten, Missions-Primitivvariablen). Nach dem
-//     Vorspulen wird verglichen; kleine Abweichungen (z. B. andere Qualitätsstufe) werden korrigiert (Drift-Schutz).
+//   • Zusätzlich ein kompakter Prüf-Snapshot (Einheiten, Ziele, Statistik, Fähigkeiten, Missions-Primitivvariablen; V3-R1: Häuser
+//     inkl. Schadensstufe/Zerstörung/Besatzung, Brücken, Züge, Bauten/Minenfelder, Satellitennetz, Wetter/Uhrzeit, Stand des
+//     Sim-Stroms). Nach dem Vorspulen wird verglichen; Abweichungen werden korrigiert (Drift-Schutz).
 //
 // API: const rec = new SimRecorder(game) (game.recorder)
 //   rec.runLoad(ctx, seed, fn)      – Mission laden (fn ruft game.load/startSkirmish) und Aufzeichnung starten
@@ -18,18 +21,26 @@
 // Hooks in game.js: emit('preSetup') vor mission.setup, emit('postLoad') nach 'loaded', game.update → rec.quantize/enter/exit,
 //   issueCommand → rec.onCommand. Während des Vorspulens: game.replaying = true (Erfolge/Sprachfunk ignorieren Ereignisse).
 import { Effects } from '../engine/effects.js';
+import { SIM_RNG } from '../engine/util.js';
 import { UNIT_TYPES } from './unitTypes.js';
 
 const NATIVE = Math.random;
 const Q = 240;          // dt-Raster (1/240 s)
-const VERSION = 1;
+const VERSION = 2;      // V3-R1: 2 = getrennter Sim-Zufall (srandom/g.rng); Stände der Version 1 laden weiter (Prüf-Snapshot korrigiert)
 const IDX_KEY = 'steppensturm.saves.v1';
 const SLOT_KEY = (s) => 'steppensturm.save.v1.' + s;
 export const SAVE_SLOTS = ['1', '2', '3', 'quick', 'auto'];
 export const AUTOSAVE_EVERY = 300; // Spielsekunden
 
+// V3-R1: Der Spielzustand zieht seinen Zufall ausschließlich aus dem Sim-Strom (util.js: srandom/srand/spick, Missionen g.rng()),
+// der nur während Laden/Simulationsschritt/Spielerkommando läuft (SIM_RNG.on). Math.random bleibt für Optik/Audio/UI zuständig und
+// beeinflusst den Sim-Strom nie – gleich, wie viele Zufallszahlen Modelle, Effekte oder Caches (warm/kalt, Vorgeschichte der Seite,
+// Qualitätsstufe) verbrauchen. Als Sicherheitsnetz für (künftigen) Sim-Code, der noch Math.random ruft, wird Math.random während
+// der Simulation weiterhin auf einen ZWEITEN, getrennten Seed-Strom („Altstrom“) gelegt; Optik-Aufrufer erkennt die Aufrufstelle und
+// erhalten den nativen Zufall. Prüfmodus (window.__rngAudit = true): Aufrufer des Altstroms außerhalb der Optik werden gezählt
+// (rec.audit) – im Projekt sollte die Liste leer sein.
 // Aufrufer, deren Zufallsverbrauch nur die Optik betrifft (Dateipfade im Stacktrace)
-const VISUAL_CALLER = /vendor\/three\/|three\.module|\/models\.js|\/effects\.js|\/audio\.js|\/music\.js|\/settlement\.js|\/terrain\.js/;
+const VISUAL_CALLER = /vendor\/three\/|three\.module|\/models\.js|\/effects\.js|\/audio\.js|\/music\.js|\/settlement\.js|\/terrain\.js|\/landmarks\.js|\/eras\/[^/]+\/(mod_|models)[^/]*\.js|\/aircraft\.js|\/weather\.js|\/renderer\.js|\/housebatch\.js|\/hud(ext)?\.js|\/speech\.js/;
 // Erster Aufrufer außerhalb von savegame.js/util.js (rand) – V8: strukturierte Aufrufstellen, sonst Stack-Text
 const SKIP_FILE = /savegame\.js|\/util\.js/;
 const visualCaller = (() => {
@@ -53,9 +64,16 @@ const visualCaller = (() => {
     return false;
   };
 })();
+// Prüfmodus: erste Aufrufstelle außerhalb savegame/util als „datei:zeile“
+function callerSite() {
+  const lim = Error.stackTraceLimit; Error.stackTraceLimit = 8;
+  const st = new Error().stack || ''; Error.stackTraceLimit = lim;
+  for (const l of st.split('\n').slice(1)) { if (SKIP_FILE.test(l) || /callerSite|probeNext/.test(l)) continue; const m = l.match(/([\w.-]+\.js):(\d+)/); return m ? m[1] + ':' + m[2] : l.trim(); }
+  return '?';
+}
 const hashSeed = (a, b) => { let h = (a >>> 0) ^ Math.imul(b + 0x9e3779b9, 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) || 1; };
 
-// Alle Methoden eines Objekts (Instanz + Prototypkette) so umhüllen, dass darin der native Zufall gilt
+// Alle Methoden eines Objekts (Instanz + Prototypkette) so umhüllen, dass darin der native Zufall gilt (auch srandom → nativ)
 export function isolateRandom(obj, names = null) {
   if (!obj || obj.__isoRnd) return obj;
   const list = new Set(names || []);
@@ -63,7 +81,7 @@ export function isolateRandom(obj, names = null) {
   for (const k of list) {
     let f; try { f = obj[k]; } catch (e) { continue; }
     if (typeof f !== 'function' || f.__iso) continue;
-    const w = function (...a) { const prev = Math.random; Math.random = NATIVE; try { return f.apply(this, a); } finally { Math.random = prev; } };
+    const w = function (...a) { const prev = Math.random, on = SIM_RNG.on; Math.random = NATIVE; SIM_RNG.on = false; try { return f.apply(this, a); } finally { Math.random = prev; SIM_RNG.on = on; } };
     w.__iso = true;
     try { obj[k] = w; } catch (e) { /* schreibgeschützt */ }
   }
@@ -79,10 +97,12 @@ export class SimRecorder {
     game.recorder = this;
     this.on = false; this.armed = null; this.replaying = false;
     this.state = 1; this.stack = []; this.inSim = 0;
+    this.audit = null; // Prüfmodus: { 'datei:zeile': Anzahl } – Altstrom-Aufrufer außerhalb der Optik
     this.next = () => {
-      // Optik-Aufrufer (three.js-UUIDs neuer Objekte, Modelle, Effekte, Audio) nutzen den nativen Zufall: ihre Anzahl hängt von
-      // Caches/Pools/Qualität ab (z. B. kalte Geometrie-Caches nach dem Neuladen der Seite) und würde die Simulation verschieben.
+      // Altstrom (Math.random während der Simulation). Optik-Aufrufer (three.js-UUIDs neuer Objekte, Modelle, Effekte, Audio)
+      // nutzen den nativen Zufall: ihre Anzahl hängt von Caches/Pools/Qualität ab und würde den Strom verschieben.
       if (visualCaller()) return NATIVE();
+      if (this.audit || (typeof window !== 'undefined' && window.__rngAudit)) { const a = (this.audit ||= {}), k = callerSite(); a[k] = (a[k] || 0) + 1; }
       let a = (this.state = (this.state + 0x6d2b79f5) >>> 0);
       a = Math.imul(a ^ (a >>> 15), a | 1);
       a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
@@ -100,9 +120,10 @@ export class SimRecorder {
   }
   _reset() { this.dq = []; this.dn = []; this.cmds = []; this.steps = 0; this.carry = 0; this.lastAuto = 0; }
   // ---------- RNG ----------
-  seed(n) { this.state = (n >>> 0) || 1; }
-  push(sim) { this.stack.push(Math.random); Math.random = sim ? this.next : NATIVE; }
-  pop() { Math.random = this.stack.length ? this.stack.pop() : NATIVE; }
+  // a: Basis-Seed, k: Abschnitt (1 = vor mission.setup, 2 = nach dem Laden). Sim-Strom und Altstrom getrennt geseedet.
+  seed(n, k = 0) { this.state = (k ? hashSeed(n, k) : n >>> 0) || 1; SIM_RNG.s = (k ? hashSeed(n, 100 + k) : hashSeed(n, 100)) || 1; SIM_RNG.n = 0; }
+  push(sim) { this.stack.push([Math.random, SIM_RNG.on]); Math.random = sim ? this.next : NATIVE; SIM_RNG.on = !!sim; }
+  pop() { const e = this.stack.pop(); Math.random = e ? e[0] : NATIVE; SIM_RNG.on = e ? e[1] : false; }
   sim(fn) { this.push(true); try { return fn(); } finally { this.pop(); } }
   enter() { this.push(true); this.inSim++; }
   exit() { this.inSim--; this.pop(); }
@@ -130,14 +151,14 @@ export class SimRecorder {
     const g = this.game;
     isolateRandom(g.effects); isolateRandom(g.effects?.smoke); isolateRandom(g.effects?.fire);
     if (g.weather) isolateRandom(g.weather, ['_look', '_particles', '_markers', '_hud', '_buildParticles', '_buildMarkers', '_buildFlare', '_buildHud', '_patchSky', '_patchTerrain', 'describe']);
-    if (this.armed) this.seed(hashSeed(this.armed.seed, 1));
+    if (this.armed) this.seed(this.armed.seed, 1);
   }
   _postLoad() {
     const g = this.game;
     this._patchAir();
     if (!this.armed) return;
     try { g.satnet?._sync?.(); } catch (e) { /* */ }
-    this.seed(hashSeed(this.armed.seed, 2));
+    this.seed(this.armed.seed, 2);
   }
   // AirShow (aircraft.js): Flugoptik nativ, Spielwirkung der Flüge (Hooks) im Simulations-RNG
   _patchAir() {
@@ -179,13 +200,22 @@ export class SimRecorder {
   canSave() { const g = this.game; return this.on && !this.replaying && g.active && !g.ended && !g.demo && !g.net && !g.replayDriver; }
   // ---------- Prüf-Snapshot ----------
   snapshot() {
-    const g = this.game, u = [], h = [];
+    const g = this.game, u = [], h = [], hx = [], gr = [], bd = [];
     for (const x of g.units) {
+      if (x.type.key === 'house') {
+        if (!x.alive) continue;
+        if (x.hp < x.maxHp || x.damageStage) h.push([x.id, Math.round(x.hp), x.damageStage | 0]);
+        if (x.occupants?.length) gr.push([x.id, x.garrisonSide || null, x.occupants.filter((o) => o.alive).map((o) => o.id).sort((p, q) => p - q)]);
+        continue;
+      }
       if (!x.alive) continue;
-      if (x.type.key === 'house') { if (x.hp < x.maxHp) h.push([x.id, Math.round(x.hp)]); continue; }
       if (x.type.cp) continue;
       u.push([x.id, x.type.key, x.side, x.owner ?? null, r2(x.pos.x), r2(x.pos.z), Math.round(x.hp * 10) / 10, Math.round(x.maxHp)]);
+      if (x.build) bd.push([x.id, r3(x.build.progress ?? 1), x.mines !== undefined ? r3(x.mines) : null]); // V3-R1: Bauten/Minenfelder
     }
+    // zerstörte Häuser: Häuser erhalten beim Laden die ids 1..H (resetUnitIds, vor allen anderen Einheiten); fehlende = zerstört
+    const H = g.terrain?.objects?.houses?.length || 0;
+    for (let id = 1; id <= H; id++) { const x = g.unitById(id); if (!x || !x.alive) hx.push(id); }
     const mv = {};
     const m = g.mission;
     if (m) for (const k of Object.keys(m)) { const v = m[k]; if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || (typeof v === 'string' && v.length < 80 && !['id', 'title', 'place', 'date', 'victory', 'summary', 'era', 'campaignId'].includes(k))) mv[k] = v; }
@@ -195,6 +225,13 @@ export class SimRecorder {
       st: g.players.map((p) => [p.id, p.stats.kills, p.stats.lost, p.stats.shots, p.stats.intercepts | 0]),
       ab: g.players.map((p) => [p.id, p.abilities.map((a) => [a.id, r2(a.cd), a.charges === Infinity ? -1 : a.charges])]),
       cd: g.countdown ? [r2(g.countdown.t), g.countdown.label] : null,
+      // V3-R1: Welt- und Systemzustände
+      hx, gr, bd,
+      br: (g.bridges || []).map((b) => [b.id, b.state, Math.round(b.hp || 0), r3(b.build || 0)]),
+      tr: (g.rail?.trains || []).map((t) => [t.id, t.alive ? 1 : 0, r3(t.s), r3(t.v), t.target === null || t.target === undefined ? null : r3(t.target), r2(t.stopT || 0), t.cars.map((c) => c.id), plainOf(t.load)]),
+      sn: satnetState(g),
+      wx: weatherState(g),
+      rs: SIM_RNG.s >>> 0,
     };
   }
   serialize() {
@@ -208,7 +245,7 @@ export class SimRecorder {
   // ---------- Vorspulen ----------
   async replay(save, onProgress = null) {
     const g = this.game;
-    if (!save || save.v !== VERSION) throw new Error('Spielstand-Version nicht unterstützt');
+    if (!save || (save.v !== VERSION && save.v !== 1)) throw new Error('Spielstand-Version nicht unterstützt'); // v1: Vorspulen ungenau, Snapshot korrigiert
     const runs = String(save.d || '').split(',').filter(Boolean).map((s) => { const [q, n] = s.split('*'); return [+q, n ? +n : 1]; });
     const cmds = save.c || [], total = Math.max(1, save.n | 0), sm = save.sm || 1;
     const wasPaused = g.paused, vol = g.audio?.volume;
@@ -264,6 +301,7 @@ export class SimRecorder {
       if (!want.has(u.id) || want.get(u.id)[1] !== u.type.key) {
         if (u.type.structure && u.side === 'N') continue;
         rep.removed++;
+        if (u.garrison) g.gar?.onRemove?.(u);
         u.alive = false; g.scene.remove(u.root); g.removeUnit(u);
       }
     }
@@ -281,16 +319,31 @@ export class SimRecorder {
       }
       const d = Math.hypot(u.pos.x - x, u.pos.z - z);
       rep.maxDist = Math.max(rep.maxDist, d);
-      if (d > 0.05) {
-        rep.moved++;
-        u.pos.x = x; u.pos.z = z;
-        if (!u.type.air && g.terrain) { const y = g.terrain.surface(x, z); if (!u.type.naval && Math.abs(u.pos.y - y) < 6) u.pos.y = y; }
-        u.root?.position.set(u.pos.x, u.pos.y, u.pos.z); u.root?.updateMatrix?.();
-        if (u.path?.length) u.path = null;
-      }
+      if (d > 0.05) { rep.moved++; this._place(u, x, z); }
       if (Math.abs(u.hp - hp) > 0.5 || Math.abs(u.maxHp - maxHp) > 1) { rep.hp++; u.maxHp = maxHp; u.hp = hp; }
     }
-    for (const [id, hp] of s.h || []) { const u = g.unitById(id); if (u && u.alive && Math.abs(u.hp - hp) > 1) { u.hp = hp; rep.hp++; } }
+    // Häuser: Schaden/Stufe, zerstörte Häuser
+    for (const [id, hp, stage] of s.h || []) {
+      const u = g.unitById(id); if (!u || !u.alive) continue;
+      if (Math.abs(u.hp - hp) > 1) { u.hp = hp; rep.hp++; }
+      if (stage !== undefined && (stage | 0) > (u.damageStage | 0)) { try { g.setHouseDamage(u, stage); } catch (e) { /* Optik */ } rep.houses = (rep.houses || 0) + 1; }
+    }
+    if (s.hx) {
+      const dead = new Set(s.hx);
+      for (const u of [...g.units]) if (u.type.key === 'house' && u.alive && dead.has(u.id)) { u.hp = 0; try { g.killUnit(u, null, true); } catch (e) { u.alive = false; } rep.houses = (rep.houses || 0) + 1; }
+    }
+    if (s.gr) this._fixGarrison(s, rep);
+    if (s.bd) for (const [id, prog, mines] of s.bd) {
+      const u = g.unitById(id); if (!u || !u.alive || !u.build) continue;
+      let fix = false;
+      if (Math.abs((u.build.progress ?? 1) - prog) > 1e-3) { try { g.logi?.setProgress ? g.logi.setProgress(u, prog) : (u.build.progress = prog); } catch (e) { u.build.progress = prog; } fix = true; }
+      if (mines !== null && mines !== undefined && Math.abs((u.mines ?? 0) - mines) > 1e-3) { u.mines = mines; fix = true; }
+      if (fix) rep.builds = (rep.builds || 0) + 1;
+    }
+    if (s.br) this._fixBridges(s.br, rep);
+    if (s.tr) this._fixTrains(s.tr, rep);
+    if (s.sn) this._fixSatnet(s.sn, rep);
+    if (s.wx) this._fixWeather(s.wx, rep);
     for (const [id, state, text, hidden] of s.o || []) {
       const o = g.objectives.find((q) => q.id === id);
       if (!o) { g.objectives.push({ id, text, state, optional: false, hidden: !!hidden }); rep.objectives++; continue; }
@@ -305,10 +358,135 @@ export class SimRecorder {
     g.emit('abilities');
     if (s.mv && g.mission) for (const [k, v] of Object.entries(s.mv)) if (g.mission[k] !== v && typeof g.mission[k] !== 'function') { g.mission[k] = v; rep.mv = (rep.mv || 0) + 1; }
     if (Math.abs(g.time - s.t) > 1e-6) { rep.dt = r2(g.time - s.t); g.time = s.t; }
-    rep.exact = !(rep.moved || rep.hp || rep.spawned || rep.removed || rep.objectives || rep.mv || rep.dt);
+    // Sim-Zufallsstrom: gleicher Stand ⇔ gleicher Verbrauch; danach auf den gespeicherten Stand setzen (Fortsetzung identisch)
+    if (s.rs !== undefined && (SIM_RNG.s >>> 0) !== s.rs) { rep.rng = 1; SIM_RNG.s = s.rs; }
+    rep.exact = !(rep.moved || rep.hp || rep.spawned || rep.removed || rep.objectives || rep.mv || rep.dt || rep.houses || rep.garrison || rep.builds || rep.bridges || rep.trains || rep.satnet || rep.weather || rep.rng);
     if (!rep.exact) console.info('[savegame] Abweichung nach dem Vorspulen korrigiert', JSON.stringify(rep));
     return rep;
   }
+  _place(u, x, z) {
+    const g = this.game;
+    u.pos.x = x; u.pos.z = z;
+    if (!u.type.air && g.terrain) { const y = g.terrain.surface(x, z); if (!u.type.naval && Math.abs(u.pos.y - y) < 6) u.pos.y = y; }
+    u.root?.position.set(u.pos.x, u.pos.y, u.pos.z); u.root?.updateMatrix?.();
+    if (u.path?.length) u.path = null;
+  }
+  // Besetzte Häuser: Insassen wie im Snapshot (betreten/verlassen über Garrison, damit Abzeichen/Sicht stimmen)
+  _fixGarrison(s, rep) {
+    const g = this.game, G = g.gar;
+    if (!G) return;
+    const want = new Map(s.gr.map(([hid, side, ids]) => [hid, new Set(ids)]));
+    const inHouse = new Map(); // Einheit-id → Haus-id laut Snapshot
+    for (const [hid, ids] of want) for (const id of ids) inHouse.set(id, hid);
+    let n = 0;
+    for (const u of g.units) {
+      if (!u.alive || u.type.key === 'house') continue;
+      const cur = u.garrison ? u.garrison.id : null, tgt = inHouse.get(u.id) ?? null;
+      if (cur === tgt) continue;
+      if (u.garrison) G.leave(u);
+      if (tgt !== null) { const h = g.unitById(tgt); if (h && h.alive) G.enter(u, h); }
+      else { const r = s.u.find((q) => q[0] === u.id); if (r) this._place(u, r[4], r[5]); }
+      n++;
+    }
+    if (n) rep.garrison = n;
+  }
+  _fixBridges(list, rep) {
+    const g = this.game, B = g.mapobj?.br;
+    if (!B) return;
+    let n = 0;
+    for (const [id, state, hp, build] of list) {
+      const b = B.byId(id); if (!b) continue;
+      if (b.state !== state) {
+        n++;
+        try {
+          if (state === 'destroyed') B.destroy(b, 'net', true);
+          else if (state === 'repaired') { if (b.state === 'intact') B.destroy(b, 'net', true); B.repair(b, true); }
+          else { // intact wiederherstellen (Vorspulen hatte die Brücke fälschlich gesprengt)
+            b.state = 'intact'; b.maxHp = b.maxHp || hp;
+            B._grid(b, b.gA - 0.5, b.gB + 0.5, b.width / 2, 'land');
+            if (b.parts?.mid) b.parts.mid.visible = true;
+            if (b.wreck) b.wreck.visible = false;
+            if (b.repairVis) b.repairVis.visible = false;
+            g.rail?.onBridgeChange?.(b);
+          }
+        } catch (e) { console.warn('[savegame] Brücke', e); }
+      }
+      if (Math.abs((b.hp || 0) - hp) > 1) { b.hp = hp; n++; }
+      if (Math.abs((b.build || 0) - build) > 1e-3) { b.build = build; n++; }
+    }
+    if (n) rep.bridges = n;
+  }
+  _fixTrains(list, rep) {
+    const g = this.game, R = g.rail;
+    if (!R) return;
+    let n = 0;
+    for (const [id, alive, sPos, v, target, stopT, cars, load] of list) {
+      const t = R.trains.find((q) => q.id === id); if (!t) continue;
+      const same = (t.alive ? 1 : 0) === alive && Math.abs(t.s - sPos) < 2e-3 && Math.abs(t.v - v) < 2e-3 && ((t.target ?? null) === null ? target === null : target !== null && Math.abs(t.target - target) < 2e-3)
+        && Math.abs((t.stopT || 0) - stopT) < 0.02 && JSON.stringify(t.cars.map((c) => c.id)) === JSON.stringify(cars) && JSON.stringify(plainOf(t.load)) === JSON.stringify(load);
+      if (same) continue;
+      n++;
+      t.alive = !!alive; t.s = sPos; t.v = v; t.target = target; t.stopT = stopT;
+      if (load && t.load) Object.assign(t.load, load);
+      const keep = new Set(cars);
+      if (t.cars.some((c) => !keep.has(c.id))) { const k = t.cars.findIndex((c) => !keep.has(c.id)); for (const c of t.cars.slice(k)) c.train = null; t.offs = t.offs.slice(0, k); t.cars = t.cars.slice(0, k); }
+      try { if (t.alive) R._placeCars(t, 0); } catch (e) { /* */ }
+    }
+    if (n) rep.trains = n;
+  }
+  _fixSatnet(sn, rep) {
+    const g = this.game, S = g.satnet;
+    if (!S || !S.teams) return;
+    if (JSON.stringify(satnetState(g)) === JSON.stringify(sn)) return;
+    for (const [t, en, out, random, rnd, status] of sn.t) {
+      const T = S.teams[t]; if (!T) continue;
+      T.enabled = en; T.random = random; T.rnd = rnd; T.status = status;
+      T.out = out ? { t: out[0], total: out[1], reason: out[2] } : null;
+    }
+    if (sn.rg) S.regions = sn.rg.map((r) => ({ ...r }));
+    if (sn.jm) S.jams = sn.jm.map((r) => ({ ...r }));
+    S.tickT = 0;
+    rep.satnet = 1;
+  }
+  _fixWeather(wx, rep) {
+    const g = this.game, W = g.weather;
+    if (!W) return;
+    if (JSON.stringify(weatherState(g)) === JSON.stringify(wx)) return;
+    W.hours = wx.h; W.speed = wx.s; W.type = wx.ty; W.intensity = wx.i; W.changeIdx = wx.ci;
+    if (wx.cur) Object.assign(W.cur, wx.cur);
+    if (wx.tgt) Object.assign(W.tgt, wx.tgt);
+    if (wx.fc) Object.assign(W.flareCd, wx.fc);
+    if (wx.fs !== undefined) W.flareScan = wx.fs;
+    if (wx.fl) W.flares = wx.fl.map(([id, x, z, t, team]) => ({ id, x, z, team, t, t0: 20, r: 40 }));
+    rep.weather = 1;
+  }
+}
+
+// V3-R1: Hilfen für den Prüf-Snapshot
+function r3(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 1000) / 1000 : v ?? null; }
+// flache Kopie mit gerundeten Zahlen (nur Zahlen/Texte/Wahrheitswerte/null)
+function plainOf(o) {
+  if (!o || typeof o !== 'object') return null;
+  const r = {};
+  for (const k of Object.keys(o).sort()) { const v = o[k]; if (typeof v === 'number') r[k] = r3(v); else if (typeof v === 'string' || typeof v === 'boolean' || v === null) r[k] = v; }
+  return r;
+}
+function satnetState(g) {
+  const S = g.satnet;
+  if (!S || !S.teams || !S._mission) return null;
+  return {
+    t: Object.keys(S.teams).sort().map((k) => { const T = S.teams[k]; return [k, T.enabled ?? null, T.out ? [r3(T.out.t), r3(T.out.total), T.out.reason ?? null] : null, !!T.random, r3(T.rnd), T.status ?? null]; }),
+    rg: (S.regions || []).map(plainOf), jm: (S.jams || []).map(plainOf),
+  };
+}
+function weatherState(g) {
+  const W = g.weather;
+  if (!W || W.idle) return null;
+  const num = (o) => { const r = {}; for (const k of Object.keys(o || {}).sort()) if (typeof o[k] === 'number') r[k] = r3(o[k]); return r; };
+  return {
+    h: r3(W.hours), s: W.speed ?? 0, ty: W.type ?? null, i: r3(W.intensity), ci: W.changeIdx | 0, cur: num(W.cur), tgt: num(W.tgt),
+    fc: num(W.flareCd), fs: r3(W.flareScan), fl: (W.flares || []).map((f) => [f.id, r3(f.x), r3(f.z), r3(f.t), f.team ?? null]),
+  };
 }
 
 // ================= Ablage (localStorage) =================

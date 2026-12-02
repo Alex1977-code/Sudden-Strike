@@ -65,7 +65,7 @@ export function updateMines(m, g, dt, lines = {}) {
     }
     for (const u of near) {
       if (!u.moving || Math.hypot(u.pos.x - k.x, u.pos.z - k.z) > k.r) continue;
-      if (Math.random() < (u.type.vehicle ? 0.35 : 0.14) * dt) {
+      if (g.rng() < (u.type.vehicle ? 0.35 : 0.14) * dt) {
         g.effects.explosion(u.pos.x, u.pos.y, u.pos.z, u.type.vehicle ? 1.4 : 0.7);
         g.applyDamage(u, u.type.vehicle ? 380 : 90, { vs: { soft: 1, light: 1, heavy: 0.9, struct: 0, air: 0 } }, null, { topAttack: true });
         if (!k.found) { k.found = true; k.marker.hidden = false; g.effects.marker(k.x, k.z, 0xff3030, 9999, k.r).userData.persistent = true; }

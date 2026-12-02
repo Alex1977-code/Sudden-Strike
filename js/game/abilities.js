@@ -3,7 +3,7 @@
 // Funk/Marker über game.sayTo/markerTo an den Spieler bzw. sein Team (online auch an entfernte Spieler); Kamera nur lokal.
 import * as THREE from 'three';
 import { Missile } from './combat.js';
-import { rand } from '../engine/util.js';
+import { srand as rand } from '../engine/util.js'; // V3-R1: Fähigkeiten laufen im Simulationsschritt – Zufall aus dem Sim-Strom
 import { W } from './unitTypes.js';
 
 const HIMARS_W = { name: 'GMLRS', dmg: 320, splash: 7, vs: { soft: 1, light: 1, heavy: 0.85, air: 0, struct: 1 } };

@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { UNIT_TYPES } from './unitTypes.js';
 import { BLOCK_TRAP, BLOCK_WIRE } from './gamepath.js';
-import { rand } from '../engine/util.js';
+import { rand, srandom } from '../engine/util.js';
 
 export const BUILD_KINDS = ['tanktrap', 'sandbag', 'trench', 'minefield']; // Basis-Bauarten (alle Epochen)
 // Registry für Epochen-Bauten: registerBuildKinds(['ww2_barbedwire', …], { era: 'ww2', factions: ['DE', …] })
@@ -193,7 +193,7 @@ export class Logistics {
   onVehicleHit(u, amount, src) {
     if (!this.on || u.abandoned || u.invulnerable || u.owner === null) return;
     const frac = u.hp / u.maxHp;
-    if ((frac < 0.2 || (u.immobilized && frac < 0.5)) && amount >= u.maxHp * 0.02 && Math.random() < LOGI.bailChance) this.bailOut(u);
+    if ((frac < 0.2 || (u.immobilized && frac < 0.5)) && amount >= u.maxHp * 0.02 && srandom() < LOGI.bailChance) this.bailOut(u);
   }
   canBail(u) { return u.alive && !u.abandoned && !u.type.unmanned && u.type.vehicle && !u.type.structure && !u.invulnerable && (u.hp < u.maxHp * 0.25 || u.immobilized || (u.maxFuel > 0 && u.fuel <= 0)); }
   // Besatzung steigt aus: 2–3 Infanteristen, Fahrzeug wird neutral „verlassen“ (kein Wrack)
@@ -202,7 +202,7 @@ export class Logistics {
     if (!u.alive || u.abandoned || u.type.unmanned) return false; // Roboter (UGV) haben keine Besatzung
     const side = u.side, owner = u.owner;
     const n = u.type.armor === 'heavy' ? 3 : 2;
-    const key = side === 'UA' ? 'ua_crew' : 'e_crew';
+    const key = g.mission?.crewKey?.[side] || (side === 'UA' ? 'ua_crew' : 'e_crew'); // V3-R3: Besatzung der Epoche/Fraktion (Gefecht)
     u.abandoned = true; u.prevSide = side; u.prevOwner = owner;
     u.side = 'N'; u.owner = null;
     u.order = null; u.path = null; u.moving = false; u.job = null; u.ai = null; u.crew = 0; u.holdFire = false;
@@ -504,7 +504,7 @@ export class Logistics {
         g.effects.explosion(u.pos.x, u.pos.y + 0.3, u.pos.z, veh ? 0.9 : 0.5, { crater: false });
         const dmg = (veh ? LOGI.mineDmg.veh : LOGI.mineDmg.inf) * (mk === 'ap' && veh ? 0.25 : mk === 'at' ? 1.4 : 1);
         g.applyDamage(u, dmg, MINE_W, { pos: m.pos, alive: false, side: m.side, owner: m.owner }, { topAttack: true });
-        if (veh && u.alive && mk !== 'ap' && !u.immobilized && Math.random() < 0.5 * (1 - (u.type.iedResist || 0))) { u.immobilized = true; u.selfFixT = 0; g.alertTo(u.owner, `⚠ ${u.name}: Mine – Kette zerstört`, 3); }
+        if (veh && u.alive && mk !== 'ap' && !u.immobilized && srandom() < 0.5 * (1 - (u.type.iedResist || 0))) { u.immobilized = true; u.selfFixT = 0; g.alertTo(u.owner, `⚠ ${u.name}: Mine – Kette zerstört`, 3); }
         m.mines -= 1;
         m.seenBy[u.side] = true; // Opfer-Team kennt das Minenfeld jetzt
         this.stats.mines++;

@@ -118,7 +118,7 @@ export default {
     clearByEngineers(g, dt, 'UA');
     // Baumkrepierer in Abständen (häufiger, je länger die Gruppe im Wald steht)
     this.burstT -= dt;
-    if (this.burstT <= 0) { this.burstT = 30 + Math.random() * 20; this.baumkrepierer(g); }
+    if (this.burstT <= 0) { this.burstT = 30 + g.rng() * 20; this.baumkrepierer(g); }
     // Nebenziel: Wie viele Schützen leben noch? (fällt, sobald weniger als 24 übrig sind)
     this.nowN = alive(g, 'UA', (u) => u.type.infantry).length;
     setText(g, 'burst', `Mindestens 20 Schützen am Leben behalten (${this.nowN})`);

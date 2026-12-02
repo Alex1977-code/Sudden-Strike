@@ -12,6 +12,7 @@
 // KI: Transporte mit Insassen, deren Besitzer KI ist (oder die selbst eine Missions-KI haben), setzen bei Feindkontakt ab.
 // Missions-API: game.spawn(type, side, x, z, { cargo: [['e_rifle', 4], …] }) lädt Insassen direkt ein.
 import { UNIT_TYPES } from './unitTypes.js';
+import { srandom, sshuffle } from '../engine/util.js';
 
 export const TR = {
   boardDist: 2.4,       // m zur Fahrzeugkante
@@ -193,8 +194,8 @@ export class Transport {
     const air = v.type.air && v.curAlt > 3;
     const share = air ? 1 : v.type.armor === 'heavy' ? 0.35 : TR.deathShare;
     const out = this.unloadAll(v, { hpMul: TR.woundedHp, supp: 70 });
-    const dead = Math.min(out.length, Math.round(n * share + (Math.random() < 0.5 ? 0.4 : 0)));
-    const shuffled = out.sort(() => Math.random() - 0.5);
+    const dead = Math.min(out.length, Math.round(n * share + (srandom() < 0.5 ? 0.4 : 0)));
+    const shuffled = sshuffle(out);
     for (let i = 0; i < dead; i++) { const u = shuffled[i]; if (u.alive) { this.stats.killedInside++; g.killUnit(u, killer && killer.side ? killer : null, true); } }
     if (n) g.alertTo(v.owner ?? v.side, `⚠ ${v.name} zerstört – ${dead} von ${n} Insassen gefallen`, 3);
   }

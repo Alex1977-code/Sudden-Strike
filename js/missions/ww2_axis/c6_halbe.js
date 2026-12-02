@@ -69,7 +69,7 @@ export default {
     g.later(3, () => g.say('Eckardt', 'Die Lkw bleiben in der Mitte der Kolonne. Infanterie vorn, Panzer nur im Notfall – wir haben Sprit für wenige Kilometer.', 7));
     g.later(35, () => g.say('Wendt', 'Zwischen den Bäumen liegen Wagen von Flüchtlingen. Schießt nicht ins Unterholz, wo Menschen sitzen könnten.', 6));
     // Beschuss des Kessels, Angriffe aus den Flanken, Versprengte stoßen dazu
-    g.every(35, () => { if (g.ended || this.surrender) return false; g.combat.incomingShell(-40 + Math.random() * 280, -50 + Math.random() * 100, { name: 'Granate', dmg: 80, splash: 6, vs: { soft: 1, light: 0.8, heavy: 0.3, air: 0, struct: 0.3 } }, 'RU', 4, null, 1.2, null); }, 50);
+    g.every(35, () => { if (g.ended || this.surrender) return false; g.combat.incomingShell(-40 + g.rng() * 280, -50 + g.rng() * 100, { name: 'Granate', dmg: 80, splash: 6, vs: { soft: 1, light: 0.8, heavy: 0.3, air: 0, struct: 0.3 } }, 'RU', 4, null, 1.2, null); }, 50);
     g.later(160, () => { g.alert('⚠ Angriff aus dem Norden!', 4); wave(g, [[su.rifle, 8], [su.smg, 3], [su.lmg, 1]], 80, -265, [[60, -170], [40, -60], [30, 0]], { tags: ['w'] }); });
     g.later(260, () => { reinforce(g, [[de.rifle, 8], [de.lmg, 1], [de.at, 2]], 268, 6, { heading: -Math.PI / 2, spacing: 3.2 }); g.say('Krause', 'Versprengte stoßen zu uns – müde Männer, viele ohne Waffen. Wir nehmen alle mit.', 5); });
     g.later(380, () => { g.alert('⚠ Angriff aus dem Süden!', 4); wave(g, [[su.rifle, 8], [su.smg, 3], ['ww2_t34_85', 1]], 60, 265, [[40, 170], [20, 80], [10, 0]], { tags: ['w'] }); });

@@ -3,7 +3,7 @@
 // missionseigene Fähigkeiten (Leuchtrakete, MEDEVAC an der Landezone, 120-mm-Mörser BW, 122-mm-Artillerie SA).
 import { ABILITIES } from '../../game/abilities.js';
 import { UNIT_TYPES, registerUnitTypes } from '../../game/unitTypes.js';
-import { rand } from '../../engine/util.js';
+import { srand as rand } from '../../engine/util.js'; // V3-R1: Sim-Strom
 
 // ---------------------------------------------------------------- Abfragen
 export const alive = (g, side, f) => g.units.filter((u) => u.alive && u.side === side && !u.type.structure && !u.type.air && (!f || f(u)));

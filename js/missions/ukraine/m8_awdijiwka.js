@@ -90,7 +90,7 @@ export default {
     }, 60);
   },
   addWounded(g, n) {
-    const w = g.spawnGroup([['rifle', n]], 'UA', VP[0] + Math.random() * 4, VP[1] + Math.random() * 4, { spacing: 2.2, tags: ['wounded'] });
+    const w = g.spawnGroup([['rifle', n]], 'UA', VP[0] + g.rng() * 4, VP[1] + g.rng() * 4, { spacing: 2.2, tags: ['wounded'] });
     for (const u of w) { u.hp = Math.round(u.maxHp * 0.22); u.name = 'Verwundeter'; }
     this.spawned = (this.spawned || 0) + n;
   },

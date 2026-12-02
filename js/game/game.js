@@ -70,7 +70,8 @@ import { Support } from './support.js';
 import { ABILITIES } from './abilities.js';
 import { UNIT_TYPES } from './unitTypes.js';
 import { bridgeDecor, setBuildingDamage, buildingFxPoint, buildingClass } from './models.js';
-import { rand, clamp } from '../engine/util.js';
+import { rand, clamp, srand, srandom } from '../engine/util.js';
+import { batchHouses } from './housebatch.js'; // V3-R2: Gebäude je Viertel zusammenführen
 
 export const TEAMS = ['UA', 'RU'];
 export const otherTeam = (t) => (t === 'UA' ? 'RU' : t === 'RU' ? 'UA' : null);
@@ -97,6 +98,7 @@ export class Game {
     this.ringMatAlly = new THREE.MeshBasicMaterial({ color: 0x5db8ff, transparent: true, opacity: 0.9, depthWrite: false });
     this.ringMatEnemy = new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.9, depthWrite: false });
     this.listeners = {};
+    this.rng = srandom; // V3-R1: Sim-Zufall für Missionsskripte (g.rng()) – Seed-Strom beim Speichern/Laden, sonst nativ
     this.logistics = false; this.logi = null; this.charges = [];
     this.net = null; // wird von der Netzwerkschicht gesetzt ({ isClient, isHost, sendCommand(cmd) })
     this.unitMap = new Map();
@@ -185,6 +187,7 @@ export class Game {
     this.gr.setEnvironment(mission.env || {});
     this.effects = new Effects(this.scene, this.terrain, q, this.audio);
     this.weather = new Weather(this); // V3-W: Wetter & Tageszeit (mission.weather / mission.time)
+    this.effects.weather = this.weather; // Effekte lesen nightF (Gischt nachts abdunkeln)
     this.combat = new Combat(this);
     this.logi = new Logistics(this);
     this.tac = new Tactics(this);
@@ -210,6 +213,7 @@ export class Game {
     this.ended = false;
     this.countdown = null;
     this.radarCache = {};
+    this._fireHouses = []; // V3-R1: brennende Häuser je Mission (vorher seitenweit – Häuser früherer Missionen blockierten die Obergrenze)
     this.trackedMissile = null;
     this.visionT = 0;
     this.netRenderT = 0;
@@ -239,6 +243,7 @@ export class Game {
       mission.setup(this);
       if (mission.abilities) this.setAbilities(mission.abilities);
     }
+    this.houseBatch = batchHouses(this); // V3-R2: intakte Häuser je Viertel/Material zu einem Mesh (Auslösen bei Schaden)
     const cam = mission.camera || { x: 0, z: 0 };
     this.camera.reset(cam.x, cam.z, cam.dist ?? 80, cam.yaw ?? 0);
     this.active = true;
@@ -361,7 +366,7 @@ export class Game {
     else if (target.type.infantry && !gren && this.nearHouse(target.pos.x, target.pos.z)) mul *= 0.6;
     if (target.type.infantry && this.logi && !gren) mul *= this.logi.coverMul(target); // Sandsäcke / Graben
     if (this.mission?.damageMul && target.side !== 'N' && !this.ownerPlayer(target)?.ai) mul *= this.mission.damageMul;
-    const amount = dmg * mul * rand(0.85, 1.15);
+    const amount = dmg * mul * srand(0.85, 1.15);
     if (target.occupants?.length) this.gar.onHouseHit(target, dmg, w, src);
     if (amount <= 0) return;
     this.tac?.onHit(target, amount, w, src, opts); // Niederhalten, Erfahrung, Fahrzeugmodule, Hinterhalt auslösen
@@ -374,7 +379,7 @@ export class Game {
     // KI reagiert auf Beschuss (teamneutral)
     if (target.ai && src && src.alive && src.side !== target.side && !target.order && target.ai.mode !== 'convoy' && !target.type.structure && target.moveMode !== 'hold') {
       if (target.ai.mode === 'hold' && target.ai.reactive !== false) { /* bleibt stehen */ }
-      else if (src.visibleTo?.(target.side) || Math.random() < 0.3) target.attack(src);
+      else if (src.visibleTo?.(target.side) || srandom() < 0.3) target.attack(src);
     }
     if (target.hp <= 0) this.killUnit(target, src && src.side ? src : null);
   }
@@ -394,7 +399,7 @@ export class Game {
     setBuildingDamage(u.root, st);
     const flam = { wood: 0.9, brick: 0.5, concrete: 0.25, mud: 0.15 }[buildingClass(u.root)] ?? 0.4;
     u.smokeUntil = this.time + (st === 1 ? 25 : st === 2 ? 60 : 120);
-    if (st >= 2 && (ignite || Math.random() < flam * (st === 3 ? 1.2 : 0.7))) this._houseFire(u, st === 3 ? 70 : 30, st === 3 ? 1.0 : 0.6);
+    if (st >= 2 && (ignite || srandom() < flam * (st === 3 ? 1.2 : 0.7))) this._houseFire(u, st === 3 ? 70 : 30, st === 3 ? 1.0 : 0.6);
     if (u._fxLoop) return;
     u._fxLoop = true;
     const tick = () => {
@@ -462,9 +467,9 @@ export class Game {
   }
   hasRadar(side, key) {
     const c = this.radarCache[key + side];
-    if (c && c.t === this.frame) return c.v;
+    if (c && c.t === this.time) return c.v; // V3-R1: je Simulationszeit statt je Bild (game.frame zählt auch Bilder ohne Schritt)
     const v = this.units.some((u) => u.alive && u.side === side && u.type.key === key);
-    this.radarCache[key + side] = { t: this.frame, v };
+    this.radarCache[key + side] = { t: this.time, v };
     return v;
   }
   unitAt(x, z, side, r = 6) {
@@ -670,7 +675,7 @@ export class Game {
     const wobj = { x, z, t: warn + 3 };
     this.warnings.push(wobj);
     this.later(Math.max(0.5, warn - 4.5), () => {
-      const ang = opts.angle ?? rand(0, Math.PI * 2);
+      const ang = opts.angle ?? srand(0, Math.PI * 2);
       const from = new THREE.Vector3(x + Math.sin(ang) * 380, 330, z + Math.cos(ang) * 380);
       const to = new THREE.Vector3(x, this.terrain.surface(x, z), z);
       const m = new Missile(this, {
@@ -712,7 +717,7 @@ export class Game {
   }
   artilleryBarrage(x, z, r, n, { delay = 3, dmg = 200 } = {}) {
     const w = { dmg, splash: 7, vs: { soft: 1, light: 0.8, heavy: 0.4, air: 0, struct: 0.5 } };
-    for (let i = 0; i < n; i++) this.combat.incomingShell(x + rand(-r, r), z + rand(-r, r), w, 'RU', delay + i * rand(0.2, 0.6), null, 1.3);
+    for (let i = 0; i < n; i++) this.combat.incomingShell(x + srand(-r, r), z + srand(-r, r), w, 'RU', delay + i * srand(0.2, 0.6), null, 1.3);
   }
 
   // ================== Missions-Hilfen ==================
@@ -943,7 +948,7 @@ export class Game {
     this.reveals = this.reveals.filter((r) => r.t > 0);
     for (const z of this.jamZones) {
       z.t -= dt;
-      for (const u of this.units) if (u.side !== (z.team || 'UA') && u.side !== 'N' && u.alive && u.type.air && u.type.key !== 'ka52' && !u.jammed && Math.hypot(u.pos.x - z.x, u.pos.z - z.z) < z.r) u.jammed = rand(0.5, 2);
+      for (const u of this.units) if (u.side !== (z.team || 'UA') && u.side !== 'N' && u.alive && u.type.air && u.type.key !== 'ka52' && !u.jammed && Math.hypot(u.pos.x - z.x, u.pos.z - z.z) < z.r) u.jammed = srand(0.5, 2);
     }
     this.jamZones = this.jamZones.filter((z) => z.t > 0);
     if (this.warnings) this.warnings = this.warnings.filter((w) => (w.t -= dt) > 0);

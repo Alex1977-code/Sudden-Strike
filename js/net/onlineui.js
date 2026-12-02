@@ -7,7 +7,7 @@ import { icon } from '../game/icons.js';
 import { createTransport, normalizeRoomCode } from './transport.js';
 import { Lobby, TEAMS, MAX_PER_TEAM } from './lobby.js';
 import { HostSession, ClientSession, setupFromStart, ROLE_ORDER } from './session.js';
-import { ROLES, roleSummary, roleSummaryText, DIFFICULTIES, VICTORY, TEAM_NAME, TEAM_COLOR, MAP_PRESETS, MAP_SIZES } from '../skirmish/skirmish.js';
+import { ROLES, roleSummary, roleSummaryText, DIFFICULTIES, VICTORY, TEAM_NAME, TEAM_COLOR, MAP_PRESETS, MAP_SIZES, teamName, teamColor, teamFlag } from '../skirmish/skirmish.js';
 import { generateSkirmishMap } from '../skirmish/maps.js';
 import { Terrain } from '../engine/terrain.js';
 
@@ -201,8 +201,8 @@ class OnlineUI {
     if (!L?.isHost || L.phase !== 'lobby') return;
     if (Object.entries(partial).every(([k, v]) => L.state.settings[k] === v)) return; // unverändert → Bereit-Status behalten
     if (L.updateSettings(partial)) {
-      const { size, season, preset, night, reinforce, victory, difficulty, playersPerTeam } = L.state.settings;
-      this.prefs.settings = { size, season, preset, night, reinforce, victory, difficulty, playersPerTeam }; this.savePrefs();
+      const { size, season, preset, night, reinforce, victory, difficulty, playersPerTeam, era } = L.state.settings;
+      this.prefs.settings = { size, season, preset, night, reinforce, victory, difficulty, playersPerTeam, era: era || 'modern' }; this.savePrefs(); // V3-R3: Paarung merken
     } else this.renderLobby();
   }
   renderLobby() {
@@ -213,7 +213,7 @@ class OnlineUI {
     for (const team of TEAMS) {
       const slots = st.slots.filter((s) => s.team === team);
       const humans = slots.filter((s) => s.kind === 'human').length, ais = slots.filter((s) => s.kind === 'ai').length;
-      let h = `<h4 style="color:${TEAM_COLOR[team]}"><span>${TEAM_NAME[team]}</span><span class="muted">${humans} Spieler · ${ais} KI</span></h4>`;
+      let h = `<h4 style="color:${teamColor(S.era, team)}"><span>${teamFlag(S.era, team)} ${teamName(S.era, team)}</span><span class="muted">${humans} Spieler · ${ais} KI</span></h4>`;
       for (const s of slots) h += this._slotRow(s, st, host, me, n);
       // Nur bei Änderungen neu aufbauen (offene Auswahllisten bleiben bedienbar); Ping separat aktualisieren
       const box = $('lobby-team-' + team);
@@ -229,11 +229,11 @@ class OnlineUI {
     // MP-T7 (P3a): Beschreibung der eigenen Rolle unter den Teams
     if (mine) {
       const pos = mine.team === 'RU' ? mine.slot - n : mine.slot;
-      const r = roleSummary(ROLES[mine.role] ? mine.role : ROLE_ORDER[pos % ROLE_ORDER.length], mine.team);
+      const r = roleSummary(ROLES[mine.role] ? mine.role : ROLE_ORDER[pos % ROLE_ORDER.length], mine.team, S.era);
       const html = `<b>Deine Rolle ${r.title}:</b> ${r.text}<br><b>Bringt mit:</b> ${r.units}<br><b>Fähigkeiten:</b> ${r.abil} · <span class="muted">${r.logi}</span>`;
       const rd = $('lobby-role-desc'); if (rd._html !== html) { rd._html = html; rd.innerHTML = html; }
     }
-    $('lobby-me').textContent = mine ? `Du: ${mine.name} · Team ${TEAM_NAME[mine.team]}${host ? ' · Host' : ''}` : '';
+    $('lobby-me').textContent = mine ? `Du: ${mine.name} · Team ${teamName(S.era, mine.team)}${host ? ' · Host' : ''}` : '';
     $('btn-lobby-team').disabled = !mine || !st.slots.some((s) => s.team !== mine.team && s.kind === 'open');
     // Einstellungen
     const box = document.querySelector('.lobby-settings');
@@ -272,7 +272,7 @@ class OnlineUI {
     if (human || ai || (s.kind === 'open' && st.settings.fillAI)) {
       const can = isMe || (host && ai);
       // MP-T7 (P3a): Tooltip mit Ausstattung der Rolle (je Team)
-      const tip = (k) => esc(roleSummaryText(k, s.team));
+      const tip = (k) => esc(roleSummaryText(k, s.team, st.settings.era));
       roleEl = can ? `<select data-act="role" data-slot="${s.slot}" title="${tip(role)}">${Object.entries(ROLES).map(([k, r]) => opt(k, r.name, k === role).replace('<option ', `<option title="${tip(k)}" `)).join('')}</select>`
         : `<span class="muted" title="${tip(role)}">${icon(ROLES[role].iconKey, { cls: 'ic-in', label: ROLES[role].name })} ${ROLES[role].name.split(' ')[0]}</span>`;
     }
@@ -302,21 +302,21 @@ class OnlineUI {
     if (s && this.lobby.kick(s.slot)) this.sysChat(`${s.name} wurde entfernt.`);
   }
   _preview(S) {
-    const key = `${S.seed}|${S.preset}|${S.size}|${S.season}|${S.playersPerTeam}|${S.night}`;
+    const key = `${S.seed}|${S.preset}|${S.size}|${S.season}|${S.playersPerTeam}|${S.night}|${S.era || 'modern'}`;
     if (this._pvKey === key) return;
     this._pvKey = key;
     clearTimeout(this._pvT);
     this._pvT = setTimeout(() => {
       try {
-        const gen = generateSkirmishMap({ size: S.size, seed: S.seed, playersPerTeam: S.playersPerTeam, season: S.season, night: !!S.night, preset: S.preset || 'random' });
+        const gen = generateSkirmishMap({ size: S.size, seed: S.seed, playersPerTeam: S.playersPerTeam, season: S.season, night: !!S.night, preset: S.preset || 'random', era: S.era || 'modern' });
         const c = $('ls-map'), cx = c.getContext('2d');
-        const ck = `${S.seed}|${gen.preset}|${S.size}|${S.season}|${S.playersPerTeam}`;
+        const ck = `${S.seed}|${gen.preset}|${S.size}|${S.season}|${S.playersPerTeam}|${S.era || 'modern'}`;
         let img = this.previewCache.get(ck);
         if (!img) { img = new Terrain(gen.map, 'low').minimapImage(200); this.previewCache.set(ck, img); }
         cx.fillStyle = '#111'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(img, 0, 0, c.width, c.height);
         const N = gen.map.size, toC = (x, z) => [((x + N / 2) / N) * c.width, ((z + N / 2) / N) * c.height];
         for (const cp of gen.capturePoints) { const [x, y] = toC(cp.x, cp.z); cx.fillStyle = 'rgba(140,144,150,.6)'; cx.strokeStyle = '#fff'; cx.beginPath(); cx.arc(x, y, Math.max(4, cp.radius / N * c.width), 0, 7); cx.fill(); cx.stroke(); }
-        for (const team of TEAMS) gen.spawns[team].forEach((sp) => { const [x, y] = toC(sp.x, sp.z); cx.fillStyle = TEAM_COLOR[team]; cx.fillRect(x - 4, y - 4, 8, 8); });
+        for (const team of TEAMS) gen.spawns[team].forEach((sp) => { const [x, y] = toC(sp.x, sp.z); cx.fillStyle = teamColor(S.era, team); cx.fillRect(x - 4, y - 4, 8, 8); });
         const small = MAP_SIZES[S.size]?.maxPerTeam < S.playersPerTeam;
         $('ls-info').innerHTML = `<b>${esc(gen.title)}</b><br>${gen.capturePoints.length} Eroberungspunkte · Seed <b>${S.seed}</b>` + (small ? `<br><span style="color:var(--accent)">Karte wird für ${S.playersPerTeam}v${S.playersPerTeam} vergrößert.</span>` : '');
       } catch (err) { console.error(err); }

@@ -12,7 +12,7 @@
 //   Artillerie in Reichweite (nicht in Bewegung, Haltung cb nicht aus: {t:'stance', cb:false}) schießt automatisch zurück.
 //   Feuer von außerhalb der Karte (Fähigkeiten) wird nur gemeldet. Ereignis: game.emit('counterBattery', shooter, detector).
 import * as THREE from 'three';
-import { rand } from '../engine/util.js';
+import { srand as rand } from '../engine/util.js'; // V3-R1: alle Zufallswerte hier sind Spielzustand (Sim-Strom)
 import { airMission } from '../engine/aircraft.js';
 import { UNIT_TYPES } from './unitTypes.js';
 

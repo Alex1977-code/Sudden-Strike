@@ -17,6 +17,7 @@
 // =====================================================================================================
 import * as THREE from 'three';
 import { MODEL_KIT } from '../game/models.js';
+import { srandom, srand } from './util.js'; // V3-R1: Spielwirkung (Abschuss, Bombenstreuung) im Sim-Strom, Flugoptik nativ
 
 const PI = Math.PI;
 const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
@@ -484,7 +485,7 @@ class Flight {
       root.rotation.order = 'YXZ'; root.visible = false;
       const blob = new THREE.Mesh(planeG(1, 1), KM().blob); blob.rotation.x = -PI / 2; blob.renderOrder = 1; blob.visible = false;
       game.scene.add(root); game.scene.add(blob);
-      this.planes.push({ root, model: m, blob, props: m.userData.props, a: offs[i][0], l: offs[i][1], jit: rnd(-1.5, 1.5), state: 'fly', over: false, trailT: rnd(0, 0.05), x: 0, y: 0, z: 0, pitch: 0, roll: 0, yaw: 0, flakT: rnd(0, 0.3) });
+      this.planes.push({ root, model: m, blob, props: m.userData.props, a: offs[i][0], l: offs[i][1], jit: srand(-1.5, 1.5), state: 'fly', over: false, trailT: rnd(0, 0.05), x: 0, y: 0, z: 0, pitch: 0, roll: 0, yaw: 0, flakT: rnd(0, 0.3) });
     }
     this.tOver = spec.L0 / spec.speed;
     this.tEnd = (spec.L0 + spec.L1) / spec.speed + 1.5;
@@ -647,15 +648,15 @@ export class AirShow {
     const L0 = Math.max(140, Math.min(lim(-1), 330)), L1 = Math.max(140, Math.min(lim(1), 330));
     const speed = o.speed || def.speed;
     let crash = null;
-    if (o.flak && Math.random() < o.flak) { // Aufschlag ≈ 70–95 m vor dem Ziel (Sturzflugbahn des Wracks eingerechnet)
+    if (o.flak && srandom() < o.flak) { // Aufschlag ≈ 70–95 m vor dem Ziel (Sturzflugbahn des Wracks eingerechnet)
       const alt = o.alt || def.alt, tau = (-2 + Math.sqrt(4 + 4 * 8.5 * Math.max(5, alt))) / 17, fall = 0.94 * speed * (1 - Math.exp(-0.9 * tau));
-      crash = { s: -(70 + rnd(0, 25) + fall) };
+      crash = { s: -(70 + srand(0, 25) + fall) };
       crash.s = Math.max(crash.s, -L0 + 15);
     }
     const spec = {
       model: o.model, mark: o.mark, team: o.team, owner: o.owner ?? null, radio: o.radio, x: o.x, z: o.z, dir, L0, L1, speed, alt: o.alt || def.alt, scale: o.scale,
       count: o.count || 1, formation: o.formation, dive: !!o.dive, trail: o.trail === undefined ? def.trail : o.trail, sound: o.sound, dropAt: o.dropAt || 0,
-      bend: Math.random() < 0.5 ? 1 : -1, crash, flak: o.flakUnits || (o.flak ? 1 : 0),
+      bend: srandom() < 0.5 ? 1 : -1, crash, flak: o.flakUnits || (o.flak ? 1 : 0),
     };
     const f = this.play(spec, { onOverTarget: o.onOverTarget, onCrash: o.onCrash, onExit: o.onExit });
     if (game.net?.isHost) game.net.feedback?.(null, 'air', [spec]);
@@ -747,7 +748,7 @@ export function bombRun(game, p, f, pos, x, z, o) {
   const { w, n, step, T = 1.1, size = 1.4, jitter = 2, visual = true } = o, [dx, dz] = f.spec.dir, sp = f.spec.speed, lead = f.spec.dropAt || 0, air = getAirShow(game);
   for (let k = 0; k < n; k++) {
     const off = (k - (n - 1) / 2) * step, sRel = off - sp * T * 0.6, t = Math.max(0, (sRel + lead) / sp);
-    const bx = x + dx * off + rnd(-jitter, jitter), bz = z + dz * off + rnd(-jitter, jitter);
+    const bx = x + dx * off + srand(-jitter, jitter), bz = z + dz * off + srand(-jitter, jitter);
     game.combat.incomingShell(bx, bz, w, p.team, t + T, null, size, p.id);
     if (visual) game.later(t, () => air.dropBomb(new THREE.Vector3(x + dx * sRel, pos.y - 1.2, z + dz * sRel), bx, bz, T, 1));
   }

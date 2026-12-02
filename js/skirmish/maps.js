@@ -1,6 +1,7 @@
 // Deterministischer Gefechtskarten-Generator (Team-Modus 1v1 … 6v6).
 // Punktsymmetrisch (180° um die Mitte): UA im Süden (+z), RU im Norden (−z).
 import { mulberry32 } from '../engine/util.js';
+import { pickBuilding } from '../game/buildingKinds.js';
 
 export const MAP_SIZES = {
   small: { size: 260, maxPerTeam: 2, points: 3, label: 'Klein', maxFeatures: 40, scatterTrees: 40, camDist: 100, fog: 0.0030 },
@@ -18,6 +19,52 @@ export const MAP_PRESETS = [
   { id: 'steppe', name: 'Offene Steppe', description: 'Weite Felder, Baumreihen und wenige Dörfer – Panzerschlachten.', sizes: ['small', 'medium', 'large'] },
 ];
 const PRESET_IDS = MAP_PRESETS.map((p) => p.id);
+
+// V3-R3: Kartenstil je Paarung (Epoche/Region): erlaubte Themen, Gelände (terrainStyle/Palette), Gebäudeset, Ortsnamen,
+// epochentypische Eroberungspunkte (Anzeige-Name, Modell/Einheitentyp, Icon; die Spielmechanik bleibt an kind gebunden).
+// Fehlt der Stil (Gegenwart), bleibt die Karte unverändert.
+const CP_WW2 = {
+  zeppelin: { name: 'Fesselballon', unit: 'cp_aerostat', icon: 'cp_aerostat' }, aerostat: { name: 'Funkstation', unit: 'cp_fieldradio', icon: 'cp_radio' },
+  radio: { name: 'Funkstation', unit: 'cp_fieldradio', icon: 'cp_radio' }, airfield: { name: 'Feldflugplatz' }, depot: { name: 'Depot' }, railway: { name: 'Bahnhof' }, village: { name: 'Dorf' },
+};
+const CP_AFG = {
+  zeppelin: { name: 'Außenposten', unit: 'cp_outpost', icon: 'cp_depot' }, aerostat: { name: 'Funkmast', unit: 'cp_radio', icon: 'cp_radio' },
+  radio: { name: 'Funkmast', unit: 'cp_radio', icon: 'cp_radio' }, airfield: { name: 'Landeplatz' }, depot: { name: 'Depot' }, railway: { name: 'Depot' }, village: { name: 'Dorf' },
+};
+export const MAP_STYLES = {
+  ww2_west: {
+    presets: ['river', 'city', 'hills', 'railway', 'forest', 'coast', 'steppe'], cp: CP_WW2,
+    terrainStyle: (season) => (season === 'winter' ? 'hills' : 'bocage'), palette: (season) => (season === 'summer' ? 'bocage' : season === 'autumn' ? 'mud' : 'winter'),
+    buildings: (season, preset) => (season === 'winter' ? 'ardennes' : preset === 'city' ? 'german_town' : 'normandy'), place: (season) => (season === 'winter' ? 'Ardennen 1944' : 'Normandie 1944'),
+    names: ['Saint-Lô', 'Carentan', 'Villers-Bocage', 'Tilly', 'Marigny', 'Vire', 'Bastogne', 'Houffalize', 'Foy', 'Noville', 'Mortain', 'Falaise'],
+    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'farmhouse_eu', railway: 'townhouse_eu' }, trees: 1,
+  },
+  ww2_east: {
+    presets: ['river', 'city', 'hills', 'railway', 'forest', 'steppe'], cp: CP_WW2,
+    terrainStyle: () => 'steppe', palette: (season) => season,
+    buildings: (season, preset) => (preset === 'city' ? 'stalingrad_1942' : 'east_ww2'), place: () => 'Ostfront 1943',
+    names: ['Prochorowka', 'Ponyri', 'Olchowatka', 'Kalinowka', 'Beresowka', 'Krasnoje', 'Woronesch', 'Kotelnikowo', 'Rschew', 'Bjelgorod', 'Sossnowka', 'Lutschki'],
+    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'izba', railway: 'townhouse_eu' }, trees: 1,
+  },
+  ww2_africa: {
+    presets: ['steppe', 'hills', 'city', 'railway', 'coast'], cp: CP_WW2, seasons: ['summer'],
+    terrainStyle: () => 'desert', palette: () => 'desert',
+    buildings: () => 'north_africa', place: () => 'Nordafrika 1942',
+    names: ['Tobruk', 'Bir Hakeim', 'Gazala', 'Sidi Rezegh', 'Mersa Matruh', 'El Agheila', 'Bardia', 'Sollum', 'Derna', 'Alam Halfa', 'Gambut', 'Acroma'],
+    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'mud_house', railway: 'colonial_white' }, trees: 0.12, fields: 0.25, crops: ['stubble', 'plowed'],
+  },
+  afghan: {
+    presets: ['hills', 'river', 'steppe', 'city'], cp: CP_AFG, noRail: true,
+    terrainStyle: () => 'hills', palette: (season) => (season === 'winter' ? 'winter' : 'afghan'),
+    buildings: () => 'afghan', place: () => 'Afghanistan',
+    names: ['Char Darah', 'Isa Khel', 'Gul Tepa', 'Quatliam', 'Baghlan', 'Nahrin', 'Pul-e Khumri', 'Feyzabad', 'Talokan', 'Imam Sahib', 'Chahar Bolak', 'Aliabad'],
+    houseKinds: { depot: 'mud_house', airfield: 'mud_house', radio: 'mud_house', railway: 'qalat' }, trees: 0.45, fields: 0.6, crops: ['wheat', 'green', 'plowed', 'stubble'],
+  },
+};
+// Paarung → Kartenstil (Paarungen derselben Region teilen sich den Stil)
+export const PAIRING_MAP_STYLE = { ww2_west: 'ww2_west', ww2_east: 'ww2_east', ww2_africa: 'ww2_africa', af_isaf: 'afghan', af_soviet: 'afghan' };
+export const mapStyleOf = (era) => MAP_STYLES[PAIRING_MAP_STYLE[era]] || null;
+export const presetsFor = (era) => (mapStyleOf(era)?.presets || MAP_PRESETS.map((p) => p.id));
 
 const VILLAGE_NAMES = ['Nowa Dolyna', 'Kamjanka', 'Wesele', 'Orichiw', 'Mala Bilosirka', 'Tokmak', 'Lukaschiw', 'Dniprowe', 'Pokrowka', 'Stepowe', 'Bilenke', 'Rosiwka'];
 const KIND_NAME = { zeppelin: 'Zeppelin', aerostat: 'Fesselballon', airfield: 'Flugfeld', depot: 'Depot', radio: 'Funkturm', railway: 'Bahnhof', village: 'Dorf' };
@@ -60,13 +107,16 @@ function samplePoly(pts, step) {
   return out;
 }
 
-export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam = 2, season = 'summer', night = false, preset = 'random' } = {}) {
+export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam = 2, season = 'summer', night = false, preset = 'random', era = 'modern' } = {}) {
   if (!MAP_SIZES[size]) size = 'medium';
   const S = MAP_SIZES[size];
   const N = S.size, half = N / 2;
   const reqPlayers = Math.max(1, Math.round(playersPerTeam) || 1);
   const n = Math.min(S.maxPerTeam, reqPlayers);
-  if (preset === 'random' || !PRESET_IDS.includes(preset)) preset = PRESET_IDS[Math.floor(mulberry32((seed >>> 0) + 99)() * PRESET_IDS.length)];
+  const ST = mapStyleOf(era); // V3-R3: Kartenstil der Paarung (null = Gegenwart wie bisher)
+  if (ST?.seasons && !ST.seasons.includes(season)) season = ST.seasons[0];
+  const allowed = ST ? ST.presets : PRESET_IDS;
+  if (preset === 'random' || !allowed.includes(preset)) preset = allowed[Math.floor(mulberry32((seed >>> 0) + 99)() * allowed.length)];
   const PM = MAP_PRESETS.find((p) => p.id === preset);
   const rnd = mulberry32((seed >>> 0) * 2654435761 + 12345 + PRESET_IDS.indexOf(preset) * 7777);
   const rr = (a, b) => a + (b - a) * rnd();
@@ -208,7 +258,7 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
       if (i === 0) { fixed = { x: round1(sgn * 0.3 * N), z: round1(zr) }; kind = 'railway'; name = 'Bahnhof'; }
       else if (i === 1) { fixed = { x: round1(-sgn * 0.27 * N), z: round1(zr + 38) }; kind = 'depot'; }
       else { fixed = { x: round1(sgn * 0.1 * N), z: round1(zr + 52) }; kind = 'zeppelin'; }
-    } else if (preset === 'city' && i === 0) { kind = 'railway'; name = 'Bahnhof'; }
+    } else if (preset === 'city' && i === 0) { kind = ST?.noRail ? 'depot' : 'railway'; name = ST?.noRail ? 'Basar' : 'Bahnhof'; }
     else if (preset === 'coast' && i === 1) { kind = 'depot'; name = 'Hafendepot'; }
     const r = cpR(kind);
     const ok = (x, z, strict) => {
@@ -236,7 +286,8 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
   }
   for (const p of pairs) { sites.push({ ...p }); sites.push({ ...p, x: -p.x, z: -p.z, mirrored: true }); }
 
-  const vNames = shuffle(VILLAGE_NAMES.slice());
+  const vNames = shuffle((ST?.names || VILLAGE_NAMES).slice());
+  const KN = ST ? Object.fromEntries(Object.entries(ST.cp).map(([k, v]) => [k, v.name])) : KIND_NAME;
   const used = new Set();
   const compass = (x, z) => `${z > 0 ? 'Süd' : 'Nord'}${Math.abs(x) < 1 ? '' : x > 0 ? 'ost' : 'west'}`;
   for (const s of sites) {
@@ -244,13 +295,14 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
     if (s.name && s.center) nm = s.name;
     else if (s.name) nm = `${s.name} ${compass(s.x, s.z)}`;
     else if (s.kind === 'village') nm = vNames.pop();
-    else if (s.center) nm = `${KIND_NAME[s.kind]} Mitte`;
-    else nm = `${KIND_NAME[s.kind]} ${compass(s.x, s.z)}`;
+    else if (s.center) nm = `${KN[s.kind]} Mitte`;
+    else nm = `${KN[s.kind]} ${compass(s.x, s.z)}`;
     if (used.has(nm)) nm += ' II';
     used.add(nm); s.name = nm;
   }
   sites.sort((a, b) => b.z - a.z || b.x - a.x);
-  const capturePoints = sites.map((s, i) => ({ id: `cp${i + 1}`, x: s.x, z: s.z, kind: s.kind, name: s.name, value: s.value, radius: CP_RADIUS[s.kind] }));
+  const capturePoints = sites.map((s, i) => ({ id: `cp${i + 1}`, x: s.x, z: s.z, kind: s.kind, name: s.name, value: s.value, radius: CP_RADIUS[s.kind],
+    ...(ST && ST.cp[s.kind]?.unit ? { unit: ST.cp[s.kind].unit } : {}), ...(ST && ST.cp[s.kind]?.icon ? { icon: ST.cp[s.kind].icon } : {}) }));
 
   const ownLine = preset !== 'railway';
   const plaza = (x, z, r, h = BASE_H) => [
@@ -293,6 +345,7 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
   for (const s of sites) {
     if (s.mirrored) continue;
     const fs = siteFeatures(s);
+    if (ST) for (const f of fs) if (f.type === 'house') { f.kind = ST.houseKinds[s.kind] || f.kind; f.modern = false; }
     for (const f of fs) { features.push(f); if (!s.center) features.push(mirror(f)); }
   }
   if (preset === 'city') {
@@ -383,6 +436,9 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
     steppe: { f: [3, 5, 6], w: [0, 1, 1], t: [2, 3, 4], h: [1, 1, 2], v: [1, 1, 2] },
   }[preset];
   const cnt = { f: pickN(C.f), w: pickN(C.w), t: pickN(C.t), h: pickN(C.h), v: pickN(C.v) };
+  if (ST?.fields !== undefined) cnt.f = Math.round(cnt.f * ST.fields);
+  if (ST?.trees !== undefined && ST.trees < 0.5) { cnt.w = Math.round(cnt.w * 0.5); cnt.t = Math.round(cnt.t * 0.4); }
+  const cropList = ST?.crops || CROPS;
   const tryPlace = (r, fn, tries = 50, near = null) => {
     for (let t = 0; t < tries; t++) {
       let x, z;
@@ -411,7 +467,7 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
     tryPlace(Math.hypot(w, d) / 2, (x, z) => {
       const c = Math.cos(ang), s = Math.sin(ang);
       const poly = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([px, pz]) => [round1(x + px * c - pz * s), round1(z + px * s + pz * c)]);
-      const f = { type: 'field', poly, crop: pick(CROPS), angle: round1(ang) };
+      const f = { type: 'field', poly, crop: pick(cropList), angle: round1(ang) };
       deco.push([f, mirror(f)]);
     });
   }
@@ -434,6 +490,8 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
   let total = features.length + deco.length * 2;
   while (total > S.maxFeatures && deco.length) { deco.pop(); total -= 2; }
   for (const [a, b] of deco) features.push(a, b);
+  // V3-R3: Epochen-Ortschaften – Häuser aus dem Gebäudeset der Epoche/Region (punktsymmetrisch), Dorfboden bleibt
+  if (ST) eraHouses(features, mulberry32((seed >>> 0) * 7919 + 4242), ST.buildings(season, preset), half);
 
   // ---------- Ausgabe ----------
   const recommendedSize = (() => {
@@ -443,11 +501,16 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
     return r;
   })();
   const map = { size: N, seed, season, relief: 4, baseHeight: BASE_H, scatterTrees: S.scatterTrees, night: !!night, features };
+  if (ST) {
+    map.terrainStyle = ST.terrainStyle(season); map.palette = ST.palette(season); map.buildingSet = ST.buildings(season, preset);
+    map.scatterTrees = Math.round(S.scatterTrees * (ST.trees ?? 1));
+    if (map.terrainStyle === 'hills') map.relief = 6;
+  }
   return {
     id: 'skirmish',
-    preset,
+    preset, era: ST ? era : 'modern',
     title: `${PM.name} – ${S.label}`,
-    place: 'Ukraine · Gefechtskarte',
+    place: ST ? `${ST.place(season)} · Gefechtskarte` : 'Ukraine · Gefechtskarte',
     recommendedSize,
     map,
     env: { season, night: !!night, sunElev: night ? 10 : round1(rr(34, 48)), sunAzim: Math.round(rr(140, 220)), fogDensity: S.fog },
@@ -457,4 +520,47 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
     description: `${PM.description} ${S.label}e Karte (${N} m), ${n}v${n}, ${capturePoints.length} Eroberungspunkte. Wer Nachschubgebäude hält, bekommt beim Verstärkungs-Countdown Nachschub.`,
     meta: { features: features.length, clampedPlayers: n !== reqPlayers, players: n },
   };
+}
+
+// V3-R3: Häuser der Epochen-Dörfer (statt der generischen Häuser des Terrains). Nur die Südhälfte wird erzeugt und gespiegelt;
+// Abstand zu Straßen (Fahrbahn + halbe Hausdiagonale) und zu anderen Häusern; Ausrichtung an der nächsten Straße.
+function eraHouses(features, rnd, set, half) {
+  const roads = features.filter((f) => f.type === 'road' || f.type === 'causeway');
+  const houses = features.filter((f) => f.type === 'house').map((h) => ({ x: h.x, z: h.z, R: Math.hypot(h.w || 7, h.d || 6) / 2 }));
+  const out = [];
+  const roadInfo = (x, z) => {
+    let best = Infinity, ang = 0, w = 0;
+    for (const r of roads) for (let i = 0; i < r.pts.length - 1; i++) {
+      const d = distSeg(x, z, r.pts[i], r.pts[i + 1]) - (r.width || 4) / 2;
+      if (d < best) { best = d; w = r.width || 4; ang = Math.atan2(r.pts[i + 1][1] - r.pts[i][1], r.pts[i + 1][0] - r.pts[i][0]); }
+    }
+    return { d: best, ang, w };
+  };
+  for (const f of features) {
+    if (f.type !== 'village' || f.decor || f.houses < 0) continue;
+    const mirroredSide = f.z < 0 || (f.z === 0 && f.x < 0);
+    if (!mirroredSide) {
+      const count = f.houses || 8;
+      let placed = 0, tries = 0;
+      while (placed < count && tries < count * 40) {
+        tries++;
+        const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * f.r;
+        const x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr;
+        const b = pickBuilding(rnd, set, { urban: !!f.urban, modern: false });
+        const R = Math.hypot(b.w, b.d) / 2;
+        if (Math.abs(x) + R > half - 8 || Math.abs(z) + R > half - 8) continue;
+        const ri = roadInfo(x, z);
+        if (ri.d < R * 0.75 + 2.5) continue;
+        if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < h.R + R + 2.5)) continue;
+        if (Math.hypot(x, z) < R + 10) continue; // Kartenmitte (Hauptpunkt) frei halten
+        const rot = ri.d < 14 ? round1(-ri.ang) : round1((f.rot ?? 0) + (rnd() < 0.5 ? 0 : Math.PI / 2));
+        const h = { type: 'house', x: round1(x), z: round1(z), rot, w: b.w, d: b.d, floors: Math.max(1, b.floors), style: b.style, kind: b.kind, modern: false };
+        out.push(h, { ...mirror(h), rot: h.rot });
+        houses.push({ x, z, R }, { x: -x, z: -z, R });
+        placed++;
+      }
+    }
+    f.houses = -1; // nur noch Dorfboden (Bodentönung), keine generischen Häuser
+  }
+  features.push(...out);
 }

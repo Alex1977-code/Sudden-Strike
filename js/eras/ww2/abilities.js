@@ -1,6 +1,6 @@
 // WK2-Fähigkeiten: werden in das exportierte ABILITIES-Objekt eingetragen (ohne js/game/abilities.js zu ändern).
 import { ABILITIES } from '../../game/abilities.js';
-import { rand } from '../../engine/util.js';
+import { srand as rand } from '../../engine/util.js'; // V3-R1: Fähigkeiten laufen im Simulationsschritt – Zufall aus dem Sim-Strom
 import { airMission, bombRun, bombLead, AIRCRAFT_MODELS } from '../../engine/aircraft.js';
 
 const BOMB_W = { name: 'Bomben/Raketen', dmg: 240, splash: 6, vs: { soft: 1, light: 1, heavy: 0.75, air: 0, struct: 0.9 } };

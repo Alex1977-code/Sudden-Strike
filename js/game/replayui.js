@@ -223,6 +223,10 @@ export function createReplayUI(d) {
     const sel = $('rs-follow'), pl = game.players.filter((p) => !p.spectator);
     sel.innerHTML = `<option value="">${esc(t('rs.follow.free', 'Freie Kamera'))}</option>` + pl.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${p.team})</option>`).join('');
     sel.value = driver.follow == null ? '' : String(driver.follow);
+    { // V3-R3: Teamnamen der Paarung (Epochen-Gefechte)
+      const tn = game.mission?.skirmish?.teamName;
+      const o = $('rs-view').options; for (const op of o) if (tn && tn[op.value]) op.textContent = tn[op.value]; else if (op.value === 'UA') op.textContent = 'Ukraine'; else if (op.value === 'RU') op.textContent = 'Russland';
+    }
     $('rs-view').value = driver.view;
   }
   function updateBar() {

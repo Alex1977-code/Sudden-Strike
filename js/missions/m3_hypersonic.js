@@ -74,7 +74,7 @@ export default {
     const shaheds = (n, targets) => {
       for (let i = 0; i < n; i++) {
         g.later(i * 2.2, () => {
-          const from = Math.random() < 0.5 ? N(-80 + Math.random() * 160) : E(-100 + Math.random() * 150);
+          const from = g.rng() < 0.5 ? N(-80 + g.rng() * 160) : E(-100 + g.rng() * 150);
           const tg = targets[i % targets.length];
           const tu = g.byTag(tg)[0];
           g.launchShahed(from[0], from[1], tu || [PLANT[0], PLANT[1]], { ai: { mode: 'hunt', targetTag: tg } });
@@ -87,14 +87,14 @@ export default {
         const tg = targets[i % targets.length];
         const tu = g.byTag(tg)[0];
         const t = tu ? [tu.pos.x, tu.pos.z] : PLANT;
-        g.launchCruise(125, -60 + Math.random() * 120, t[0], t[1], { speed: 38, dmg: 1400 });
+        g.launchCruise(125, -60 + g.rng() * 120, t[0], t[1], { speed: 38, dmg: 1400 });
       });
       g.alert(`⚠ ${n} Kalibr-Marschflugkörper aus Osten!`, 3);
     };
     const kinzhal = (tag, delay = 0) => g.later(delay, () => {
       const tu = g.byTag(tag)[0] || g.byTag('plant')[0];
       if (!tu) return;
-      g.launchKinzhal(tu.pos.x + (Math.random() - 0.5) * 4, tu.pos.z + (Math.random() - 0.5) * 4, { warning: 8, angle: Math.PI + (Math.random() - 0.5) });
+      g.launchKinzhal(tu.pos.x + (g.rng() - 0.5) * 4, tu.pos.z + (g.rng() - 0.5) * 4, { warning: 8, angle: Math.PI + (g.rng() - 0.5) });
     });
     // Angriffsplan
     g.later(22, () => shaheds(6, ['sub', 'plant']));
