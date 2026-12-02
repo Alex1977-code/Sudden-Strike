@@ -1,6 +1,6 @@
 // V3-R2: Fernform-Umschaltung für Fahrzeuge (Schnittstelle der Baukasten-Fahrzeuge: root.userData.lod = () => buildModel(…, 'lod')).
 //
-// Ab LOD_UNIT[quality] m Kameraabstand wird die Fernform als Kind der Einheitenwurzel eingehängt (einmalig erzeugt, userData.unit gesetzt)
+// Ab LOD_UNIT[quality] m + Kameraabstand zum Blickpunkt wird die Fernform als Kind der Einheitenwurzel eingehängt (einmalig erzeugt, userData.unit gesetzt)
 // und die Nahform ausgeblendet (Sichtbarkeit je Kind gemerkt und beim Zurückschalten wiederhergestellt). Turm/Rohr der Fernform folgen
 // den Knoten der Nahform. Tote Einheiten (Wrack) und Luftfahrzeuge bleiben bei der Nahform. Hoch/Ultra: aus (Optik unverändert).
 // Infanterie schaltet selbst (THREE.LOD in models/infantry.js).
@@ -24,20 +24,25 @@ export class UnitLod {
     this.game = game;
     this.dist = PERF_LEGACY ? Infinity : (LOD_UNIT[game.settings?.quality] ?? Infinity);
     this.stats = { far: 0, built: 0 };
+    this.on = new Set(); // Einheiten in Fernform
     if (this.dist < Infinity) { hookScene(game.scene); _cur = this; }
   }
   update(cam) {
     if (this.game.unitLod !== this) { if (_cur === this) _cur = null; return; }
-    const p = cam.position, dOn = this.dist * this.dist, dOff = (this.dist * 0.9) * (this.dist * 0.9);
+    // Schwelle = LOD_UNIT + Kameraabstand zum Blickpunkt: der Bereich um den Blickpunkt bleibt in jeder Zoomstufe in voller Form
+    const D = this.dist + (this.game.camera?.dist || 0);
+    const p = cam.position, dOn = D * D, dOff = (D * 0.9) * (D * 0.9);
     let far = 0;
+    const seen = new Set();
     for (const u of this.game.units) {
       const r = u.root;
       if (!r || !r.userData.lod || !u.type.vehicle || u.type.structure || u.type.air || u.type.infantry) continue;
       const d2 = (r.position.x - p.x) * (r.position.x - p.x) + (r.position.y - p.y) * (r.position.y - p.y) + (r.position.z - p.z) * (r.position.z - p.z);
       const want = u.alive && !!r.parent && (u._lodOn ? d2 > dOff : d2 > dOn);
       if (want !== !!u._lodOn) this.set(u, want);
-      if (u._lodOn) { far++; this.sync(u); }
+      if (u._lodOn) { far++; seen.add(u); this.sync(u); }
     }
+    for (const u of this.on) if (!seen.has(u)) this.set(u, false); // aus der Einheitenliste entfernt (tot/abgezogen) → Nahform
     this.stats.far = far;
   }
   set(u, on) {
@@ -69,6 +74,7 @@ export class UnitLod {
       F.root.visible = false;
     }
     u._lodOn = on;
+    if (on) this.on.add(u); else this.on.delete(u);
   }
   // Turm/Rohr der Fernform folgen der Nahform
   sync(u) {
