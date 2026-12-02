@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { BATCH_KIT } from './models.js';
 
 const CHUNK = { low: 128, medium: 112, high: 96, ultra: 96 };
-// Fernform-Abstand (m, waagerecht Kamera → Kachelmitte) für Häuser mit root.userData.lodFar; Hoch/Ultra: aus (Optik unverändert)
+// Fernform-Abstand (m, waagerecht Kamera → Kachelmitte) für Häuser mit root.userData.lodFar/.lod; Hoch/Ultra: aus (Optik unverändert)
 export const LOD_DIST = { low: 200, medium: 320, high: Infinity, ultra: Infinity };
 const UB = ['position', 'normal', 'uv', 'ubCol', 'ubRMT', 'ubEm']; // Attribute des Sammelmaterials (models.js)
 const UB_SZ = { position: 3, normal: 3, uv: 2, ubCol: 3, ubRMT: 3, ubEm: 3 };
@@ -90,9 +90,10 @@ export class HouseBatch {
       if (!parts.length) continue;
       const cx = Math.floor(u.pos.x / cs), cz = Math.floor(u.pos.z / cs);
       const e = { u, root, meshes: parts, ranges: [], px: root.position.x, py: root.position.y, pz: root.position.z, ry: root.rotation.y, released: false };
-      // optionale Fernform (Schnittstelle für Modelle): root.userData.lodFar = Object3D oder () => Object3D, lokal zur Hauswurzel
+      // optionale Fernform (Schnittstelle für Modelle): root.userData.lodFar bzw. .lod = Object3D oder () => Object3D, lokal zur Hauswurzel
       let far = null;
-      if (lodD < Infinity && root.userData.lodFar) { try { far = typeof root.userData.lodFar === 'function' ? root.userData.lodFar() : root.userData.lodFar; } catch (err) { far = null; } }
+      const lodSrc = root.userData.lodFar || root.userData.lod; // lodFar (R2) oder lod (V4-BLD: house() → houseLod)
+      if (lodD < Infinity && lodSrc) { try { far = typeof lodSrc === 'function' ? lodSrc() : lodSrc; } catch (err) { far = null; } }
       const farParts = [];
       if (far && far.isObject3D) { far.updateMatrixWorld(true); far.traverse((o) => { if (eligible(o) && visibleUnder(o, null)) farParts.push(o); }); }
       const ck = `${cx},${cz}`, hasFar = farParts.length > 0;

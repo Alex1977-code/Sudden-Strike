@@ -72,6 +72,7 @@ import { UNIT_TYPES } from './unitTypes.js';
 import { bridgeDecor, setBuildingDamage, buildingFxPoint, buildingClass } from './models.js';
 import { vrand as rand, vrandom, clamp, srand, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 import { batchHouses } from './housebatch.js'; // V3-R2: Gebäude je Viertel zusammenführen
+import { UnitLod } from './unitlod.js'; // V3-R2: Fernform-Umschaltung Fahrzeuge (Niedrig/Mittel)
 import { setTextureQuality } from '../engine/textures.js'; // V4-BLD: Auflösung/Normalenkarten der Gebäudetexturen je Qualitätsstufe
 
 export const TEAMS = ['UA', 'RU'];
@@ -246,6 +247,7 @@ export class Game {
       if (mission.abilities) this.setAbilities(mission.abilities);
     }
     this.houseBatch = batchHouses(this); // V3-R2: intakte Häuser je Viertel/Material zu einem Mesh (Auslösen bei Schaden)
+    this.unitLod = new UnitLod(this); // V3-R2: Fahrzeug-Fernformen (root.userData.lod) ab LOD_UNIT m
     const cam = mission.camera || { x: 0, z: 0 };
     this.camera.reset(cam.x, cam.z, cam.dist ?? 80, cam.yaw ?? 0);
     this.active = true;
