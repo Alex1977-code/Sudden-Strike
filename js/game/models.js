@@ -213,6 +213,7 @@ function tiledBoxG(w, h, d, s = 4) {
     if (ny > 0.5) uv.setXY(i, uv.getX(i) * w / s, uv.getY(i) * d / s);
     else uv.setXY(i, uv.getX(i) * (nx > 0.5 ? d : w) / s, (P.getY(i) + h / 2) / s);
   }
+  g.userData.tiledS = s; // V4-BLD: Maßstab für durchgehende Fassaden-UVs (mergeParts, Gebäude)
   return (geoCache[k] = shared(g));
 }
 
@@ -352,6 +353,9 @@ function mergeParts(parts, uber, grime = false) {
   for (const p of parts) {
     const g = p.geo, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, m = p.mat;
     const VC = uber && g.attributes.color && g.attributes.color.itemSize === 3 ? g.attributes.color : null; // V4-BLD: Vertexfarbe (Wand-Schattierung)
+    // V4-BLD (Gebäude): senkrechte Flächen texturierter Quader (tiledBoxG) erhalten UVs aus der Hausposition – aus vielen
+    // Quadern gebaute Fassaden (Pfeiler, Brüstungen, Anbauten) zeigen die Fototextur dann ohne Kachelnähte/Raster
+    const WS = grime && uber && m.map && g.userData.tiledS ? g.userData.tiledS : 0;
     _nm3.getNormalMatrix(p.matrix);
     const flip = p.matrix.determinant() < 0;
     const cr = m.color ? m.color.r : 1, cg = m.color ? m.color.g : 1, cb = m.color ? m.color.b : 1;
@@ -365,6 +369,7 @@ function mergeParts(parts, uber, grime = false) {
       if (N) _v3.fromBufferAttribute(N, i).applyMatrix3(_nm3).normalize(); else _v3.set(0, 1, 0);
       nor[k] = _v3.x; nor[k + 1] = _v3.y; nor[k + 2] = _v3.z;
       if (U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
+      if (WS && Math.abs(nor[k + 1]) < 0.2) { const l = Math.hypot(nor[k], nor[k + 2]) || 1; uv[(vo + i) * 2] = (pos[k] * nor[k + 2] - pos[k + 2] * nor[k]) / l / WS; uv[(vo + i) * 2 + 1] = pos[k + 1] / WS; }
       if (uber) {
         if (grime && pos[k + 1] < 1.6) { const d = 1 - grimeAt(pos[k + 1]); col[k] = cr * (1 - d * 0.88); col[k + 1] = cg * (1 - d); col[k + 2] = cb * (1 - d * 1.18); } else {
         col[k] = cr; col[k + 1] = cg; col[k + 2] = cb; }
@@ -2748,6 +2753,8 @@ export function buildModel(type, side, season, quality) {
   optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}${vkq}`);
   // Infanterie wirft auf low/medium keinen Echtzeit-Schatten (Kontaktschatten reicht) – V3-R2: alle Epochen (type.infantry)
   if ((type.model === 'soldier' || (type.infantry && !legacy)) && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  // V3-R2: Niedrig (Handy): Kleinteile (Hüllkugel < 0,8 m, z. B. Blenden, Luken, Antennenfüße) werfen keinen Echtzeitschatten
+  if (quality === 'low' && !legacy) { r.root.updateMatrixWorld(true); r.root.traverse((o) => { if (!o.isMesh || !o.castShadow) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() < 0.8) o.castShadow = false; }); }
   // Kontaktschatten für Boden-Einheiten und Strukturen
   if (!NO_BLOB.has(type.model) && !type.cp) {
     const bb = footprint(r.root, TURRET_SKIP.has(type.model) ? r.turret : null);

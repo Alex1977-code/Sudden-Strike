@@ -138,10 +138,10 @@ export class Atmosphere {
     HF.p1.x = D * 0.25; HF.p1.y = D * 0.6;
     // Bodennebel
     const g = THREE.MathUtils.clamp(this.ground, 0, 1.2);
-    HF.p0.x = g > 0.005 ? 0.045 * g : 0;
+    HF.p0.x = g > 0.005 ? 0.04 * g : 0;
     HF.p0.y = 6 + 10 * g;
     HF.p0.z = this.y0;
-    HF.p1.w = 0.55 + 0.15 * g;
+    HF.p1.w = 0.5 + 0.12 * g;
     HF.p2.w = this.windAng;
     HF.p3.w = g;
     // Streulicht zur Sonne (nur bei sichtbarer Sonne)

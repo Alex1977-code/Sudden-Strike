@@ -244,7 +244,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_us_rifle', 'ww2_us_rifle', 'ww2_us_bazooka'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_gmc', RU: 'ww2_opel' }, crew: { UA: 'ww2_us_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_us_rifle', 'ww2_uk_rifle', 'ww2_us_bar', 'ww2_uk_bren'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1.15, veh: 1.25 } }, // Ausgleich nach KI-gegen-KI-Läufen (Alliierte 4/4)
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1.05, veh: 1.08 } }, // Ausgleich nach KI-gegen-KI-Läufen (siehe orchestrator/v3/r3/bericht.md)
     map: { style: 'ww2_west' },
   },
   // ======================================================================== WK2 Ostfront
@@ -287,7 +287,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_su_rifle', 'ww2_su_rifle', 'ww2_su_ptrd'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_zis_truck', RU: 'ww2_opel' }, crew: { UA: 'ww2_su_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_su_rifle', 'ww2_su_dp28'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1.08, veh: 1.11 } }, // Ausgleich nach KI-gegen-KI-Läufen (ohne: Rote Armee 4/5; ×1,1/×1,15: Wehrmacht 3/3; ×1,05/×1,07: Rote Armee 2/2)
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1, veh: 1 } }, // nach dem KI-Taktausgleich ohne Zuschlag (siehe orchestrator/v3/r3/bericht.md)
     map: { style: 'ww2_east' },
   },
   // ======================================================================== WK2 Nordafrika
@@ -330,7 +330,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_uk_rifle', 'ww2_uk_rifle', 'ww2_uk_piat'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_bedford', RU: 'ww2_opel' }, crew: { UA: 'ww2_uk_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_uk_rifle', 'ww2_uk_bren'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1.05, veh: 1.05 }, RU: { inf: 1, veh: 1 } }, // Ausgleich nach KI-gegen-KI-Läufen (ohne: Afrikakorps 3/3; 2 Sherman + ×1,15/×1,25: 8. Armee 4/4)
+    para: null, hp: {}, teamHp: { UA: { inf: 1.1, veh: 1.12 }, RU: { inf: 1, veh: 1 } }, // Ausgleich nach KI-gegen-KI-Läufen (siehe orchestrator/v3/r3/bericht.md)
     map: { style: 'ww2_africa' },
   },
   // ======================================================================== Afghanistan ISAF
@@ -374,7 +374,7 @@ export const ERA_PAIRINGS = {
     supply: { UA: 'af_bw_truck', RU: 'af_tal_ural' }, crew: { UA: 'af_bw_crew', RU: 'af_tal_crew' },
     rifles: { UA: ['af_bw_rifle', 'af_bw_mg'], RU: ['af_tal_fighter', 'af_tal_pkm'] },
     // Asymmetrie-Ausgleich (Gelände-/Ortskenntnis, Masse): Aufständische zäher, wirksamer und mit mehr Nachschub
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.9 }, RU: { inf: 1.7, veh: 1.5 } }, teamDmg: { RU: 1.35 }, reinfMul: { RU: 1.4 },
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.9 }, RU: { inf: 1.75, veh: 1.55 } }, teamDmg: { RU: 1.4 }, reinfMul: { RU: 1.4 },
     map: { style: 'afghan' },
   },
   // ======================================================================== Afghanistan 1980er
