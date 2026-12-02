@@ -166,14 +166,15 @@ function holedWall(c, p, mat, len, H, t, o) {
     const a = T[Math.max(0, j - 1)], b = T[Math.min(n - 1, j)], lo = Math.min(a, b), hi = Math.max(a, b);
     P.push(Math.max(lo, hi - rnd() * 0.3));
   }
-  // V4-FIX: Pfeiler greifen 1,5 cm in die Brüstungs-/Sturzfelder (gleiche Flucht). Vorher stießen die Quader-Vorderflächen
-  // bündig aneinander (T-Stöße mit unterschiedlichen Ringhöhen) → Haarrisse, durch die die besonnten Stirnflächen als feines,
-  // flimmerndes Punkt-/Linienraster an jeder Quadergrenze durchschienen (Pawlow-Haus, Ruinen). Die Überlappung ist
-  // unsichtbar: gleiche Ebene, gleiches Material, gleiche (aus der Hausposition berechnete) UVs.
+  // V4-FIX: Vorher stießen Pfeiler und Brüstungs-/Sturzfelder bündig aneinander; die verdeckten Stirnflächen beider Quader lagen
+  // mit ihrer Vorderkante exakt in der Wandflucht → Tiefen-Gleichstand (z-fighting) entlang jeder Quadergrenze: feines, je nach
+  // Blickwinkel flimmerndes Linien-/Punktraster (Pawlow-Haus, alle Ruinen aus holedWall). Jetzt greifen die Pfeiler 1,5 cm in
+  // die Felder und sind 3 mm je Seite dicker → die Stirnflächen der Felder liegen vollständig im Pfeiler, die der Pfeiler beginnen
+  // 3 mm vor der Feldfläche (eindeutiger Tiefenabstand statt Gleichstand; 3-mm-Stufe ist aus jeder Zoomstufe unter einem Pixel).
   const ov = 0.015;
   for (let i = 0; i <= n; i++) { // Pfeiler
     const x0 = i === 0 ? -len / 2 : -len / 2 + i * st - (st - ww) / 2 - ov, x1 = i === n ? len / 2 : -len / 2 + i * st + (st - ww) / 2 + ov, pw = x1 - x0;
-    if (pw > 0.05 + 2 * ov) TB(p, pw, P[i], t, mat, (x0 + x1) / 2, P[i] / 2, 0, 0, o.s || 3);
+    if (pw > 0.05 + 2 * ov) TB(p, pw, P[i], t + 0.006, mat, (x0 + x1) / 2, P[i] / 2, 0, 0, o.s || 3);
   }
   const ts = t;
   for (let i = 0; i < n; i++) { // Brüstungen/Stürze je Feld bis zur Höhe des niedrigeren Nachbarpfeilers
