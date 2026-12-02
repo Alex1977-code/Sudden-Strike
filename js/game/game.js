@@ -76,6 +76,7 @@ import { batchHouses } from './housebatch.js'; // V3-R2: Gebäude je Viertel zus
 import { UnitLod } from './unitlod.js'; // V3-R2: Fernform-Umschaltung Fahrzeuge (Niedrig/Mittel)
 import { setTextureQuality } from '../engine/textures.js'; // V4-BLD: Auflösung/Normalenkarten der Gebäudetexturen je Qualitätsstufe
 import { TelegraphLines } from './poles.js'; // V5-OBJ
+import { setFortTerrain, setFortWeather } from './fortworks.js'; // V5-T7b
 
 export const TEAMS = ['UA', 'RU'];
 export const otherTeam = (t) => (t === 'UA' ? 'RU' : t === 'RU' ? 'UA' : null);
@@ -190,11 +191,13 @@ export class Game {
     this.pathfinder = new GamePathfinder(this.terrain);
     this.world = new THREE.Group();
     this.world.add(this.terrain.buildMesh());
+    setFortTerrain(this.terrain); // V5-T7b: Erdanschüttung der Betonwerke in Geländefarbe auslaufen lassen (nur Optik)
     this.scene.add(this.world);
     this.gr.setEnvironment({ ...(mission.env || {}), palette: this.terrain.palette || null }); // V5-T9: Palette für den Farb-Look (Wüste)
     this.effects = new Effects(this.scene, this.terrain, q, this.audio);
     this.weather = new Weather(this); // V3-W: Wetter & Tageszeit (mission.weather / mission.time)
     this.effects.weather = this.weather; // Effekte lesen nightF (Gischt nachts abdunkeln)
+    setFortWeather(this.weather.wxU); // V5-T7b: Erdanschüttung reagiert auf Nässe/Schneefall wie das Gelände
     this.tracks = new Tracks(this); // V5-TRACK
     this.combat = new Combat(this);
     this.logi = new Logistics(this);

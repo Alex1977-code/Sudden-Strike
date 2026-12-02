@@ -2875,7 +2875,8 @@ export function buildModel(type, side, season, quality) {
   // V3-R2: Niedrig (Handy): Kleinteile (Hüllkugel < 0,8 m, z. B. Blenden, Luken, Antennenfüße) werfen keinen Echtzeitschatten
   if (quality === 'low' && !legacy) { r.root.updateMatrixWorld(true); r.root.traverse((o) => { if (!o.isMesh || !o.castShadow) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() < 0.8) o.castShadow = false; }); }
   // Kontaktschatten für Boden-Einheiten und Strukturen
-  if (!NO_BLOB.has(type.model) && !type.cp) {
+  // V5-T7b: Betonwerke (fortworks.js) ohne Kontaktschatten – der Blob deckte die ganze Erdanschüttung als dunkle Scheibe ab
+  if (!NO_BLOB.has(type.model) && !type.cp && !r.root.userData.fortKind) {
     const bb = footprint(r.root, TURRET_SKIP.has(type.model) ? r.turret : null);
     const s = r.root.scale.x || 1;
     const sx = Math.min(80, bb.max.x - bb.min.x) / 1, sz = Math.min(80, bb.max.z - bb.min.z);

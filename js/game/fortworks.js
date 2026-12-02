@@ -6,8 +6,13 @@
 // - zerstörter Zustand: fortRuin() – geborstener Betonstumpf, verkantete Deckenschollen, Bewehrungseisen, Ruß
 // Je Modell höchstens 4 Materialien (Beton, Erde, Stahl, Dunkel) → 4 Draw Calls; Geometrie je Typ gecacht.
 // Farben nach Leitbild (V5 Nachtrag 2): erdig, gedeckt, verwittert. Kein Sim-Zufall (nur mkRand/Hash).
+// V5-T7b: Die Erdanschüttung geht ohne Kante in den Boden über: Vertex-Gewicht aTer (0 = eigene Erdfarbe, 1 = Geländefarbe
+// an dieser Weltstelle aus der Gelände-Farbkarte, mit demselben Farbrauschen wie der Geländeshader). Nackte Erde nur direkt
+// am Beton (ausgefranst), außen Grasnarbe in Bodenfarbe; flacher Anlauf (Schürze) und unregelmäßige Kontur statt Scheibe.
+// Materialien zusätzlich mit Nebel-des-Krieges-Abdunklung wie Gelände/Häuser (sonst hebt sich der Hügel im Nebel ab).
 import * as THREE from 'three';
 import { normalFromCanvas } from '../engine/textures.js';
+import { applyFow } from '../engine/fow.js'; // V5-T7b
 
 const PI = Math.PI;
 export function mkRand(seed) { let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
@@ -56,7 +61,7 @@ class GB {
       }
       pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
     }
-    const nor = new Float32Array(P.length), uv = new Float32Array(n * 2), col = new Float32Array(P.length);
+    const nor = new Float32Array(P.length), uv = new Float32Array(n * 2), col = new Float32Array(P.length), ter = new Float32Array(n), terH = new Float32Array(n);
     const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
     for (let t = 0; t < n / 3; t++) {
       const i = t * 9;
@@ -70,6 +75,8 @@ class GB {
         if (ay >= ax && ay >= az) { uv[j * 2] = x / uvS; uv[j * 2 + 1] = z / uvS; } else if (ax >= az) { uv[j * 2] = z / uvS; uv[j * 2 + 1] = y / uvS; } else { uv[j * 2] = x / uvS; uv[j * 2 + 1] = y / uvS; }
         const c = o.color ? o.color(x, y, z, N.x, N.y, N.z) : [1, 1, 1];
         col[j * 3] = c[0]; col[j * 3 + 1] = c[1]; col[j * 3 + 2] = c[2];
+        ter[j] = o.ter ? o.ter(x, y, z, N.x, N.y, N.z) : -1; // V5-T7b: -1 = Beton/Stahl (kein Geländeübergang)
+        terH[j] = Math.max(0, y); // V5-T7b: Höhe über dem Fuß → Bodenfarbe oben unschärfer (keine Wege-/Spurlinien auf dem Hügel)
       }
     }
     const g = new THREE.BufferGeometry();
@@ -77,6 +84,8 @@ class GB {
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aTer', new THREE.BufferAttribute(ter, 1));
+    g.setAttribute('aTerH', new THREE.BufferAttribute(terH, 1));
     if (o.smooth) smoothNormals(g, o.smooth);
     g.computeBoundingBox(); g.computeBoundingSphere();
     return g;
@@ -174,6 +183,71 @@ function avgLin(c) {
   for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) { const v = d[i + j] / 255; s[j] += v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }
   return s.map((v) => v / 64);
 }
+// V5-T7b: Gelände-Farbkarte für den Übergang der Erdanschüttung (gemeinsame Uniforms, je Mission über setFortTerrain gesetzt)
+export const fortTerrain = { uTerrMap: { value: null }, uTerrSize: { value: 240 }, uTerrOn: { value: 0 }, uTerrSnow: { value: 0 }, uTerrBump: { value: 0 }, uFtWx: { value: new THREE.Vector4() } };
+// Wetter (nass/Matsch/Schneefall) wie im Geländeshader (weather.js TERRAIN_PATCH), damit der Hügel bei Regen/Schnee nicht heller bleibt
+export function setFortWeather(wxU) { if (wxU && wxU.value) fortTerrain.uFtWx.value = wxU.value; }
+export function setFortTerrain(t) {
+  fortTerrain.uTerrMap.value = t?.colorMap || null;
+  fortTerrain.uTerrSize.value = t?.size || 240;
+  fortTerrain.uTerrOn.value = t?.colorMap ? 1 : 0;
+  fortTerrain.uTerrSnow.value = t && (t.palette === 'winter' || t.season === 'winter') ? 1 : 0;
+  fortTerrain.uFtWx.value = new THREE.Vector4(); // bis setFortWeather: trocken
+  fortTerrain.uTerrBump.value = t?.qcfg?.bump ? 1 : 0; // Mikro-Relief wie der Geländeshader (Stufe hoch)
+}
+// Shader-Patch: Erde (aTer ≥ 0) → Geländefarbe nach Gewicht; Normalenkarte zum Rand hin aus (Gelände hat keine)
+function terrBlend(mat) {
+  applyFow(mat);
+  const ob = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    ob(sh, r);
+    Object.assign(sh.uniforms, fortTerrain);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTer;\nattribute float aTerH;\nvarying float vTer;\nvarying float vTerH;\nvarying vec3 vTerN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTer = aTer;\nvTerH = aTerH;\nvTerN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTer;\nvarying float vTerH;\nvarying vec3 vTerN;\nuniform sampler2D uTerrMap; uniform float uTerrSize; uniform float uTerrOn; uniform float uTerrSnow; uniform float uTerrBump; uniform vec4 uFtWx;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // Abtastung/Ableitungen außerhalb der Verzweigung (sonst undefinierte Mip-Stufe → flache Durchschnittsfarbe)
+        vec2 tp = vFowWorld.xz;
+        vec4 tt = texture2D(uTerrMap, clamp((tp + uTerrSize * 0.5) / uTerrSize, 0.0, 1.0), clamp(vTerH * 2.6 - 0.2 + (1.0 - normalize(vTerN).y) * 5.0, 0.0, 5.5)); // steile Flanken: unscharf statt senkrecht gestreckter Bodenmuster
+        float tfpx = length(fwidth(tp)), thf = 1.0 - smoothstep(0.12, 0.45, tfpx);
+        if (uTerrOn > 0.5 && vTer >= 0.0) {
+          float t1 = fNoise(tp * 0.045 + 13.0), t2 = fNoise(tp * 0.31 + 7.1), t3 = fNoise(tp * 2.6 - 3.3);
+          vec3 tc = tt.rgb * (0.91 + 0.16 * t1) * (1.0 + (t2 - 0.5) * 0.12) * (1.0 + (t3 - 0.5) * 0.16 * thf * (0.4 + 0.6 * tt.a));
+          // Grashalme (aTer > 1): Bodenfarbe Richtung frisches Gras, im Winter trockene Halme
+          if (vTer > 1.0) tc = mix(tc * vec3(0.9, 1.1, 0.78), vec3(0.3, 0.22, 0.11), uTerrSnow) * (0.85 + 0.4 * (vTer - 1.0));
+          // Winter: am Beton nur schmutziger Schnee statt dunkler Erdring
+          diffuseColor.rgb = mix(diffuseColor.rgb, tc * vec3(0.78, 0.76, 0.74), uTerrSnow * 0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, tc, clamp(vTer, 0.0, 1.0));
+          // Wetter wie Gelände: Nässe/Matsch dunkler, Schneefall deckt flache Stellen
+          float wxA = fNoise(tp * 0.06 + 3.7) * 0.6 + fNoise(tp * 0.19 + 9.1) * 0.4;
+          diffuseColor.rgb *= 1.0 - 0.26 * uFtWx.x - 0.10 * uFtWx.y;
+          float wxCh = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) - min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.125, 0.07) * (0.8 + 0.5 * wxA), 0.5 * uFtWx.y * smoothstep(0.012, 0.05, wxCh));
+          float wxS = uFtWx.z * smoothstep(0.6, 0.95, normalize(vTerN).y) * (0.75 + 0.25 * wxA);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.83, 0.88), wxS * 0.62);
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vTer >= 0.0) roughnessFactor = mix(roughnessFactor, 0.7, uFtWx.x * 0.6);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (vTer > 0.0) {
+          // Geländeteil: keine Erd-Normalenkarte, dafür dasselbe Mikro-Relief wie der Geländeshader (fow.js, terrain+bump)
+          vec3 tn = nonPerturbedNormal;
+          float tfade = uTerrBump * (1.0 - smoothstep(0.18, 0.9, tfpx)) * tt.a;
+          if (tfade > 0.01) {
+            const float e = 0.15;
+            vec2 q1 = tp * 0.85; float a = fNoise(q1);
+            vec2 gg = vec2(fNoise(q1 + vec2(e, 0.0)) - a, fNoise(q1 + vec2(0.0, e)) - a) * (0.85 / e) * 0.22;
+            vec2 q2 = tp * 3.1 + 17.0; float b = fNoise(q2);
+            gg += vec2(fNoise(q2 + vec2(e, 0.0)) - b, fNoise(q2 + vec2(0.0, e)) - b) * (3.1 / e) * 0.035 * (1.0 - smoothstep(0.08, 0.3, tfpx));
+            vec3 wn = normalize(normalize(vTerN) - vec3(gg.x, 0.0, gg.y) * tfade);
+            tn = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+          }
+          normal = normalize(mix(normal, tn, clamp(vTer, 0.0, 1.0)));
+        }`);
+  };
+  mat.customProgramCacheKey = () => key + 'FT1';
+  return mat;
+}
 function texOf(c, srgb = true) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; }
 const _mats = new Map();
 export function fortMats(quality = 'high') {
@@ -186,11 +260,12 @@ export function fortMats(quality = 'high') {
     _tex.earthTint = avgLin(ec).map((v, i) => v / Math.max(0.02, avgLin(cc)[i])); // für loMerge: Erdton trotz Betontextur
   }
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
+  // V5-T7b: Beton (niedrig: inkl. Erde) und Erde mit Geländeübergang, Erde mit der Rauheit des Geländes (0,93)
   const M = {
-    conc: std({ map: _tex.conc, roughness: 0.96, ...(lo ? {} : { normalMap: _tex.concN, normalScale: new THREE.Vector2(0.7, 0.7) }) }),
-    earth: std({ map: _tex.earth, roughness: 1, ...(lo ? {} : { normalMap: _tex.earthN, normalScale: new THREE.Vector2(0.9, 0.9) }) }),
-    steel: std({ map: _tex.steel, roughness: 0.62, metalness: 0.35 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x14120f, roughness: 1 }),
+    conc: terrBlend(std({ map: _tex.conc, roughness: 0.96, ...(lo ? {} : { normalMap: _tex.concN, normalScale: new THREE.Vector2(0.7, 0.7) }) })),
+    earth: terrBlend(std({ map: _tex.earth, roughness: 0.93, ...(lo ? {} : { normalMap: _tex.earthN, normalScale: new THREE.Vector2(0.9, 0.9) }) })),
+    steel: applyFow(std({ map: _tex.steel, roughness: 0.62, metalness: 0.35 })),
+    dark: applyFow(new THREE.MeshStandardMaterial({ color: 0x14120f, roughness: 1 })),
   };
   _mats.set(key, M);
   return M;
@@ -226,25 +301,124 @@ function earthColor(seed, burnt = 0) {
 const steelColor = (seed, burnt = 0) => (x, y, z) => { const r = vnoise(x * 1.5, y * 1.5, z * 1.5, seed) * 0.5 + 0.5; return mix(mix([0.36, 0.36, 0.33], [0.42, 0.3, 0.22], r * 0.5), SOOT, burnt * 0.6); };
 
 // Erdanschüttung: elliptischer, verbeulter Hügel (Ringe mit Radialrauschen), Zentrum (cx,cz), Halbachsen ax/az, Höhe h
-function mound(gb, cx, cz, ax, az, h, seed, { n = 18, rings = 5, flat = 0.35, cut = null, fh = 3 } = {}) {
+// V5-T7b: mehr Umrisspunkte, stärker unregelmäßige Kontur (zwei Rauschfrequenzen) und flache Schürze (Anlauf) außen,
+// damit kein harter Knick/Rand am Boden entsteht; die Schürze trägt im Shader die Geländefarbe
+function mound(gb, cx, cz, ax, az, h, seed, { n = 18, rings = 5, flat = 0.35, cut = null, fh = 3, apron = 2.2 } = {}) {
   const R = [];
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings, rr = 1 - t * (1 - flat) - (i === rings ? 0 : 0), y = h * Math.sin(t * PI / 2) ** 1.4;
+  n = Math.max(n, 30);
+  for (let i = -1; i <= rings; i++) {
+    const t = Math.max(0, i) / rings, rr = i < 0 ? 1 + apron / Math.max(ax, az) : 1 - t * (1 - flat);
+    const y = i < 0 ? -0.3 : i === 0 ? Math.min(0.22, h * 0.07) : h * Math.sin(t * PI / 2) ** 1.4; // Schürze -0,3 (Kennung für conformFort)
+    const amp = i <= 0 ? 0.26 : 0.17;
     const pts = [];
     for (let j = 0; j < n; j++) {
-      const a = j / n * PI * 2, k = 1 + 0.16 * vnoise(Math.cos(a) * 2 + i * 0.3, Math.sin(a) * 2, i * 0.7, seed);
-      let px = cx + Math.cos(a) * ax * rr * (i === rings ? flat / Math.max(flat, 1e-3) : 1) * k, pz = cz + Math.sin(a) * az * rr * k;
+      const a = j / n * PI * 2, ii = Math.max(0, i);
+      const k = 1 + amp * vnoise(Math.cos(a) * 2 + ii * 0.3, Math.sin(a) * 2, ii * 0.7, seed) + 0.08 * vnoise(Math.cos(a) * 5.5, Math.sin(a) * 5.5, ii * 0.5 + 3, seed + 11);
+      let px = cx + Math.cos(a) * ax * rr * k, pz = cz + Math.sin(a) * az * rr * k;
       if (i === rings) { px = cx + Math.cos(a) * ax * flat * k; pz = cz + Math.sin(a) * az * flat * k; }
       // Front frei lassen: Punkte vor der Linie z = cut (Stirnwand) hinter die Wand ziehen; neben der Wand fällt die
       // Anschüttung seitlich ab (Böschung neben den Flügelmauern)
-      let dy = i === 0 ? -0.15 : 0;
-      if (cut !== null && pz > cut - 0.1) { pz = cut - 0.1 - (pz - cut) * 0.08; dy -= y * 0.85 * smooth(fh, fh + 2.6, Math.abs(px - cx)); }
+      let dy = 0;
+      if (cut !== null && pz > cut - 0.1) { pz = cut - 0.1 - (pz - cut) * 0.08; dy -= Math.max(0, y) * 0.85 * smooth(fh, fh + 2.6, Math.abs(px - cx)); }
       pts.push([px, pz, dy]);
     }
-    R.push({ y: i === 0 ? -0.1 : y, pts, dome: i === rings ? h * 0.06 : 0 });
+    R.push({ y, pts, dome: i === rings ? h * 0.06 : 0 });
   }
   loft(gb, R, { cx, cz });
 }
+// V5-T7b: Gewicht Geländefarbe (0..1) je Erd-Vertex. Kuppel: nackte Erde nur im schmalen, ausgefransten Saum am Kragen
+const terCup = (Rc, seed) => (x, y, z) => {
+  const a = Math.atan2(z, x), d = Math.hypot(x, z) - Rc;
+  const nz = vnoise(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 5, seed) * 0.55 + vnoise(x * 0.9, 1, z * 0.9, seed + 4) * 0.35;
+  return smooth(0.15, 1.7, d + nz);
+};
+// Kasematte/Bunker: ausgetretene Erde vor der Stirnwand (läuft nach vorn aus), am Eingang hinten; Flanken mit Grasnarbe
+const terBox = (C) => (x, y, z, nx, ny) => {
+  const { w, d } = C, hz = d / 2, zf = hz;
+  const nz = vnoise(x * 0.55, 2, z * 0.55, C.seed) * 0.8 + vnoise(x * 1.6, 3, z * 1.6, C.seed + 2) * 0.3;
+  const front = smooth(-1.8, -0.5, z - zf + nz * 0.5) * (1 - smooth(1.2, 3.4, z - zf + nz)) * (1 - smooth(w / 2 + 0.8, w / 2 + 3.2, Math.abs(x) + nz));
+  const door = 1 - smooth(1.0, 2.8, Math.hypot(x + w / 2 - 1.3, z + hz + 1.4) + nz);
+  return 1 - Math.max(front, door);
+};
+// V5-T7b: Grasbüschel auf der Anschüttung (nur Stufe hoch/mittel; Gelände hat auf „niedrig“ auch keine Halme). Halme liegen im
+// Erd-Mesh (kein zusätzlicher Draw Call), aTer = 1 + Helligkeit → Shader färbt sie aus der Bodenfarbe
+function tufts(G, seed, ter, dens = 1.6) {
+  const P = G.earth.p, r = mkRand(seed * 31 + 9), B = new GB();
+  for (let t = 0; t + 8 < P.length; t += 9) {
+    const ax = P[t], ay = P[t + 1], az = P[t + 2], ux = P[t + 3] - ax, uy = P[t + 4] - ay, uz = P[t + 5] - az, vx = P[t + 6] - ax, vy = P[t + 7] - ay, vz = P[t + 8] - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, A2 = Math.hypot(nx, ny, nz);
+    if (A2 < 1e-6) continue;
+    const up = Math.abs(ny) / A2;
+    if (up < 0.6) continue;
+    let cnt = A2 * 0.5 * dens;
+    while (cnt > 0) {
+      if (cnt < 1 && r() > cnt) break;
+      cnt -= 1;
+      let a = r(), b = r(); if (a + b > 1) { a = 1 - a; b = 1 - b; }
+      const x = ax + ux * a + vx * b, y = ay + uy * a + vy * b, z = az + uz * a + vz * b;
+      if (ter(x, y, z, 0, up, 0) < 0.55 + 0.3 * r()) continue;
+      for (let k = 0; k < 3; k++) {
+        const ang = r() * PI * 2, hg = 0.2 + r() * 0.24, wd = 0.035 + r() * 0.03, ln = (r() - 0.5) * 0.18;
+        const ca = Math.cos(ang), sa = Math.sin(ang), ox = x + (r() - 0.5) * 0.16, oz = z + (r() - 0.5) * 0.16;
+        const p0 = [ox - ca * wd, y - 0.08, oz - sa * wd], p1 = [ox + ca * wd, y - 0.08, oz + sa * wd], p2 = [ox - sa * ln, y + hg, oz + ca * ln];
+        B.tri(p0, p1, p2); B.tri(p1, p0, p2);
+      }
+    }
+  }
+  if (!B.p.length) return null;
+  const g = B.build({ seed, ter: (x, y, z) => 1 + (vnoise(x * 2.3, y * 4, z * 2.3, seed + 21) * 0.5 + 0.5) });
+  const n = g.attributes.normal.array; for (let i = 0; i < n.length; i += 3) { n[i] = 0; n[i + 1] = 1; n[i + 2] = 0; }
+  return g;
+}
+// V5-T7b: Erd-Vertices einer platzierten Einheit an das Gelände anlehnen (Hügelfuß folgt dem Hang, kein Schweben/Einsinken
+// am Rand), Normalen am Fuß Richtung Geländenormale. Geometrie je Instanz geklont (Cache bleibt unverändert). Nur Optik.
+const _cv = new THREE.Vector3(), _cn = new THREE.Vector3(), _cq = new THREE.Quaternion();
+export function conformFort(root, terrain) {
+  if (!root || !terrain || typeof terrain.height !== 'function') return;
+  root.updateMatrixWorld(true);
+  const base = root.position.y;
+  _cq.copy(root.quaternion).invert();
+  for (const o of root.children) {
+    if (!o.isMesh || !o.geometry?.attributes?.aTer) continue;
+    const g = o.geometry.clone(), P = g.attributes.position, T = g.attributes.aTer, N = g.attributes.normal;
+    let any = false;
+    for (let i = 0; i < P.count; i++) {
+      if (T.getX(i) < 0) continue;
+      const y = P.getY(i), apron = y < -0.2, f = apron ? 1 : 1 - smooth(-0.15, 1.7, y);
+      _cv.set(P.getX(i), y, P.getZ(i)).applyMatrix4(o.matrixWorld);
+      if (f <= 0.001) {
+        // höher liegende Teile: eigene Form behalten, aber um die Geländeneigung kippen (sonst heller/dunkler als der Hang)
+        if (terrain.normal) {
+          terrain.normal(_cv.x, _cv.z, _cn); _cn.applyQuaternion(_cq);
+          const nx = N.getX(i) + _cn.x, ny = N.getY(i) + _cn.y - 1, nz = N.getZ(i) + _cn.z, L = Math.hypot(nx, ny, nz) || 1;
+          N.setXYZ(i, nx / L, ny / L, nz / L); any = true;
+        }
+        continue;
+      }
+      const dy = Math.max(-1.5, Math.min(1.5, terrain.height(_cv.x, _cv.z) - base));
+      // Schürzenrand knapp unter der Geländeoberfläche, mit Geländenormale → kein Licht-/Kantensprung am Übergang
+      P.setY(i, apron ? dy - 0.05 : y + dy * f);
+      if (terrain.normal) {
+        terrain.normal(_cv.x, _cv.z, _cn); _cn.applyQuaternion(_cq);
+        // Fuß: Richtung Geländenormale; sonst eigene Normale um die Geländeneigung gekippt
+        const k = apron ? 1 : f * 0.85, ox = N.getX(i) + _cn.x, oy = N.getY(i) + _cn.y - 1, oz = N.getZ(i) + _cn.z, oL = Math.hypot(ox, oy, oz) || 1;
+        const nx = ox / oL + (_cn.x - ox / oL) * k, ny = oy / oL + (_cn.y - oy / oL) * k, nz = oz / oL + (_cn.z - oz / oL) * k, L = Math.hypot(nx, ny, nz) || 1;
+        N.setXYZ(i, nx / L, ny / L, nz / L);
+      }
+      any = true;
+    }
+    if (!any) { g.dispose(); continue; }
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    g.userData.fortOwn = true;
+    if (root.userData.ruin) o.geometry.dispose(); // Ruinen-Geometrie ist nicht gecacht
+    o.geometry = g;
+  }
+}
+// Ruine: verbrannte, aufgerissene Erde innen, zum Rand hin Geländefarbe
+const terRuin = (cx, cz, ax, az, seed) => (x, y, z) => {
+  const q = Math.hypot(x / ax, (z - cz) / az), nz = vnoise(x * 0.5, 4, z * 0.5, seed) * 0.12;
+  return smooth(0.62, 1.02, q + nz);
+};
 
 // Schießscharte in der Stirnwand (z = zf, nach +z), Mitte (sx, sy), Öffnung w×h, Laibungstiefe dep
 function embrasure(G, sx, sy, zf, w, h, dep, gun = true) {
@@ -286,7 +460,7 @@ function concat(list) {
   list = list.filter(Boolean);
   if (list.length < 2) return list[0] || null;
   const g = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'uv', 'color']) {
+  for (const k of ['position', 'normal', 'uv', 'color', 'aTer', 'aTerH']) { // V5-T7b: aTer/aTerH
     const n = list.reduce((a, q) => a + q.attributes[k].array.length, 0), arr = new Float32Array(n);
     let o = 0; for (const q of list) { arr.set(q.attributes[k].array, o); o += q.attributes[k].array.length; }
     g.setAttribute(k, new THREE.BufferAttribute(arr, list[0].attributes[k].itemSize));
@@ -304,14 +478,14 @@ function loMerge(geos, q) {
   for (let i = 0; i < c.length; i += 3) for (let j = 0; j < 3; j++) c[i + j] = Math.min(1, c[i + j] * t[j]);
   return { ...geos, conc: concat([geos.conc, geos.earth]), earth: null };
 }
-function finish(G, seed, { streaks = [], burnt = 0, jit = 0.07 } = {}) {
+function finish(G, seed, { streaks = [], burnt = 0, jit = 0.07, ter = null, grass = false } = {}) {
   const conc = G.conc.p.length ? G.conc.build({ jit, freq: 0.9, seed, uv: 3, color: concColor(seed, streaks, burnt), ground: true }) : null;
   // Stahl: dunkles Grau × Betontextur (wirkt wie verwitterter Stahl), Dunkles: fast schwarz
   const steel = G.steel.p.length ? G.steel.build({ jit: 0.01, seed: seed + 2, uv: 1.5, color: (x, y, z) => steelColor(seed, burnt)(x, y, z).map((v) => v * 0.8) }) : null;
   const dark = G.dark.p.length ? G.dark.build({ seed, color: DARKC }) : null;
   return {
     conc: concat([conc, steel, dark]),
-    earth: G.earth.p.length ? G.earth.build({ jit: 0.12, freq: 0.5, seed: seed + 1, uv: 3, color: earthColor(seed, burnt), smooth: 0.2 }) : null,
+    earth: G.earth.p.length ? concat([G.earth.build({ jit: 0.12, freq: 0.5, seed: seed + 1, uv: 3, color: earthColor(seed, burnt), smooth: 0.2, ter: ter || (() => 1) }), grass && ter ? tufts(G, seed, ter) : null]) : null,
   };
 }
 
@@ -333,7 +507,7 @@ export function fortModel(kind, quality = 'high') {
       G.dark.addGeo(new THREE.CylinderGeometry(R + 0.1, R + 0.1, 0.06, 20), new THREE.Matrix4().makeTranslation(0, 0.64, 0));
       // Erdanschüttung ringsum (flach, verbeult), Kragen ragt knapp heraus
       mound(G.earth, 0, 0, Rc + (big ? 4.5 : 2.6), Rc + (big ? 4.2 : 2.4), 0.45, seed, { n: 20, rings: 3, flat: 0.72 });
-      geos = loMerge(finish(G, seed, { jit: 0.05 }), quality);
+      geos = loMerge(finish(G, seed, { jit: 0.05, ter: terCup(Rc, seed), grass: !isLo(quality) }), quality);
       // Turm (Stahlkuppel, Rohre/Scharten)
       const T = new GB();
       const prof = big ? [[R, 0], [R * 0.99, R * 0.12], [R * 0.93, R * 0.24], [R * 0.78, R * 0.34], [R * 0.5, R * 0.41], [0.001, R * 0.44]]
@@ -377,7 +551,7 @@ export function fortModel(kind, quality = 'high') {
     // Erdkeil vor der Stirnwand (Fuß), unregelmäßig
     mound(G.earth, 0, zf + 1.2, w / 2 + 1.2, 1.4, 0.55, C.seed + 3, { n: 16, rings: 2, flat: 0.35 });
     const streaks = C.emb.map((x) => ({ x, w: 0.9, y: h * 0.5 - 0.3 }));
-    geos = loMerge(finish(G, C.seed, { streaks, jit: 0.08 }), quality);
+    geos = loMerge(finish(G, C.seed, { streaks, jit: 0.08, ter: terBox(C), grass: !isLo(quality) }), quality);
     _geo.set(key, geos);
   }
   meshes(root, geos, M);
@@ -428,7 +602,7 @@ export function fortRuin(kind, seed = 1, quality = 'high') {
   }
   // aufgerissene, verbrannte Erde ringsum
   mound(G.earth, 0, cup ? 0 : -0.5, w / 2 + 3.4, d / 2 + 3.2, cup ? 0.35 : h * 0.55, seed, { n: 18, rings: 3, flat: 0.5, cut: cup ? null : d / 2 - 0.3, fh: w / 2 });
-  const geos = loMerge(finish(G, (seed % 997) + 3, { burnt: 0.9, jit: 0.12 }), quality);
+  const geos = loMerge(finish(G, (seed % 997) + 3, { burnt: 0.9, jit: 0.12, ter: terRuin(0, cup ? 0 : -0.5, w / 2 + 3.4, d / 2 + 3.2, seed) }), quality);
   meshes(root, geos, M);
   root.userData.ruin = true;
   return root;

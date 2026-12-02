@@ -647,7 +647,18 @@ export class Effects {
     this.tracers.push(m);
   }
   marker(x, z, color = 0x46c46b, dur = 0.8, r = 1.5) {
-    const geo = new THREE.RingGeometry(r * (r > 3 ? 0.93 : 0.82), r, 40); // V5-END: dünner Ring (vorher 0,75·r – Zielmarkierungen wirkten wie die alte dicke Auswahl)
+    let geo = new THREE.RingGeometry(r * (r > 3 ? 0.93 : 0.82), r, 40); // V5-END: dünner Ring (vorher 0,75·r – Zielmarkierungen wirkten wie die alte dicke Auswahl)
+    if (r > 3) {
+      // V5-T7b: große Ziel-/Werkmarker als vier dünne Eckbögen (wie die Auswahlklammern) statt geschlossenem Kreis –
+      // um Kuppeln/Bunker las sich der volle Ring wieder als „runder Deckel“
+      geo.dispose();
+      const pos = [], idx = [];
+      for (let k = 0; k < 4; k++) {
+        const q = new THREE.RingGeometry(r * 0.94, r, 8, 1, k * Math.PI / 2 + Math.PI / 4 - 0.38, 0.76);
+        const o = pos.length / 3; pos.push(...q.attributes.position.array); for (const v of q.index.array) idx.push(o + v); q.dispose();
+      }
+      geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+    }
     geo.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }));
     m.position.set(x, this.terrain.surface(x, z) + 0.2, z);

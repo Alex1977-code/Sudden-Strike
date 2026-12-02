@@ -4,7 +4,7 @@ import { UNIT_TYPES } from './unitTypes.js';
 import { buildModel, house as houseModel, rubble, wreckify } from './models.js';
 import { angleDiff, clamp, vrand as rand, vrandom, srand, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 import { initTactical } from './tactics.js';
-import { fortRuin } from './fortworks.js'; // V5-EMAEL
+import { fortRuin, conformFort } from './fortworks.js'; // V5-EMAEL; V5-T7b: conformFort
 
 let NEXT_ID = 1;
 // Je Mission ab 1 zählen (game.load): Häuser/Punkte bekommen auf Host und Online-Clients dieselben ids
@@ -134,6 +134,7 @@ export class Unit {
       this.root.matrixAutoUpdate = false;
       this.root.updateMatrix();
     }
+    if (this.root.userData.fortKind) conformFort(this.root, game.terrain); // V5-T7b: Erdanschüttung folgt dem Gelände (Optik)
   }
 
   // Für ein Team sichtbar/aufgeklärt? (eigenes Team und Neutrale immer)
@@ -814,6 +815,7 @@ export class Unit {
       game.scene.remove(this.root);
       const ru = fortRuin(fk, Math.round(rp.x * 7 + rp.z * 13 + 5000), game.settings?.quality);
       ru.position.copy(rp); ru.rotation.y = ry; game.scene.add(ru);
+      conformFort(ru, game.terrain); // V5-T7b
       fx.addEmitter(ru, 1.5, 45, 1.1);
       return;
     }

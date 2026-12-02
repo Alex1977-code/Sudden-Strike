@@ -125,7 +125,13 @@ export class Terrain {
         h += f.h * (1 - smoothstep(0, f.r, dd)) * m;
       } else if (f.type === 'flat') {
         const dd = Math.hypot(x - f.x, z - f.z);
-        h = lerp(h, f.h ?? 3, 1 - smoothstep(f.r * 0.6, f.r, dd));
+        // V5-T7b: in Flachland-Karten (kein Fels) tiefe Einschnitte/hohe Dämme mit breiterer Böschung (max. ~50°, bleibt
+        // Hindernis) und verrauschter Oberkante statt senkrechter, schnurgerader Wand; flache Übergänge bleiben unverändert
+        if (this.style !== 'mountains' && this.style !== 'hills' && this.style !== 'desert') {
+          const dh = Math.abs(h - (f.h ?? 3)), r0 = f.r * 0.6, r1 = Math.max(f.r, r0 + 1.25 * dh);
+          const wob = Math.min(2.5, 0.25 * Math.max(0, dh - 2)) * this.noise.get(x / 7.5 + 41, z / 7.5 - 17) * smoothstep(r0, r0 + 2, dd);
+          h = lerp(h, f.h ?? 3, 1 - smoothstep(r0, r1, dd + wob));
+        } else h = lerp(h, f.h ?? 3, 1 - smoothstep(f.r * 0.6, f.r, dd));
       }
     }
     if (R) h = this._reliefFeatures(h, x, z, m);
@@ -139,12 +145,19 @@ export class Terrain {
     const d = this.def;
     const relief = d.relief ?? 5;
     let h = this._reliefHeight(x, z);
+    const soft = this.style !== 'mountains' && this.style !== 'hills' && this.style !== 'desert'; // V5-T7b
     // Straßen glätten
     for (const f of this._ft('road')) {
       if (f.type === 'road') {
         const dd = distToPolyline(x, z, f.pts);
         const w = (f.width || 5) * 0.5;
-        if (dd < w + 6) {
+        // V5-T7b: Flachland-Karten – Straßeneinschnitt durch Hügel mit breiterer, verrauschter Böschung (wie bei 'flat')
+        if (soft && dd < w + 26) {
+          const smooth = (d.baseHeight ?? 3) + relief * this.noise.fbm(x / 70, z / 70, 2);
+          const dh = Math.abs(h - smooth) * 0.8, T = Math.max(6, 1.25 * dh);
+          const wob = Math.min(2.5, 0.25 * Math.max(0, dh - 2)) * this.noise.get(x / 7.5 - 23, z / 7.5 + 31) * smoothstep(w, w + 2, dd);
+          if (dd + wob < w + T) h = lerp(h, smooth, (1 - smoothstep(w, w + T, dd + wob)) * 0.8);
+        } else if (!soft && dd < w + 6) {
           const smooth = (d.baseHeight ?? 3) + relief * this.noise.fbm(x / 70, z / 70, 2);
           h = lerp(h, smooth, (1 - smoothstep(w, w + 6, dd)) * 0.8);
         }
@@ -502,6 +515,18 @@ export class Terrain {
   inBounds(x, z, m = 0) { return Math.abs(x) < this.half - m && Math.abs(z) < this.half - m; }
 
   // Features nach Typ (Reihenfolge wie in features; 'a|b' = gemischte Liste in Originalreihenfolge), zwischengespeichert
+  // V5-T7b: Felsanteil 0..1 an (x,z): Gebirgs-/Hügel-/Wüstenstil überall, sonst nur nahe Berg- und Klippen-Features
+  _rockOK() {
+    if (this.style === 'mountains' || this.style === 'hills' || this.style === 'desert') return () => 1;
+    const R = this._rel, M = R ? R.mountains : [], CL = R ? R.cliffs : [];
+    if (!M.length && !CL.length) return () => 0;
+    return (x, z) => {
+      let k = 0;
+      for (const m of M) { const d = Math.hypot(x - m.x, z - m.z); if (d < m.r * 1.1) k = Math.max(k, 1 - smoothstep(m.r * 0.75, m.r * 1.1, d)); }
+      for (const c of CL) { if (x < c.bx0 || x > c.bx1 || z < c.bz0 || z > c.bz1) continue; const d = distToPolyline(x, z, c.pts); k = Math.max(k, 1 - smoothstep(c.w * 1.5 + 6, c.w * 1.5 + 16, d)); }
+      return k;
+    };
+  }
   _ft(key) {
     const c = this._ftCache || (this._ftCache = {});
     if (!c[key]) { const ts = key.split('|'); c[key] = this.features.filter((f) => ts.includes(f.type)); }
@@ -870,10 +895,16 @@ export class Terrain {
     const mat = applyFow(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93, metalness: 0.0 }), { terrain: true, bump: cfg.bump });
     { // V5-LAND: Fels-Tönung im Shader erst an steileren Hängen und erdig-warm (Böschungen/Dämme nicht als graue Bänder)
       const ob = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+      // V5-T7b: Fels-Tönung im Shader nur in Fels-Karten (Gebirge/Hügel/Wüste); Flachland: Böschungen bleiben Gras/Erde (Farbkarte).
+      // Als Uniform (nicht im Quelltext), weil das Wetter den Programmschlüssel des Geländes für alle Karten gleich setzt
+      const rockK = this.style === 'mountains' || this.style === 'hills' || this.style === 'desert' ? 1 : this._rel && (this._rel.mountains.length || this._rel.cliffs.length) ? 0.3 : 0;
       mat.onBeforeCompile = (sh, r) => {
         ob(sh, r);
+        sh.uniforms.uRockK = { value: rockK };
         sh.fragmentShader = sh.fragmentShader.replace('float rk = smoothstep(0.12, 0.34, sl + (n2 - 0.5) * 0.08);', 'float rk = smoothstep(0.17, 0.40, sl + (n2 - 0.5) * 0.08);')
-          .replace('* vec3(1.02, 0.98, 0.93) *', '* vec3(1.05, 0.98, 0.88) *');
+          .replace('* vec3(1.02, 0.98, 0.93) *', '* vec3(1.05, 0.98, 0.88) *')
+          .replace('#include <common>', '#include <common>\nuniform float uRockK;')
+          .replace('diffuseColor.rgb = mix(diffuseColor.rgb, rockC, rk * 0.6);', 'diffuseColor.rgb = mix(diffuseColor.rgb, rockC, rk * 0.6 * uRockK);');
       };
       mat.customProgramCacheKey = () => key + 'L5';
     }
@@ -942,6 +973,9 @@ export class Terrain {
     const mud = pal === 'mud', arid = pal === 'desert' || pal === 'afghan', spring = pal === 'spring';
     const TP = TEX_PAL[pal] || TEX_PAL.summer;
     const snowLine = this.snowLine, modern = this.modernRelief;
+    // V5-T7b: Fels nur, wo er natürlich ist (Gebirgs-/Hügel-/Wüstenstil, nahe Berg-/Klippen-Features). In Flachland-Karten
+    // werden steile Böschungen (Bahn-/Straßeneinschnitte, Dämme, Hügelflanken, Ufer) zu Gras-/Erdböschungen statt grauer Bänder
+    const rockOK = this._rockOK();
     const dunes = this.style === 'desert', dA = this.def.windDir ?? 0.5, dCa = Math.cos(dA), dSa = Math.sin(dA);
     const sea = this.seaLevel, hasWater = this.hasWater;
     const vn = makeVNoise((this.def.seed || 1) * 131 + 7);
@@ -1221,7 +1255,15 @@ export class Terrain {
           }
         }
         // Fels an steilen Hängen (V5-LAND: erst ab ~30°, darunter Erde/Erosion)
-        const rk = dunes ? smoothstep(0.3, 0.5, 1 - ny + (nh - 0.5) * 0.05) : smoothstep(0.13, 0.32, 1 - ny + (nh - 0.5) * 0.06); // Dünenhänge bleiben Sand
+        const rk0 = dunes ? smoothstep(0.3, 0.5, 1 - ny + (nh - 0.5) * 0.05) : smoothstep(0.13, 0.32, 1 - ny + (nh - 0.5) * 0.06); // Dünenhänge bleiben Sand
+        const ra = rk0 > 0 ? rockOK(x, z) : 1, rk = rk0 * ra, bk = rk0 - rk; // V5-T7b: rk Fels, bk Böschung (Gras/Erde)
+        if (bk > 0) {
+          // Böschung: Grasnarbe mit ausgefransten Erdanrissen, je steiler desto mehr Erde; keine geraden Kanten (Rauschen in der Schwelle)
+          const sl = 1 - ny, pt = smoothstep(0.5, 0.72, nh * 0.4 + nm * 0.2 + vn(x * 0.31 + 5.3, z * 0.31 - 9.1) * 0.4 + (sl - 0.35) * 0.7);
+          if (winter) mx(TP.dirt, bk * pt * 0.4);
+          else { const gv = vn(x * 0.13 - 3.7, z * 0.13 + 8.2); mx(gv > 0.5 ? TP.moss : TP.dry, bk * 0.22 * Math.abs(gv - 0.5) * 2); mx(TP.dirt, bk * pt * 0.8); }
+          bare = Math.max(bare, bk * pt * 0.6);
+        }
         if (rk > 0) {
           const st = modern ? 0.76 + 0.26 * vn(x * 0.23 + h * 0.9, z * 0.23 - h * 0.6) + 0.12 * vn(x * 0.9 + 7, z * 0.9) : 0.82 + 0.3 * vn(x * 0.15 + z * 0.15, h * 2.6);
           mxs(TP.rock[0] * st, TP.rock[1] * st, TP.rock[2] * st, rk * (winter ? 0.7 : 0.9));
@@ -1507,6 +1549,9 @@ export class Terrain {
     for (const hz of this.objects.houses) {
       const c = Math.cos(hz.rot), s = Math.sin(hz.rot), W = hz.w / 2, D = hz.d / 2; // V5-LAND: Drehsinn wie blockRect (vorher gespiegelt)
       const reach = 2.6 + Math.min(hz.w, hz.d) * 0.18, bunker = /casemate|kuppel|bunker|pillbox/.test(hz.kind || '');
+      // V5-T7b: Betonwerke liegen unter einer Erdanschüttung, die die Bodenfarbe übernimmt – kein Hof/Kontaktschatten (zeichnete
+      // sonst eine helle Scheibe bzw. ein dunkles Quadrat auf den Hügel); den nackten Erdsaum am Beton malt fortworks.js selbst
+      if (bunker && /casemate|kuppel/.test(hz.kind || '')) continue;
       stamp(hz.x, hz.z, Math.hypot(W, D) + reach + 1.6, (x, z, o) => {
         const dx = x - hz.x, dz = z - hz.z;
         const out = Math.max(Math.abs(dx * c - dz * s) - W, Math.abs(dx * s + dz * c) - D);
@@ -1632,6 +1677,7 @@ export class Terrain {
       return j * R + i;
     };
     const mountains = this._rel ? this._rel.mountains : [];
+    const rockOKc = this._rockOK(); // V5-T7b
     // Eignung eines Punktes (0..1) je Art (0 Gras, 1 Busch, 2 Stein, 3 Fels)
     const suit = (x, z, kind) => {
       if (!this.inBounds(x, z, 1)) return 0;
@@ -1652,7 +1698,9 @@ export class Terrain {
         // Felsen: an Hängen, in Bergen, selten im Flachland
         let mt = 0;
         for (const m of mountains) { const d = Math.hypot(x - m.x, z - m.z); if (d < m.r) mt = Math.max(mt, 1 - d / m.r); }
-        return smoothstep(0.14, 0.42, 1 - ny) * 1.3 + mt * mt * 0.12 + (arid ? 0.04 : 0.008);
+        // V5-T7b: Findlinge an Hängen nur in Fels-Gegenden (sonst keine Felsreihen entlang von Böschungen/Einschnitten)
+        const sk = smoothstep(0.14, 0.42, 1 - ny);
+        return sk * 1.3 * (sk > 0 ? 0.04 + 0.96 * rockOKc(x, z) : 1) + mt * mt * 0.12 + (arid ? 0.04 : 0.008);
       }
       if (kind === 2) p *= 0.4 + smoothstep(0.03, 0.2, 1 - ny) * 2.5;
       else if (ny < 0.8) p *= 0.3;
