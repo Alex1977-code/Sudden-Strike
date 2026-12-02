@@ -6,6 +6,7 @@ import { buildSoldier, setInfantryKit, setInfantrySeason } from './models/infant
 import { vrandom } from '../engine/util.js'; // V4-BLD: Optik-Zufall (Schutt) nie aus dem Simulationsstrom
 import { pbrSet, textureQuality } from '../engine/textures.js'; // V4-BLD: Bildtexturen (PBR) für Gebäude
 import { BK } from './models/buildings_kit.js'; // V4-BLD: Gebäude-Bauteile (Wand mit Öffnungen, Fenster, Gesimse)
+import * as HM from './models/handmade.js'; // V5-OBJ: handgemachte Bauteile (krumme Zäune, Sandsäcke, Erdwälle, Steine, Draht)
 
 const M = {};
 let _matsReady = false;
@@ -173,6 +174,7 @@ function initMats() {
   M.sandbag = applyFow(std({ color: 0x8a7d5c, roughness: 1 }));
   M.wreck = std({ color: 0x1a1816, roughness: 1, metalness: 0.2 });
   M.charred = applyFow(std({ color: 0x25221f, roughness: 1 }));
+  M.trenchEarth = applyFow(std({ color: 0x5f5038, roughness: 1 })); // V5-OBJ: Aushub (erdig statt Zeltgrün)
   const wallCols = ['#d9d2c3', '#c9b9a0', '#a9b6b8', '#e0d8c8', '#b59f87'];
   M.walls = wallCols.map((c, i) => applyFow(std({ map: plasterTexture(c, 40 + i * 7), roughness: 0.92 })));
   M.panels = ['#b9b6ac', '#a8aaa4', '#c4bfae'].map((c, i) => applyFow(std({ map: panelTexture(c, 60 + i * 5), roughness: 0.94 })));
@@ -343,8 +345,60 @@ function uberMat(map, fow) {
 const _v3 = new THREE.Vector3(), _nm3 = new THREE.Matrix3();
 // parts: [{ geo, matrix, mat }] → indizierte BufferGeometry (Matrix eingebacken), optional mit Sammel-Attributen
 // V4-BLD: grime = true (Gebäude): Sockelschmutz/Spritzwasser als Vertexfarbe nach Höhe über Grund (lokales y)
+// V5-OBJ: Gebrauchsspuren der Fahrzeuge/Feldbefestigungen als Vertexfarbe (Schlamm/Staub/Fleckung) – ortsfestes 3D-Wertrauschen
+// im Modellraum (gleiche Position → gleiche Farbe, deterministisch, kein Zufallsstrom), kein zusätzlicher Draw Call.
+function _wh(i, j, k) { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1440662683); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function wNoise(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), fx = x - i, fy = y - j, fz = z - k;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  const l = (a, b, t) => a + (b - a) * t;
+  return l(l(l(_wh(i, j, k), _wh(i + 1, j, k), u), l(_wh(i, j + 1, k), _wh(i + 1, j + 1, k), u), v),
+    l(l(_wh(i, j, k + 1), _wh(i + 1, j, k + 1), u), l(_wh(i, j + 1, k + 1), _wh(i + 1, j + 1, k + 1), u), v), w);
+}
+const _sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// Zielfarben je Untergrund (linear): Schlamm unten, Staub/Schnee oben. Gemischt wird gegen die mittlere Farbe von Lack/Textur
+// des Teils (texAvg), damit dunkler Lack wirklich verstaubt und heller Lack wirklich verschmutzt wirkt.
+const srgbL = (c) => c.map((v) => Math.pow(v, 2.2));
+const WEAR_STYLE = {
+  mud: { mud: srgbL([0.29, 0.24, 0.18]), mudK: 0.78, dust: srgbL([0.56, 0.50, 0.40]), dustK: 0.32 },
+  dry: { mud: srgbL([0.43, 0.36, 0.27]), mudK: 0.68, dust: srgbL([0.63, 0.57, 0.46]), dustK: 0.38 },
+  desert: { mud: srgbL([0.64, 0.54, 0.40]), mudK: 0.62, dust: srgbL([0.76, 0.66, 0.50]), dustK: 0.42 },
+  winter: { mud: srgbL([0.40, 0.38, 0.36]), mudK: 0.62, dust: srgbL([0.88, 0.89, 0.90]), dustK: 0.36 },
+};
+// Anteile: [Schlamm, Staub, Unterseitenschmutz, Fleckung]
+function wearTint(W, x, y, z, ny, out) {
+  const n1 = wNoise(x * 1.3 + 11.3, y * 1.3 + 3.1, z * 1.3 - 7.7), n2 = wNoise(x * 3.7 - 2.1, y * 3.7 + 9.4, z * 3.7 + 5.5);
+  // Schlamm/Staub unten: ausgefranster Rand, fleckig, Spritzer bis etwas über die Grenze
+  const top = W.mudTop * (0.7 + 0.6 * n1);
+  let m = 1 - _sst(top * 0.3, top, y);
+  m *= 0.5 + 0.5 * n2;
+  if (n2 > 0.7 && y < top * 1.6) m = Math.max(m, (n2 - 0.7) * 2.4);
+  out[0] = Math.min(1, m) * W.st.mudK;
+  // Staub/Schnee auf waagrechten Flächen (fleckig), Schmutz in Unterseiten
+  out[1] = _sst(0.3, 0.85, ny) * (0.15 + 0.85 * n1 * n1) * W.st.dustK;
+  out[2] = _sst(0.25, 0.85, -ny) * 0.25;
+  // großflächig ausgebleicht/fleckig (Lack ungleich gealtert)
+  out[3] = 0.9 + 0.16 * wNoise(x * 0.45 + 31, y * 0.45, z * 0.45 - 17);
+}
+// mittlere (lineare) Farbe einer Textur, gecacht am Texturobjekt
+function texAvg(map) {
+  if (!map) return null;
+  if (map.userData.v5avg) return map.userData.v5avg;
+  let a = [0.5, 0.5, 0.5];
+  try {
+    const img = map.image;
+    if (img && img.width) {
+      const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 8, 8);
+      const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += Math.pow(d[i] / 255, 2.2); g += Math.pow(d[i + 1] / 255, 2.2); b += Math.pow(d[i + 2] / 255, 2.2); }
+      a = [r / 64, g / 64, b / 64];
+    }
+  } catch (e) { /* Platzhalter */ }
+  return (map.userData.v5avg = a.map((v) => Math.max(0.02, v)));
+}
+const _wt = [1, 1, 1], _v3w = new THREE.Vector3();
 function grimeAt(y) { if (y >= 1.6) return 1; const t = Math.max(0, y) / 1.6, s = t * t * (3 - 2 * t); return 0.66 + 0.34 * s; }
-function mergeParts(parts, uber, grime = false) {
+function mergeParts(parts, uber, grime = false, wear = null) {
   let nv = 0, ni = 0;
   for (const p of parts) { const c = p.geo.attributes.position.count; nv += c; ni += p.geo.index ? p.geo.index.count : c; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
@@ -375,6 +429,17 @@ function mergeParts(parts, uber, grime = false) {
         if (grime && pos[k + 1] < 1.6) { const d = 1 - grimeAt(pos[k + 1]); col[k] = cr * (1 - d * 0.88); col[k + 1] = cg * (1 - d); col[k + 2] = cb * (1 - d * 1.18); } else {
         col[k] = cr; col[k + 1] = cg; col[k + 2] = cb; }
         if (VC) { col[k] *= VC.getX(i); col[k + 1] *= VC.getY(i); col[k + 2] *= VC.getZ(i); }
+        if (wear && !wear.skip.has(m)) { // V5-OBJ: Gebrauchsspuren (Modellraum des Wurzelknotens)
+          _v3w.set(pos[k], pos[k + 1], pos[k + 2]).applyMatrix4(wear.toRoot);
+          wearTint(wear, _v3w.x, _v3w.y, _v3w.z, nor[k + 1] * wear.ny, _wt);
+          const T = wear.st.mud, D = wear.st.dust, av = tw ? texAvg(m.map) : null;
+          for (let c = 0; c < 3; c++) {
+            const base = Math.max(0.015, col[k + c] * (av ? av[c] : 1)); // tatsächliche mittlere Farbe des Teils
+            let f = 1 + (T[c] / base - 1) * _wt[0];
+            f *= 1 + (D[c] / base - 1) * _wt[1];
+            col[k + c] *= Math.max(0.2, Math.min(4, f)) * (1 - _wt[2]) * _wt[3];
+          }
+        }
         rmt[k] = m.roughness; rmt[k + 1] = m.metalness; rmt[k + 2] = tw;
         em[k] = er; em[k + 1] = eg; em[k + 2] = eb;
       }
@@ -447,12 +512,21 @@ function optimize(root, keep = [], cacheKey = null, opts = null) {
   let cache = null;
   if (cacheKey) { cache = _mergeCache.get(cacheKey); if (!cache) _mergeCache.set(cacheKey, (cache = new Map())); }
   const mapping = new Map();
+  // V5-OBJ: Gebrauchsspuren – Knotenmatrix relativ zur Wurzel (Turm/Rohr), Höhe der Schlammgrenze aus der Modellhöhe
+  let wear0 = null;
+  if (opts && opts.wear) {
+    const bb = new THREE.Box3(), tb = new THREE.Box3(), rInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    root.traverse((o) => { if (o.isMesh && !o.userData.noWreck) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); tb.copy(o.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(rInv, o.matrixWorld)); bb.union(tb); } });
+    const H = isFinite(bb.max.y) ? bb.max.y - Math.max(0, bb.min.y) : 2;
+    wear0 = { rInv, mudTop: Math.min(1.2, Math.max(opts.wear.minTop ?? 0.5, H * (opts.wear.k ?? 0.36))), st: WEAR_STYLE[opts.wear.style] || WEAR_STYLE.mud, skip: opts.wear.skip || new Set(), ny: 1 };
+  }
   for (const f of final) {
-    if (f.parts.length < 2) continue; // Einzelteil: kein Gewinn
+    if (f.parts.length < 2 && !(wear0 && f.uber)) continue; // Einzelteil: kein Gewinn (V5-OBJ: mit Gebrauchsspuren trotzdem ins Sammelmaterial)
     const gk = `${f.nodeI}|${f.uber ? 'U' : 'M'}${f.fow ? 'f' : ''}|${f.key}|${f.parts.length}`;
     let geo = cache && cache.get(gk);
     if (!geo) {
-      geo = mergeParts(f.parts, f.uber, !!(opts && opts.grime));
+      const wear = wear0 && f.uber ? { ...wear0, toRoot: new THREE.Matrix4().multiplyMatrices(wear0.rInv, nodes[f.nodeI].obj.matrixWorld) } : null;
+      geo = mergeParts(f.parts, f.uber, !!(opts && opts.grime), wear);
       if (cache) { geo.userData.shared = true; cache.set(gk, geo); }
     }
     const mesh = new THREE.Mesh(geo, f.mat);
@@ -1431,6 +1505,12 @@ function shellHole(c, fi, u, y0, y1, hw, o = {}) {
   return true;
 }
 const WIN_STYLE = ['cross', 'T', 'panel', 'grid'];
+// V5-OBJ: Fensterläden hängen leicht schief (ortsfest aus Seite/Lage, ohne den Haus-Zufallsstrom zu verändern)
+function skewShutter(m, fi, u, y) {
+  const h = HM.noise3(fi * 3.7 + u * 1.31, y * 0.93, 5.5), k = h < 0.15 ? -0.07 : h > 0.88 ? 0.06 : (h - 0.5) * 0.05;
+  m.rotation.z = k; m.position.y -= Math.abs(k) * 0.3;
+  return m;
+}
 // Fensterreihen. o: faces, fh, ww, wh, sill, bay, margin, v, frame, shut, bars, fl0, fl1, y0, skip(fi,fl,i,n,u)
 // V4-BLD: o.style (cross|T|grid|single|panel), o.trim (Faschenbreite m), o.head (Verdachung), o.sillMat, o.trimMat
 function facade(c, o) {
@@ -1448,7 +1528,7 @@ function facade(c, o) {
         fput(c, W.sill, o.sillMat || o.frame, fi, u, y);
         if (W.trim) fput(c, W.trim, o.trimMat || o.frame, fi, u, y);
         fput(c, planeG(ww, wh), glassFor(c), fi, u, y, W.glassZ);
-        if (o.shut && (!o.shutP || c.rnd() < o.shutP)) fput(c, shutG(ww, wh), o.shut, fi, u, y);
+        if (o.shut && (!o.shutP || c.rnd() < o.shutP)) skewShutter(fput(c, shutG(ww, wh), o.shut, fi, u, y), fi, u, y); // V5-OBJ: schief
         if (o.bars && (fl === 0 || o.barsAll)) fput(c, barsG(ww, wh), pm(0x2b2b2b, 0.6, 0.5), fi, u, y, -0.12);
         if (o.each) o.each(fi, fl, i, u, y);
         continue;
@@ -1456,7 +1536,7 @@ function facade(c, o) {
       (c.wins || (c.wins = [])).push({ fi, u, y, ww, wh });
       fput(c, winG(ww, wh, o.v || 0), o.frame, fi, u, y);
       fput(c, planeG(ww, wh), glassFor(c), fi, u, y, WIN_Z[o.v || 0]);
-      if (o.shut && (!o.shutP || c.rnd() < o.shutP)) fput(c, shutG(ww, wh), o.shut, fi, u, y);
+      if (o.shut && (!o.shutP || c.rnd() < o.shutP)) skewShutter(fput(c, shutG(ww, wh), o.shut, fi, u, y), fi, u, y); // V5-OBJ: schief
       if (o.bars && (fl === 0 || o.barsAll)) fput(c, barsG(ww, wh), pm(0x2b2b2b, 0.6, 0.5), fi, u, y);
       if (o.each) o.each(fi, fl, i, u, y);
     }
@@ -1508,7 +1588,11 @@ function chimney(c, x, z, y0, y1, o = {}) {
 }
 function tvAnt(c, x, y, z, ry = 0) { const m = add(c.g, tvAntG(), pm(0xb8bcbe, 0.5, 0.7), x, y, z, 0, ry, 0, false); return m; }
 function dish(c, x, y, z, ry = 0) { return add(c.g, dishG(), pm(0xe2e2dc, 0.5, 0.3), x, y, z, 0, ry, 0, false); }
-function gardenFence(c, z, len, mat) { add(c.g, fenceG(len), mat || pm(0xcfc8b6, 0.9), 0, 0, z, 0, 0, 0, false); }
+// V5-OBJ: krummer, verwitterter Lattenzaun (schiefe Pfosten, durchhängende Riegel, fehlende/kurze Latten), leicht schräg gestellt
+function gardenFence(c, z, len, mat) {
+  const v = Math.abs((c.h.seed | 0) * 7 + c.style * 3 + Math.round(len * 10)) % 5;
+  add(c.g, HM.picketFenceG(+(+len).toFixed(2), v, !VK.det(2)), mat || pm(0xa99f88, 0.92), (v - 2) * 0.06, 0, z, 0, (v - 2) * 0.012, 0, false);
+}
 // V4-BLD: Außenwand als Schale mit echten Öffnungen (facade/shellHole), abgeschrägten Ecken und Schmutzfahnen.
 // Die Geometrie entsteht erst am Ende von house() (finishShell), wenn alle Öffnungen bekannt sind; bis dahin ist das Mesh leer.
 const SHELL_DEPTH = { plaster: 0.24, plaster_old: 0.24, brick: 0.26, brick_yellow: 0.26, stone: 0.34, mud: 0.36, log: 0.22, panel: 0.16, plank: 0.14, corr: 0.12 };
@@ -2309,15 +2393,10 @@ export function buildingFxPoint(root, which = 'win') { // Weltposition eines Rau
 }
 export function buildingClass(root) { return (root && root.userData && root.userData.houseClass) || 'brick'; }
 
+// V5-OBJ: pralle, unregelmäßig gestapelte Säcke statt Quader (seedbasiert nach Lage/Länge, ein Mesh)
 function sandbags(g, x, z, len, ry = 0, rows = 2) {
-  const m = new Merger();
-  const n = Math.max(1, Math.floor(len / 0.9));
-  for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) {
-    const u = -len / 2 + (i + 0.5 + (r % 2) * 0.5) * (len / n);
-    m.add(boxG(0.85, 0.35, 0.5), mat4(Math.cos(ry) * u, 0.2 + r * 0.34, -Math.sin(ry) * u, ry));
-  }
-  const mesh = flushMerged(g, m, M.sandbag);
-  if (mesh) mesh.position.set(x, 0, z);
+  const seed = Math.abs(Math.round(x * 13 + z * 7 + len * 31 + rows * 3)) % 7 + 1;
+  return HM.sandbagWall(g, M.sandbag, x, z, len, ry, rows, seed, !VK.det(2));
 }
 
 function structure(kind, side) {
@@ -2396,28 +2475,25 @@ function structure(kind, side) {
     }
     for (let i = 0; i < 2; i++) cyl(g, 0.2, 0.2, 5.4, M.darkMetal, -2.5 + i * 5, 3.0, -2.5, 0, 0, Math.PI / 2, 8); // Rohre
     height = 4;
-  } else if (kind === 'tanktrap') { // Panzersperre: Stahligel/Betonhöcker in Reihe
-    for (const x of [-2.1, 0, 2.1]) {
-      box(g, 0.24, 2.5, 0.24, M.steelBridge, x, 1.0, 0, 0, 0, 0.62);
-      box(g, 0.24, 2.5, 0.24, M.steelBridge, x, 1.0, 0, 0, 0, -0.62);
-      box(g, 0.24, 2.5, 0.24, M.steelBridge, x, 1.0, 0, 1.05, 0.0, 0.0);
-      box(g, 0.7, 0.35, 0.7, M.concreteDark, x, 0.18, 0);
-    }
-    box(g, 5.6, 0.12, 0.12, M.steelBridge, 0, 0.5, 0.55);
+  } else if (kind === 'tanktrap') { // Panzersperre: Stahligel/Betonhöcker in Reihe – V5-OBJ: Winkelträger, schief, Rost, Betonbrocken
+    [-2.1, 0.05, 2.15].forEach((x, i) => {
+      add(g, HM.hedgehogG(i + 1), M.steelBridge, x, 0, (i - 1) * 0.12);
+      add(g, HM.lumpG(i + 2, 1, 0.55, 0.3), M.concreteDark, x, 0.12, (i - 1) * 0.12, 0, i * 1.7, 0).scale.set(0.95, 0.5, 0.85);
+    });
+    add(g, cylG(0.05, 0.05, 5.4, 5), M.steelBridge, 0, 0.42, 0.5, 0.0, 0, Math.PI / 2 + 0.03); // Verbindungsseil/Stange, leicht schräg
     height = 2.2;
-  } else if (kind === 'sandbag') { // Sandsackwall
-    sandbags(g, 0, 0, 4.8, 0, 3);
-    box(g, 4.6, 0.3, 0.45, M.sandbag, 0, 1.12, 0);
+  } else if (kind === 'sandbag') { // Sandsackwall – V5-OBJ: vier Lagen praller Säcke, leicht gebogen
+    HM.sandbagWall(g, M.sandbag, 0, -0.08, 4.8, 0, 4, 3, !VK.det(2), 9);
     height = 1.3;
-  } else if (kind === 'trench') { // Schützengraben: Aushub-Wall, dunkle Sohle, Bohlen, Sandsäcke
+  } else if (kind === 'trench') { // Schützengraben: Aushub-Wall, dunkle Sohle, Bohlen, Sandsäcke – V5-OBJ: Erdwall statt Quader, schiefe Pfähle
     box(g, 5.8, 0.05, 1.3, M.charred, 0, 0.06, 0);
     for (const s of [-1, 1]) {
-      box(g, 5.8, 0.55, 0.7, M.tent, 0, 0.27, s * 1.05); // Brustwehr (Aushub)
-      box(g, 5.6, 0.08, 0.12, M.wood, 0, 0.62, s * 0.74); // Bohle
+      HM.earthBank(g, M.trenchEarth || M.tent, 0, s * 1.08, 6.0, 0.5, 0.85, 0, s > 0 ? 2 : 5); // Brustwehr (Aushub)
+      box(g, 5.6, 0.08, 0.12, M.wood, 0, 0.6, s * 0.74, 0, s * 0.015, s * 0.02); // Bohle
     }
-    for (const x of [-2.6, -0.9, 0.9, 2.6]) box(g, 0.14, 0.7, 0.14, M.wood, x, 0.35, -0.74);
+    [-2.6, -0.9, 0.9, 2.6].forEach((x, i) => box(g, 0.13, 0.72, 0.13, M.wood, x, 0.35, -0.74, 0, (i % 2 ? 0.08 : -0.06), (i - 1.5) * 0.04));
     sandbags(g, 0, -1.25, 5.4, 0, 1);
-    for (const x of [-2.9, 2.9]) box(g, 0.4, 0.15, 1.3, M.wood, x, 0.1, 0);
+    for (const x of [-2.9, 2.9]) box(g, 0.4, 0.15, 1.3, M.wood, x, 0.1, 0, 0, x * 0.02, 0);
     height = 0.9;
   } else if (kind === 'minefield') { // Minenschild: Pfähle mit Warnschildern, einzelne Minen
     for (const [x, z] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2], [0, -4.4], [0, 4.4]]) {
@@ -2710,6 +2786,20 @@ export const MODEL_KIT = {
   get vk() { return VK; }, // V4-VEH-A: neuer Fahrzeug-Baukasten (js/game/models/vehicles_kit.js)
 };
 
+// V5-OBJ: Gebrauchsspuren-Option je Modell: Bodenfahrzeuge (Baukasten) und Feldbefestigungen; Untergrund aus der Kartenpalette
+const WEAR_PAL = { desert: 'desert', afghan: 'desert', winter: 'winter', mud: 'mud', autumn: 'mud', bocage: 'mud', spring: 'mud', summer: 'dry' };
+const WEAR_OFF = typeof location !== 'undefined' && /[?&]wear=0\b/.test(location.search || ''); // Vergleichsschalter
+function wearOpts(type, r, season) {
+  if (WEAR_OFF || !r || !r.root || type.infantry || type.model === 'soldier' || type.cp) return null;
+  const veh = !!r.root.userData.vehicleKit && type.cls !== 'air' && type.cls !== 'naval' && !type.air;
+  const fort = !veh && type.cls === 'struct' && type.key !== 'house' && !type.vehicle;
+  if (!veh && !fort) return null;
+  let pal = null; try { pal = globalThis.__game?.terrain?.palette || null; } catch (e) { pal = null; }
+  const style = season === 'winter' ? 'winter' : (WEAR_PAL[pal] || 'dry');
+  const skip = new Set();
+  r.root.traverse((o) => { const m = o.isMesh && o.material; if (m && !Array.isArray(m) && ((m.roughness ?? 1) < 0.22 || (m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.05))) skip.add(m); });
+  return veh ? { style, skip, k: 0.4, minTop: 0.55 } : { style, skip, k: 0.45, minTop: 0.25 };
+}
 const _v3a = new THREE.Vector3(), _q3a = new THREE.Quaternion();
 export function buildModel(type, side, season, quality) {
   initMats();
@@ -2777,7 +2867,9 @@ export function buildModel(type, side, season, quality) {
     });
     for (const o of drop) o.removeFromParent();
   }
-  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}${vkq}${winInf}`);
+  // V5-OBJ: Gebrauchsspuren (Schlamm/Staub/Fleckung) für Bodenfahrzeuge und Feldbefestigungen, je Untergrund (Palette)
+  const wear = wearOpts(type, r, season);
+  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}${vkq}${winInf}${wear ? '|W' + wear.style : ''}`, wear ? { wear } : null);
   // Infanterie wirft auf low/medium keinen Echtzeit-Schatten (Kontaktschatten reicht) – V3-R2: alle Epochen (type.infantry)
   if ((type.model === 'soldier' || (type.infantry && !legacy)) && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   // V3-R2: Niedrig (Handy): Kleinteile (Hüllkugel < 0,8 m, z. B. Blenden, Luken, Antennenfüße) werfen keinen Echtzeitschatten

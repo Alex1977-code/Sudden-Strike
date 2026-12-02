@@ -82,7 +82,7 @@ export function foliageAtlas(size = 1024) {
       const rr = Math.sqrt(rnd()), an = rnd() * 6.283, fx = Math.cos(an) * rr, fy = Math.sin(an) * rr;
       const q = inCluster(fx, fy, lb); if (q > 1 || (q > 0.8 && rnd() < (q - 0.8) * 4)) continue;
       // innen dunkler (Eigenschatten), außen heller, Grünstich leicht variiert
-      const v = (0.6 + 0.28 * rnd()) * (0.8 + 0.2 * (1 - q));
+      const v = (0.66 + 0.26 * rnd()) * (0.86 + 0.14 * (1 - q)); // V5-OBJ: Mitteltöne heller (Wald von oben nicht schwarz)
       const ht = rnd(), tint = [0.94 + 0.1 * ht, 1.0, 0.86 + 0.1 * (1 - ht)];
       leaf(cx + fx * hr, cy + fy * hr, (L * (0.7 + rnd() * 0.6)) * S1, (W * (0.7 + rnd() * 0.5)) * S1, rnd() * 6.283, Math.min(0.86, v * grain), tint);
     }
@@ -123,8 +123,8 @@ export function foliageAtlas(size = 1024) {
           if (rnd() < 0.3) continue;
           const t = (i + rnd()) / n, px = ax + (bx - ax) * t + (rnd() - 0.5) * 5 * S1, py = ay + (by - ay) * t + (rnd() - 0.5) * 5 * S1;
           const r = (d === 2 ? 7 : d === 1 ? 5 : 3.5) * S1 * (0.6 + rnd() * 0.7) * (1 - 0.4 * t);
-          const v = 0.9 + rnd() * 0.1;
-          blobPx(px, py, r, [v, v, Math.min(1, v * 1.03)], 1.6 * S1);
+          const v = 0.86 + rnd() * 0.06; // V5-OBJ: ruhiger, grauweiß (kein Glitzern)
+          blobPx(px, py, r, [v, v, v], 2.0 * S1);
         }
       }
     }
@@ -138,8 +138,9 @@ export function foliageAtlas(size = 1024) {
       const ex = x + Math.cos(a) * l, ey = y + Math.sin(a) * l;
       const v = 0.30 + rnd() * 0.14;
       line(x, y, ex, ey, w, w * 0.6, [v * 1.06, v, v * 0.9]);
-      if (d >= 3 && rnd() < 0.22) { const r = (1.2 + rnd() * 1.8) * S1; blobPx(ex + (rnd() - 0.5) * 2, ey - r * 0.5, r, [0.95, 0.96, 0.98], 0.9 * S1); }
-      if (d < 6) for (let k = 0; k < 2 + (rnd() < 0.5 ? 1 : 0); k++) br(ex, ey, a + (rnd() - 0.5) * 1.1, l * (0.66 + rnd() * 0.16), Math.max(1.0 * S1, w * 0.66), d + 1);
+      // V5-OBJ: weniger, größere, weichere und grauere Schneereste; Zweige nicht unter 1,5 px (beruhigt das Flimmern in der Ferne)
+      if (d >= 3 && rnd() < 0.06) { const r = (1.3 + rnd() * 1.2) * S1; blobPx(ex + (rnd() - 0.5) * 2, ey - r * 0.5, r, [0.81, 0.81, 0.82], 1.6 * S1); }
+      if (d < 6) for (let k = 0; k < 2 + (rnd() < 0.5 ? 1 : 0); k++) br(ex, ey, a + (rnd() - 0.5) * 1.1, l * (0.66 + rnd() * 0.16), Math.max(1.5 * S1, w * 0.66), d + 1);
     };
     for (let i = 0; i < 5; i++) br(cx + (rnd() - 0.5) * hr * 0.3, y1 - 2 * S1, -Math.PI / 2 + (i - 2) * 0.34 + (rnd() - 0.5) * 0.2, hr * 0.5, 4.5 * S1, 1);
   }

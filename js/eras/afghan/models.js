@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { registerModel } from '../../game/models.js';
 import { buildSoldier } from '../../game/models/infantry.js'; // V4-INF
 import { applyFow } from '../../engine/fow.js';
+import * as HM from '../../game/models/handmade.js'; // V5-OBJ: handgemachte Befestigungen (Säcke, Bruchsteine, Erdwälle)
 
 const FACS = ['BW', 'TAL', 'SA', 'MUJ', 'ALL'];
 const reg = (base, fn) => { for (const f of FACS) registerModel(`${base}_${f}`, fn); };
@@ -615,9 +616,8 @@ reg('af_heron', (side, type, ctx) => {
 // ====================== Strukturen: Feldlager, Befestigungen ======================
 const GEO = {};
 const torusG = (r, t) => { const k = `t${r},${t}`; return GEO[k] || (GEO[k] = Object.assign(new THREE.TorusGeometry(r, t, 5, 12), { userData: { shared: true } })); };
-const sbRow = (ctx, g, x, z, len, rows, ry = 0) => { // Sandsackreihe aus Einzelblöcken
-  const n = Math.max(1, Math.floor(len / 0.85));
-  for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) { const u = -len / 2 + (i + 0.5 + (r % 2) * 0.5) * (len / n); ctx.box(g, 0.85, 0.34, 0.55, ctx.M.sandbag, x + Math.cos(ry) * u, 0.18 + r * 0.33, z - Math.sin(ry) * u, 0, ry, 0); }
+const sbRow = (ctx, g, x, z, len, rows, ry = 0) => { // Sandsackreihe – V5-OBJ: pralle, unregelmäßige Säcke (ein Mesh)
+  HM.sandbagWall(g, ctx.M.sandbag, x, z, len, ry, rows, Math.abs(Math.round(x * 5 + z * 3 + len)) % 6 + 1, ctx.quality === 'low');
 };
 function gunMount(ctx, g, y, mat, len = 0.9) {
   const { box, cyl, M } = ctx;
@@ -664,9 +664,10 @@ reg('af_camp_medtent', (s, t, c) => tent(c, mats(c).sFabricW, true));
 
 reg('af_hesco', (side, type, ctx) => {
   const { box } = ctx; const a = mats(ctx); const g = new THREE.Group();
-  for (let i = 0; i < 4; i++) {
-    const x = -1.9 + i * 1.27;
-    box(g, 1.2, 1.4, 1.5, a.sHesco, x, 0.7, 0); box(g, 1.0, 0.04, 1.3, a.sDirt, x, 1.42, 0);
+  for (let i = 0; i < 4; i++) { // V5-OBJ: Körbe ungleich gefüllt/gesetzt (Höhe, Verdrehung, Neigung), Erdfüllung als Haufen
+    const x = -1.9 + i * 1.27, hh = 1.4 - [0, 0.06, 0.02, 0.09][i], ry = [0.02, -0.04, 0.05, -0.02][i], rz = [0.015, -0.02, 0.0, 0.025][i];
+    box(g, 1.2, hh, 1.5, a.sHesco, x, hh / 2, [0, 0.04, -0.03, 0.05][i], 0, ry, rz);
+    ctx.add(g, HM.lumpG(i + 3, 1, 0.5, 0.3), a.sDirt, x, hh - 0.02, 0, 0, i * 1.3, 0).scale.set(1.15, 0.28, 1.4);
     for (const sz of [-1, 1]) for (const e of [-0.55, 0, 0.55]) box(g, 0.03, 1.4, 0.03, a.sWire, x + e, 0.7, sz * 0.76);
     box(g, 1.22, 0.03, 0.03, a.sWire, x, 1.0, 0.76); box(g, 1.22, 0.03, 0.03, a.sWire, x, 0.4, 0.76);
   }
@@ -682,37 +683,27 @@ reg('af_concertina', (side, type, ctx) => {
 reg('af_trench', (side, type, ctx) => {
   const { box } = ctx; const a = mats(ctx); const g = new THREE.Group();
   box(g, 5.6, 0.06, 1.6, a.sDirt, 0, 0.03, 0); // Grabensohle (dunkel)
-  for (const s of [-1, 1]) { sbRow(ctx, g, 0, s * 1.05, 5.6, 2); box(g, 5.6, 0.3, 0.3, a.sDirt, 0, 0.15, s * 1.45); }
-  for (const s of [-1, 1]) box(g, 0.5, 0.8, 1.8, ctx.M.sandbag, s * 2.95, 0.4, 0);
+  for (const s of [-1, 1]) { sbRow(ctx, g, 0, s * 1.05, 5.6, 2); HM.earthBank(g, a.sDirt, 0, s * 1.5, 5.9, 0.3, 0.6, 0, s > 0 ? 2 : 6); } // V5-OBJ: Aushub als Erdwall
+  for (const s of [-1, 1]) sbRow(ctx, g, s * 2.95, 0, 1.8, 3, Math.PI / 2); // V5-OBJ: Säcke statt Block
   for (let i = 0; i < 3; i++) box(g, 0.14, 0.08, 1.5, a.sWood, -1.6 + i * 1.6, 0.1, 0);
   return { root: g, height: 1.2 };
 });
 reg('af_foxhole', (side, type, ctx) => {
   const { cyl } = ctx; const a = mats(ctx); const g = new THREE.Group();
-  cyl(g, 0.95, 1.1, 0.3, a.sDirt, 0, 0.15, 0, 0, 0, 0, 10); cyl(g, 0.55, 0.55, 0.32, ctx.M.charred, 0, 0.16, 0, 0, 0, 0, 10);
+  cyl(g, 0.55, 0.55, 0.2, ctx.M.charred, 0, 0.1, 0, 0, 0, 0, 10); // V5-OBJ: Erdring aus Brocken statt Zylinder
+  for (let i = 0; i < 6; i++) { const ang = i * Math.PI / 3 + (i % 2) * 0.25; ctx.add(g, HM.lumpG(i + 2, 1, 0.6, 0.35), a.sDirt, Math.sin(ang) * 0.85, 0.06, Math.cos(ang) * 0.85, 0, ang, 0).scale.set(1.0, 0.45, 0.6); }
   return { root: g, height: 0.7 };
 });
 reg('af_sangar', (side, type, ctx) => {
   const { box } = ctx; const a = mats(ctx); const g = new THREE.Group();
-  const stones = [a.sStone, a.sStone2];
-  const n = 14;
-  for (let i = 0; i < n; i++) {
-    const ang = -Math.PI * 0.85 + (i / (n - 1)) * Math.PI * 1.7, r = 1.9;
-    const x = Math.sin(ang) * r, z = -Math.cos(ang) * r * 0.8;
-    for (let k = 0; k < 3; k++) { if (k === 2 && (i === 5 || i === 8)) continue; box(g, 0.9, 0.42, 0.7, stones[(i + k) % 2], x, 0.22 + k * 0.4, z, 0, -ang, 0); }
-  }
+  // V5-OBJ: Bruchsteine in Lagen (unregelmäßig, glatt schattiert) statt Quader, Bogen um die Stellung
+  ctx.add(g, HM.stoneWallG(8.4, 3, 2, 1.9, 0.72), a.sStone, 0, 0, -1.9);
   box(g, 3.2, 0.06, 2.4, a.sDirt, 0, 0.03, 0.2);
   return { root: g, height: 1.6 };
 });
 reg('af_dshk_nest', (side, type, ctx) => {
   const { box, cyl } = ctx; const a = mats(ctx); const g = new THREE.Group();
-  const stones = [a.sStone, a.sStone2];
-  const n = 12;
-  for (let i = 0; i < n; i++) {
-    const ang = -Math.PI * 0.9 + (i / (n - 1)) * Math.PI * 1.8, r = 2.1;
-    const x = Math.sin(ang) * r, z = -Math.cos(ang) * r;
-    for (let k = 0; k < 2; k++) box(g, 0.9, 0.42, 0.7, stones[(i + k) % 2], x, 0.22 + k * 0.4, z, 0, -ang, 0);
-  }
+  ctx.add(g, HM.stoneWallG(10.0, 2, 5, 2.1, 0.72), a.sStone, 0, 0, -2.1); // V5-OBJ: Bruchsteinring
   box(g, 3.4, 0.06, 3.4, a.sDirt, 0, 0.03, 0); box(g, 0.5, 0.3, 0.4, ctx.M.crate, 0.9, 0.2, -0.6);
   const turret = new THREE.Group(); turret.position.set(0, 0.5, 0); g.add(turret);
   for (const [x, z] of [[0.4, -0.3], [-0.4, -0.3], [0, 0.4]]) cyl(turret, 0.04, 0.04, 0.7, ctx.M.darkMetal, x, 0.1, z, 0.0, 0, 0, 5);

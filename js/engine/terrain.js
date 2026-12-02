@@ -4,11 +4,12 @@ import { Noise2D, mulberry32, smoothstep, clamp, lerp, distToPolyline, distToSeg
 import { applyFow, fowUniforms, FOW_NOISE_GLSL, FOW_GRADE_GLSL } from './fow.js';
 import { expandSettlements } from './settlement.js';
 import { foliageAtlas, FREG, SOLID_UV } from './foliage.js'; // V5-LAND: Blattkarten-Atlas
+import { noise3 as hmNoise, smoothNormals as hmSmooth } from '../game/models/handmade.js'; // V5-OBJ: Felsen ohne Facetten
 
 const PALETTES = {
   summer: { grass: [0.36, 0.45, 0.20], dry: [0.55, 0.52, 0.30], dirt: [0.42, 0.34, 0.24], rock: [0.45, 0.43, 0.40], sand: [0.70, 0.64, 0.48], road: [0.30, 0.29, 0.28], dirtroad: [0.45, 0.37, 0.27] },
   autumn: { grass: [0.40, 0.38, 0.20], dry: [0.52, 0.42, 0.25], dirt: [0.36, 0.28, 0.20], rock: [0.42, 0.40, 0.38], sand: [0.66, 0.60, 0.46], road: [0.28, 0.27, 0.27], dirtroad: [0.38, 0.30, 0.22] },
-  winter: { grass: [0.70, 0.72, 0.76], dry: [0.62, 0.64, 0.67], dirt: [0.42, 0.39, 0.37], rock: [0.50, 0.51, 0.53], sand: [0.62, 0.62, 0.62], road: [0.42, 0.41, 0.42], dirtroad: [0.50, 0.46, 0.43] },
+  winter: { grass: [0.72, 0.73, 0.75], dry: [0.63, 0.64, 0.66], dirt: [0.42, 0.39, 0.37], rock: [0.50, 0.51, 0.53], sand: [0.62, 0.62, 0.62], road: [0.42, 0.41, 0.42], dirtroad: [0.50, 0.46, 0.43] },
 };
 const FIELD_COLORS = {
   sunflower: [0.62, 0.55, 0.12],
@@ -1785,12 +1786,12 @@ export class Terrain {
     const rockPts = place(nRock, 3);
     this.rockCount = rockPts.length;
     if (rockPts.length) {
-      const mat = applyFow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }));
+      const mat = applyFow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, normalMap: cfg.bump || cfg.treeDetail ? rockDetailNormal() : null, normalScale: new THREE.Vector2(0.9, 0.9) })); // V5-OBJ: glatt + Detailnormalen
       mats.push(mat);
       const rt = ROCK_TINT[pal] || ROCK_TINT.summer;
       const lists = [[], []];
       for (const pt of rockPts) lists[this.normal(pt[0], pt[1], _v).y < 0.82 && rnd() < 0.7 ? 1 : 0].push(pt);
-      [boulderGeometry(winter), cragGeometry(winter)].forEach((geo, vi) => {
+      [boulderGeometry(winter, !!cfg.treeDetail, pal), cragGeometry(winter, !!cfg.treeDetail, pal)].forEach((geo, vi) => { // V5-OBJ
         const L = lists[vi];
         if (!L.length) { geo.dispose(); return; }
         const im = new THREE.InstancedMesh(geo, mat, L.length);
@@ -1815,7 +1816,7 @@ export class Terrain {
 
   // V5-LAND: Vegetationsmaterial mit Blattkarten-Atlas (Alpha-Test, beidseitig, Normalen nicht spiegeln – die
   // Schattierungsnormalen zeigen radial aus der Krone), Schnee-Texel werden von der Instanzfärbung ausgenommen.
-  _foliageMat(mat, strength) {
+  _foliageMat(mat, strength, lift = 1) {
     const q = this.quality;
     mat.map = foliageAtlas(q === 'low' ? 512 : 1024);
     mat.alphaTest = 0.5;
@@ -1839,9 +1840,10 @@ export class Terrain {
             diffuseColor.rgb *= mix(vLandTint, vec3(1.0), lsn); }
           #else
           diffuseColor.rgb *= vLandTint;
-          #endif`);
+          #endif
+          totalEmissiveRadiance += diffuseColor.rgb * ${(0.11 * lift).toFixed(3)}; // V5-OBJ: Lichtdurchlass der Blätter (dichter Wald von oben nicht schwarz)`);
     };
-    mat.customProgramCacheKey = () => key + 'L5';
+    mat.customProgramCacheKey = () => key + 'L5' + lift; // V5-OBJ
     return mat;
   }
   _bushMat() {
@@ -2190,42 +2192,94 @@ export class Terrain {
   // Spritzwasser/Erde am Boden bezogen auf die tatsächliche Geländehöhe. Kein zusätzlicher Draw Call.
   weatherHouses(batch) {
     if (!batch || !batch.group) return 0;
-    const vn = makeVNoise((this.def.seed || 1) * 61 + 29), winter = this.palette === 'winter', arid = this.palette === 'desert' || this.palette === 'afghan';
-    const soil = (TEX_PAL[this.palette] || TEX_PAL.summer).dirt, sl = linC(winter ? [0.5, 0.48, 0.46] : soil);
+    const W = this._houseWeatherFn();
     let n = 0;
     batch.group.traverse((m) => {
-      const g = m.isMesh && m.geometry, C = g && g.attributes.ubCol, P = g && g.attributes.position;
-      if (!C || !P || !C.array || !P.array || g.userData.v5w) return;
-      g.userData.v5w = true;
-      const c = C.array, p = P.array;
-      for (let i = 0; i < c.length; i += 3) {
-        const x = p[i], y = p[i + 1], z = p[i + 2];
-        let r = c[i], gg = c[i + 1], b = c[i + 2];
-        const lum = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
-        // entsättigen Richtung warmes Grau, Lichter zurücknehmen
-        const ds = arid ? 0.12 : 0.28;
-        r += (lum * 1.05 - r) * ds; gg += (lum - gg) * ds; b += (lum * 0.9 - b) * ds;
-        const hl = 1 - 0.36 * smoothstep(0.3, 0.8, lum);
-        // Fleckung: großflächig (Haus zu Haus) und senkrechte Schmutzfahnen
-        const f = (0.88 + 0.14 * vn(x * 0.11 + 3, z * 0.11 - 7)) * (0.95 + 0.07 * vn((x + z) * 0.9, y * 0.25 + 11));
-        // Erde/Spritzwasser bis ~0,9 m über Gelände
-        const ag = y - this.height(x, z), e = 1 - smoothstep(-0.2, 0.9, ag);
-        const k = hl * f;
-        r *= k; gg *= k; b *= k;
-        if (e > 0) { const t = e * 0.45; r += (sl[0] * 0.8 - r) * t; gg += (sl[1] * 0.8 - gg) * t; b += (sl[2] * 0.8 - b) * t; }
-        c[i] = r; c[i + 1] = gg; c[i + 2] = b;
-        // handgemacht: leichte, ortsfeste Verformung (gleiche Weltposition → gleiche Verschiebung, keine Risse) –
-        // Wände nicht ganz lotrecht, Traufen/First leicht durchhängend; Bodenkontakt bleibt unverändert
+      const g = m.isMesh && m.geometry;
+      if (!g || !g.attributes.position || !g.attributes.position.array || g.userData.v5w) return;
+      g.userData.v5w = true; W(g, null); n++;
+    });
+    // V5-OBJ: gelöste (beschädigte) Häuser zeigen wieder ihre Einzel-Meshes – dieselbe Verwitterung/Verformung in Weltlage
+    // anwenden (sonst Farbsprung beim ersten Treffer). housebatch.release ruft onRelease vor dem Einblenden.
+    batch.onRelease = (e) => this.weatherReleased(e);
+    return n;
+  }
+  // V5-OBJ: Verwitterung je Vertex (Weltlage). mat: lokale → Welt-Matrix (null = Geometrie liegt schon in Weltkoordinaten).
+  // Farbe nur bei Sammelmaterial-Geometrie (ubCol); die Verformung wirkt auf alle Teile (Glas/Rahmen bleiben in der Laibung).
+  _houseWeatherFn() {
+    if (this._hwFn) return this._hwFn;
+    const vn = makeVNoise((this.def.seed || 1) * 61 + 29), winter = this.palette === 'winter', arid = this.palette === 'desert' || this.palette === 'afghan';
+    const soil = (TEX_PAL[this.palette] || TEX_PAL.summer).dirt, sl = linC(winter ? [0.5, 0.48, 0.46] : soil);
+    const mossK = arid ? 0 : winter ? 0.35 : 1;
+    const wv = new THREE.Vector3(), inv = new THREE.Matrix4(), nm = new THREE.Matrix3(), nv = new THREE.Vector3();
+    this._hwFn = (g, mat) => {
+      const P = g.attributes.position, C = g.attributes.ubCol, N = g.attributes.normal;
+      const p = P.array, c = C && C.array ? C.array : null;
+      if (mat) { inv.copy(mat).invert(); nm.getNormalMatrix(mat); }
+      for (let i = 0; i < p.length; i += 3) {
+        if (mat) wv.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(mat); else wv.set(p[i], p[i + 1], p[i + 2]);
+        const x = wv.x, y = wv.y, z = wv.z, ag = y - this.height(x, z);
+        if (c) {
+          let r = c[i], gg = c[i + 1], b = c[i + 2];
+          const lum = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
+          // entsättigen Richtung warmes Grau, Lichter zurücknehmen (V5-LAND)
+          const ds = arid ? 0.12 : 0.28;
+          r += (lum * 1.05 - r) * ds; gg += (lum - gg) * ds; b += (lum * 0.9 - b) * ds;
+          const hl = 1 - 0.36 * smoothstep(0.3, 0.8, lum);
+          const f = (0.88 + 0.14 * vn(x * 0.11 + 3, z * 0.11 - 7)) * (0.95 + 0.07 * vn((x + z) * 0.9, y * 0.25 + 11));
+          const e = 1 - smoothstep(-0.2, 0.9, ag);
+          const k = hl * f;
+          r *= k; gg *= k; b *= k;
+          if (e > 0) { const t = e * 0.45; r += (sl[0] * 0.8 - r) * t; gg += (sl[1] * 0.8 - gg) * t; b += (sl[2] * 0.8 - b) * t; }
+          // V5-OBJ: Moos/Algen auf Dachflächen (fleckig, zur Traufe hin stärker), Regenschlieren und Putzschäden an Wänden
+          let ny = 0, nx = 0, nz = 1;
+          if (N) { nv.set(N.array[i], N.array[i + 1], N.array[i + 2]); if (mat) nv.applyMatrix3(nm).normalize(); nx = nv.x; ny = nv.y; nz = nv.z; }
+          if (mossK && ny > 0.3 && ag > 2.2) {
+            const mm = smoothstep(0.5, 0.78, vn(x * 0.42 + 13, z * 0.42 - 31) * 0.7 + vn(x * 1.3, z * 1.3 + 5) * 0.3) * (0.55 + 0.45 * smoothstep(0.95, 0.5, ny)) * mossK;
+            r *= 1 - 0.42 * mm; gg *= 1 - 0.2 * mm; b *= 1 - 0.55 * mm;
+          }
+          if (Math.abs(ny) < 0.35 && ag > 0.6) {
+            const along = x * nz - z * nx;
+            const st = smoothstep(0.55, 0.85, vn(along * 2.3 + 7, y * 0.18 + 3)) * (0.4 + 0.6 * smoothstep(1.2, 4.5, ag)) * 0.2; // Schlieren von oben
+            const pd = smoothstep(0.72, 0.9, vn(along * 0.7 - 19, y * 0.7 + 23)) * 0.22; // Putz abgeplatzt (Mauerwerk scheint durch)
+            r *= 1 - st; gg *= 1 - st * 1.05; b *= 1 - st * 1.1;
+            r *= 1 - pd * 0.05; gg *= 1 - pd * 0.18; b *= 1 - pd * 0.28;
+          }
+          c[i] = r; c[i + 1] = gg; c[i + 2] = b;
+        }
+        // handgemacht: ortsfeste Verformung (gleiche Weltposition → gleiche Verschiebung, keine Risse); V5-OBJ: zusätzlich
+        // Wände leicht aus dem Lot (mit der Höhe zunehmend), Firste/Traufen sichtbar durchhängend
         const up = smoothstep(0.2, 1.2, ag);
         if (up > 0) {
-          p[i] += (vn(x * 0.37 + 17, z * 0.37 - 5) - 0.5) * 0.12 * up;
-          p[i + 2] += (vn(x * 0.37 - 23, z * 0.37 + 9) - 0.5) * 0.12 * up;
-          p[i + 1] += (vn(x * 0.5 + 41, z * 0.5 + 3) - 0.5) * 0.08 * up;
+          const lean = smoothstep(0.5, 7, ag) * ag;
+          let dx = (vn(x * 0.37 + 17, z * 0.37 - 5) - 0.5) * 0.12 * up + (vn(x * 0.045 + 3, z * 0.045 + 61) - 0.5) * 0.028 * lean;
+          let dz = (vn(x * 0.37 - 23, z * 0.37 + 9) - 0.5) * 0.12 * up + (vn(x * 0.045 - 47, z * 0.045 + 5) - 0.5) * 0.028 * lean;
+          const dy = (vn(x * 0.5 + 41, z * 0.5 + 3) - 0.5) * 0.08 * up - smoothstep(2.6, 5.5, ag) * (0.03 + 0.09 * vn(x * 0.16 + 71, z * 0.16 - 13));
+          if (mat) { // Verschiebung in Weltlage → zurück in lokale Koordinaten
+            wv.set(x + dx, y + dy, z + dz).applyMatrix4(inv); p[i] = wv.x; p[i + 1] = wv.y; p[i + 2] = wv.z;
+          } else { p[i] += dx; p[i + 1] += dy; p[i + 2] += dz; }
         }
       }
-      C.needsUpdate = true; P.needsUpdate = true; n++;
-    });
-    return n;
+      if (C) C.needsUpdate = true; P.needsUpdate = true;
+      g.computeBoundingSphere();
+    };
+    return this._hwFn;
+  }
+  weatherReleased(e) {
+    if (!e || !e.root || e.v5w) return;
+    e.v5w = true;
+    const W = this._houseWeatherFn(), root = e.root;
+    root.updateMatrixWorld(true);
+    const base = new THREE.Matrix4().compose(new THREE.Vector3(e.px, e.py, e.pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), e.ry), new THREE.Vector3(1, 1, 1));
+    const rInv = new THREE.Matrix4().copy(root.matrixWorld).invert(), L = new THREE.Matrix4();
+    for (const o of e.meshes) {
+      if (!o.geometry || !o.geometry.attributes.position || o.isLine || o.isPoints || o.isSprite) continue;
+      const g = o.geometry.clone(); // Hausgeometrie kann geteilt sein (Cache) – Kopie verändern
+      g.userData = { ...o.geometry.userData, shared: false, v5w: true };
+      L.multiplyMatrices(rInv, o.matrixWorld); // lokale Lage im Haus (unabhängig von Absacken/Skalierung der Wurzel)
+      W(g, new THREE.Matrix4().multiplyMatrices(base, L));
+      o.geometry = g;
+    }
   }
 
   // ---------- V3-M2 (additiv): Laufzeit-Änderungen für Walzen (Vegetation) und Brücken (Höhenfeld) ----------
@@ -2384,13 +2438,13 @@ const QUALITY = {
 // Bodenpaletten der Textur (sRGB)
 const TEX_PAL = {
   summer: {
-    grassA: [0.33, 0.40, 0.18], grassB: [0.44, 0.47, 0.24], dry: [0.58, 0.52, 0.33], moss: [0.25, 0.31, 0.15], dirt: [0.45, 0.37, 0.27], // V5-LAND: oliv/ocker statt Saftgrün
+    grassA: [0.32, 0.41, 0.17], grassB: [0.43, 0.48, 0.22], dry: [0.58, 0.52, 0.33], moss: [0.23, 0.31, 0.13], dirt: [0.45, 0.37, 0.27], // V5-LAND: oliv/ocker statt Saftgrün; V5-OBJ: wieder satteres Oliv (T9-Grade aufgehellt)
     forestFloor: [0.27, 0.23, 0.15], needle: [0.34, 0.26, 0.17], village: [0.46, 0.40, 0.30], pave: [0.48, 0.46, 0.42], yard: [0.45, 0.39, 0.31],
     rock: [0.47, 0.45, 0.42], sand: [0.72, 0.66, 0.50], wetSand: [0.48, 0.43, 0.33], mud: [0.27, 0.28, 0.22],
     asphalt: [0.29, 0.28, 0.27], gravel: [0.55, 0.51, 0.44], line: [0.76, 0.74, 0.68], dirtroad: [0.53, 0.45, 0.33], rut: [0.38, 0.30, 0.22],
     furrow: [0.26, 0.20, 0.15], ridge: [0.43, 0.34, 0.25], wheat: [0.72, 0.62, 0.38], stubble: [0.66, 0.58, 0.40], crop: [0.34, 0.45, 0.20],
     soilGreen: [0.26, 0.26, 0.14], sunLeaf: [0.30, 0.40, 0.13], sunHead: [0.76, 0.60, 0.20], sunDry: [0.34, 0.28, 0.15], sunDryHead: [0.26, 0.19, 0.11],
-    scorch: [0.15, 0.13, 0.11], ejecta: [0.47, 0.40, 0.31], snow: [0.84, 0.85, 0.86], snowShade: [0.68, 0.71, 0.76], snowDirty: [0.62, 0.61, 0.59],
+    scorch: [0.15, 0.13, 0.11], ejecta: [0.47, 0.40, 0.31], snow: [0.88, 0.89, 0.90], snowShade: [0.72, 0.76, 0.82], snowDirty: [0.62, 0.61, 0.59],
   },
   autumn: {
     grassA: [0.36, 0.37, 0.18], grassB: [0.46, 0.43, 0.23], dry: [0.56, 0.46, 0.27], moss: [0.26, 0.30, 0.14], dirt: [0.38, 0.30, 0.21],
@@ -2399,7 +2453,7 @@ const TEX_PAL = {
     asphalt: [0.28, 0.27, 0.26], gravel: [0.50, 0.47, 0.42], line: [0.74, 0.72, 0.66], dirtroad: [0.42, 0.33, 0.24], rut: [0.31, 0.25, 0.18],
     furrow: [0.21, 0.16, 0.12], ridge: [0.37, 0.29, 0.21], wheat: [0.70, 0.58, 0.32], stubble: [0.62, 0.54, 0.36], crop: [0.34, 0.42, 0.18],
     soilGreen: [0.25, 0.22, 0.13], sunLeaf: [0.30, 0.32, 0.14], sunHead: [0.70, 0.55, 0.14], sunDry: [0.34, 0.28, 0.15], sunDryHead: [0.24, 0.18, 0.11],
-    scorch: [0.14, 0.12, 0.10], ejecta: [0.43, 0.36, 0.28], snow: [0.84, 0.85, 0.86], snowShade: [0.68, 0.71, 0.76], snowDirty: [0.60, 0.59, 0.57],
+    scorch: [0.14, 0.12, 0.10], ejecta: [0.43, 0.36, 0.28], snow: [0.88, 0.89, 0.90], snowShade: [0.72, 0.76, 0.82], snowDirty: [0.60, 0.59, 0.57],
   },
   winter: {
     grassA: [0.50, 0.46, 0.37], grassB: [0.50, 0.46, 0.37], dry: [0.55, 0.50, 0.40], moss: [0.36, 0.38, 0.30], dirt: [0.40, 0.36, 0.32],
@@ -2408,7 +2462,7 @@ const TEX_PAL = {
     asphalt: [0.31, 0.30, 0.30], gravel: [0.55, 0.54, 0.53], line: [0.78, 0.77, 0.74], dirtroad: [0.72, 0.72, 0.72], rut: [0.47, 0.42, 0.38],
     furrow: [0.30, 0.25, 0.21], ridge: [0.40, 0.34, 0.28], wheat: [0.70, 0.66, 0.55], stubble: [0.62, 0.56, 0.42], crop: [0.50, 0.55, 0.45],
     soilGreen: [0.40, 0.40, 0.36], sunLeaf: [0.40, 0.38, 0.32], sunHead: [0.45, 0.40, 0.30], sunDry: [0.40, 0.36, 0.30], sunDryHead: [0.30, 0.25, 0.20],
-    scorch: [0.22, 0.20, 0.19], ejecta: [0.48, 0.44, 0.40], snow: [0.84, 0.85, 0.86], snowShade: [0.68, 0.71, 0.76], snowDirty: [0.62, 0.62, 0.61], // V5-LAND: grauweiß, blaugraue Schatten
+    scorch: [0.22, 0.20, 0.19], ejecta: [0.48, 0.44, 0.40], snow: [0.88, 0.89, 0.90], snowShade: [0.72, 0.76, 0.82], snowDirty: [0.62, 0.62, 0.61], // V5-LAND: grauweiß, blaugraue Schatten
   },
 };
 
@@ -2576,17 +2630,17 @@ const MIX_AFGHAN_FOREST = [[SP.fruit, 0.6], [SP.poplar, 0.25], [SP.oak, 0.15]];
 
 // --- Paletten: Bodentextur ---
 Object.assign(TEX_PAL, {
-  spring: { ...TEX_PAL.summer, grassA: [0.32, 0.42, 0.18], grassB: [0.42, 0.49, 0.23], dry: [0.52, 0.51, 0.30], moss: [0.26, 0.35, 0.16], crop: [0.34, 0.46, 0.19], wheat: [0.46, 0.52, 0.24], stubble: [0.45, 0.47, 0.27], sunLeaf: [0.33, 0.43, 0.17] },
+  spring: { ...TEX_PAL.summer, grassA: [0.31, 0.44, 0.17], grassB: [0.42, 0.52, 0.22], dry: [0.51, 0.52, 0.29], moss: [0.23, 0.35, 0.14], crop: [0.34, 0.50, 0.18], wheat: [0.46, 0.56, 0.23], stubble: [0.44, 0.47, 0.25], sunLeaf: [0.32, 0.45, 0.16] }, // V5-OBJ: sattes Oliv statt entsättigt
   bocage: { ...TEX_PAL.summer, grassA: [0.30, 0.38, 0.18], grassB: [0.40, 0.45, 0.23], dry: [0.52, 0.50, 0.30], moss: [0.24, 0.31, 0.15], dirt: [0.38, 0.30, 0.21], village: [0.44, 0.40, 0.32], dirtroad: [0.46, 0.38, 0.27], hedgeSoil: [0.24, 0.22, 0.14] },
   mud: {
     ...TEX_PAL.autumn, grassA: [0.33, 0.32, 0.19], grassB: [0.40, 0.37, 0.22], dry: [0.45, 0.38, 0.25], moss: [0.27, 0.28, 0.16], dirt: [0.30, 0.24, 0.17],
     dirtroad: [0.31, 0.25, 0.18], rut: [0.20, 0.16, 0.12], mudSoil: [0.27, 0.21, 0.15], puddle: [0.17, 0.18, 0.17], village: [0.33, 0.28, 0.21], yard: [0.32, 0.27, 0.20],
   },
   desert: {
-    ...TEX_PAL.summer, grassA: [0.72, 0.60, 0.42], grassB: [0.68, 0.56, 0.39], dry: [0.76, 0.65, 0.47], moss: [0.68, 0.57, 0.42], dirt: [0.64, 0.51, 0.37],
-    forestFloor: [0.50, 0.42, 0.28], needle: [0.52, 0.40, 0.26], village: [0.68, 0.58, 0.44], pave: [0.70, 0.64, 0.54], yard: [0.72, 0.62, 0.46],
-    rock: [0.66, 0.53, 0.40], sand: [0.75, 0.63, 0.45], wetSand: [0.60, 0.50, 0.36], mud: [0.42, 0.36, 0.26], gravel: [0.66, 0.58, 0.46],
-    dirtroad: [0.64, 0.53, 0.38], rut: [0.58, 0.46, 0.33], asphalt: [0.30, 0.29, 0.28], gravel2: [0.60, 0.52, 0.42], bed: [0.78, 0.70, 0.56], lush: [0.34, 0.44, 0.18],
+    ...TEX_PAL.summer, grassA: [0.76, 0.64, 0.445], grassB: [0.72, 0.59, 0.41], dry: [0.81, 0.70, 0.50], moss: [0.68, 0.57, 0.42], dirt: [0.68, 0.545, 0.395], // V5-OBJ: Ocker, Absenkung halbiert
+    forestFloor: [0.50, 0.42, 0.28], needle: [0.52, 0.40, 0.26], village: [0.71, 0.61, 0.46], pave: [0.70, 0.64, 0.54], yard: [0.72, 0.62, 0.46],
+    rock: [0.66, 0.53, 0.40], sand: [0.80, 0.68, 0.48], wetSand: [0.60, 0.50, 0.36], mud: [0.42, 0.36, 0.26], gravel: [0.66, 0.58, 0.46],
+    dirtroad: [0.67, 0.555, 0.40], rut: [0.58, 0.46, 0.33], asphalt: [0.30, 0.29, 0.28], gravel2: [0.60, 0.52, 0.42], bed: [0.83, 0.74, 0.58], lush: [0.34, 0.44, 0.18],
     furrow: [0.50, 0.40, 0.28], ridge: [0.64, 0.52, 0.38], soilGreen: [0.50, 0.44, 0.30], scorch: [0.25, 0.21, 0.17], ejecta: [0.62, 0.52, 0.38], hedgeSoil: [0.50, 0.42, 0.30],
   },
   afghan: {
@@ -2607,14 +2661,14 @@ Object.assign(PALETTES, {
   spring: { ...PALETTES.summer, grass: [0.34, 0.50, 0.20] },
   bocage: { ...PALETTES.summer, grass: [0.30, 0.44, 0.18] },
   mud: { ...PALETTES.autumn, grass: [0.36, 0.34, 0.20], dry: [0.42, 0.36, 0.24], dirtroad: [0.30, 0.24, 0.18] },
-  desert: { grass: [0.72, 0.60, 0.42], dry: [0.76, 0.65, 0.47], dirt: [0.64, 0.51, 0.37], rock: [0.66, 0.53, 0.40], sand: [0.75, 0.63, 0.45], road: [0.32, 0.30, 0.28], dirtroad: [0.64, 0.53, 0.38] },
+  desert: { grass: [0.76, 0.64, 0.445], dry: [0.81, 0.70, 0.50], dirt: [0.68, 0.545, 0.395], rock: [0.66, 0.53, 0.40], sand: [0.80, 0.68, 0.48], road: [0.32, 0.30, 0.28], dirtroad: [0.67, 0.555, 0.40] }, // V5-OBJ
   afghan: { grass: [0.68, 0.57, 0.40], dry: [0.76, 0.66, 0.48], dirt: [0.58, 0.47, 0.34], rock: [0.54, 0.49, 0.44], sand: [0.70, 0.62, 0.48], road: [0.32, 0.30, 0.29], dirtroad: [0.66, 0.55, 0.40] },
 });
 // --- Paletten: Bewuchs (sRGB) ---
 const GRASS_FRESH = { summer: [0.40, 0.52, 0.20], autumn: [0.50, 0.46, 0.24], winter: [0.60, 0.52, 0.36], spring: [0.42, 0.58, 0.20], bocage: [0.36, 0.52, 0.18], mud: [0.44, 0.42, 0.22], desert: [0.70, 0.62, 0.40], afghan: [0.62, 0.56, 0.34] };
-const G_SUM = [[0.35, 0.42, 0.19], [0.30, 0.37, 0.17], [0.40, 0.44, 0.22], [0.32, 0.39, 0.17]];
+const G_SUM = [[0.34, 0.46, 0.17], [0.29, 0.41, 0.15], [0.39, 0.48, 0.20], [0.31, 0.43, 0.15]]; // V5-OBJ: sattes Oliv
 const BUSH_TINT = {
-  summer: G_SUM, bocage: [[0.26, 0.40, 0.14], [0.30, 0.43, 0.16], [0.23, 0.36, 0.12]], spring: [[0.36, 0.48, 0.19], [0.34, 0.50, 0.17], [0.86, 0.86, 0.82], [0.42, 0.56, 0.21]],
+  summer: G_SUM, bocage: [[0.26, 0.40, 0.14], [0.30, 0.43, 0.16], [0.23, 0.36, 0.12]], spring: [[0.38, 0.53, 0.19], [0.34, 0.50, 0.17], [0.86, 0.86, 0.82], [0.42, 0.56, 0.21]],
   autumn: [[0.60, 0.42, 0.18], [0.48, 0.40, 0.18], [0.36, 0.38, 0.17], [0.62, 0.30, 0.14]], mud: [[0.40, 0.37, 0.20], [0.36, 0.34, 0.19], [0.44, 0.39, 0.22]],
   winter: [[0.92, 0.92, 0.95], [0.85, 0.82, 0.80]], desert: [[0.80, 0.78, 0.56], [0.86, 0.80, 0.60], [0.74, 0.74, 0.52]], afghan: [[0.56, 0.62, 0.34], [0.68, 0.66, 0.44], [0.50, 0.58, 0.30]],
 };
@@ -2624,18 +2678,18 @@ const HEDGE_TINT = {
   winter: [[0.80, 0.76, 0.72], [0.70, 0.66, 0.62]], desert: [[0.48, 0.48, 0.30]], afghan: [[0.36, 0.44, 0.20], [0.32, 0.40, 0.18]],
 };
 const ROCK_TINT = { summer: [1, 1, 1], spring: [1, 1, 1], bocage: [0.98, 1, 0.98], autumn: [0.98, 0.97, 0.95], mud: [0.92, 0.9, 0.86], winter: [1, 1, 1.02], desert: [1.6, 1.3, 1.0], afghan: [1.3, 1.18, 1.04] };
-const OAK_S = [[0.27, 0.38, 0.15], [0.33, 0.44, 0.18], [0.23, 0.33, 0.13], [0.37, 0.42, 0.19], [0.29, 0.40, 0.19]]; // V5-LAND: oliv, entsättigt
-const PINE_S = [[0.15, 0.25, 0.15], [0.18, 0.29, 0.17], [0.13, 0.22, 0.13], [0.19, 0.28, 0.15]];
+const OAK_S = [[0.30, 0.43, 0.16], [0.36, 0.49, 0.19], [0.27, 0.39, 0.14], [0.40, 0.48, 0.20], [0.32, 0.46, 0.19]]; // V5-LAND: oliv; V5-OBJ: satter, Mittelton heller (Wald von oben nicht schwarz)
+const PINE_S = [[0.18, 0.31, 0.17], [0.21, 0.35, 0.19], [0.16, 0.28, 0.15], [0.22, 0.34, 0.17]]; // V5-OBJ: heller
 const STUMP_S = [[0.82, 0.8, 0.78], [1, 0.98, 0.95], [0.66, 0.65, 0.64]];
 const PALM_S = [[0.36, 0.46, 0.20], [0.40, 0.48, 0.22], [0.32, 0.42, 0.18]];
 const BARE_W = [[0.92, 0.9, 0.88], [1, 1, 1], [0.82, 0.8, 0.78]];
 // Instanzfarben je Palette und Art (Index = SP)
 const TREE_TINT = {
-  summer: [OAK_S, PINE_S, [[0.42, 0.48, 0.21], [0.46, 0.51, 0.23], [0.38, 0.45, 0.19]], [[0.31, 0.41, 0.19], [0.35, 0.44, 0.21], [0.28, 0.37, 0.17]], PALM_S, [[0.33, 0.43, 0.18], [0.37, 0.46, 0.20], [0.30, 0.39, 0.17]], STUMP_S],
+  summer: [OAK_S, PINE_S, [[0.42, 0.54, 0.20], [0.47, 0.58, 0.22], [0.38, 0.50, 0.18]], [[0.31, 0.46, 0.18], [0.35, 0.50, 0.20], [0.28, 0.42, 0.16]], PALM_S, [[0.33, 0.48, 0.17], [0.37, 0.52, 0.19], [0.30, 0.44, 0.16]], STUMP_S], // V5-OBJ: satt
   autumn: [[[0.72, 0.48, 0.14], [0.78, 0.60, 0.18], [0.62, 0.30, 0.12], [0.50, 0.46, 0.16], [0.36, 0.42, 0.16]], PINE_S, [[0.85, 0.70, 0.20], [0.78, 0.62, 0.18], [0.70, 0.58, 0.20]],
     [[0.80, 0.68, 0.22], [0.72, 0.60, 0.20], [0.60, 0.55, 0.20]], PALM_S, [[0.72, 0.50, 0.16], [0.62, 0.44, 0.16], [0.50, 0.46, 0.18]], STUMP_S],
   winter: [BARE_W, [[0.16, 0.27, 0.17], [0.18, 0.30, 0.19], [0.14, 0.25, 0.16]], BARE_W, BARE_W, PALM_S, BARE_W, STUMP_S],
-  spring: [[[0.36, 0.52, 0.18], [0.42, 0.58, 0.22], [0.32, 0.48, 0.16]], PINE_S, [[0.44, 0.52, 0.22], [0.48, 0.55, 0.25]], [[0.40, 0.55, 0.20], [0.44, 0.58, 0.22]], PALM_S,
+  spring: [[[0.36, 0.52, 0.18], [0.42, 0.58, 0.22], [0.32, 0.48, 0.16]], PINE_S, [[0.48, 0.60, 0.22], [0.53, 0.64, 0.25]], [[0.40, 0.55, 0.20], [0.44, 0.58, 0.22]], PALM_S,
     [[0.97, 0.94, 0.95], [0.98, 0.86, 0.90], [0.95, 0.92, 0.88], [0.92, 0.80, 0.86], [0.42, 0.56, 0.20]], STUMP_S],
   bocage: [[[0.22, 0.36, 0.12], [0.27, 0.41, 0.15], [0.20, 0.33, 0.11], [0.30, 0.42, 0.16]], PINE_S, [[0.38, 0.50, 0.17], [0.42, 0.54, 0.19]], [[0.26, 0.42, 0.16], [0.30, 0.45, 0.18]], PALM_S,
     [[0.28, 0.42, 0.15], [0.32, 0.46, 0.17], [0.26, 0.40, 0.14]], STUMP_S],
@@ -2894,7 +2948,7 @@ class VegB {
 
 const C_BARK = linC([0.24, 0.18, 0.13]), C_PBARK = linC([0.27, 0.20, 0.15]), C_PBARK2 = linC([0.56, 0.33, 0.18]);
 const C_BIRCH = linC([0.86, 0.85, 0.80]), C_BIRCHD = linC([0.12, 0.11, 0.10]), C_PALM = linC([0.44, 0.36, 0.25]), C_PALMD = linC([0.27, 0.21, 0.15]);
-const C_CHAR = linC([0.11, 0.10, 0.09]), C_WOOD = linC([0.62, 0.52, 0.38]), C_SNOW = linC([0.90, 0.93, 0.97]), C_TWIG = linC([0.42, 0.36, 0.31]);
+const C_CHAR = linC([0.11, 0.10, 0.09]), C_WOOD = linC([0.62, 0.52, 0.38]), C_SNOW = linC([0.88, 0.89, 0.90]), C_TWIG = linC([0.42, 0.36, 0.31]);
 const C_DEADFROND = linC([0.50, 0.40, 0.26]), C_DATE = linC([0.55, 0.30, 0.10]);
 const scale3 = (c, v) => [c[0] * v, c[1] * v, c[2] * v];
 const barkFn = (base) => (y, an) => scale3(base, 0.8 + 0.3 * hash3(Math.round(y * 6), Math.round(an * 2), 5));
@@ -3133,32 +3187,88 @@ function hedgeGeometry(winter, hi) {
   return b.build();
 }
 // Felsen: Findling (rund, gedrungen) und Felsnadeln (gebündelte Scherben)
-function boulderGeometry(winter) {
-  const g = nonIndexed(new THREE.IcosahedronGeometry(1, 1));
-  g.deleteAttribute('uv');
-  jitterGeo(g, 0.28, 31);
-  g.scale(1, 0.72, 0.9);
-  const base = linC([0.47, 0.46, 0.44]);
-  return colorFaces(g, (ny, yy, rn) => {
-    if (winter && ny > 0.35) return C_SNOW;
-    const v = (0.72 + rn * 0.4) * (ny < -0.2 ? 0.7 : 1);
-    return [base[0] * v, base[1] * v, base[2] * v];
-  });
+// V5-OBJ: Felsen nicht facettiert – mehrstufig verrauschte Form, glatte Normalen, Vertexfarben mit Moos/Flechten oben,
+// Erde am Fuß, Schichtung; Detail-Normalkarte (rockDetailNormal) über einfache Kastenprojektion der UVs.
+function rockShape(g, seed, rough) {
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const n = hmNoise(v.x * 1.3 + seed, v.y * 1.3, v.z * 1.3 - seed) * 0.6 + hmNoise(v.x * 3.2 - seed, v.y * 3.2 + 7, v.z * 3.2) * 0.28 + hmNoise(v.x * 7 + 3, v.y * 7, v.z * 7 + seed) * 0.12;
+    const r = 1 + (n - 0.5) * 2 * rough;
+    // abgeflachte Bruchflächen: Kappen der höchsten Stellen
+    p.setXYZ(i, v.x * r, Math.min(v.y * r, 0.78), v.z * r);
+  }
 }
-function cragGeometry(winter) {
-  // Felsausbiss: gekippte, kantige Platten (geschichtet), wie aus dem Hang gebrochen
-  const base = linC([0.44, 0.43, 0.41]);
+function rockUV(g) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)), x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const [u, w] = ay >= ax && ay >= az ? [x, z] : ax >= az ? [z, y] : [x, y];
+    uv[i * 2] = u * 0.9; uv[i * 2 + 1] = w * 0.9;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+function rockColors(g, winter, base, moss) {
+  const p = g.attributes.position, n = g.attributes.normal, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+    const n1 = hmNoise(x * 2.1 + 5, y * 2.1, z * 2.1), n2 = hmNoise(x * 5.3, y * 5.3 - 3, z * 5.3 + 9);
+    const strata = 0.9 + 0.14 * Math.sin(y * 9 + n1 * 3);
+    let v = (0.74 + n1 * 0.34) * strata * (0.92 + n2 * 0.16);
+    let c = [base[0] * v, base[1] * v, base[2] * v];
+    const foot = 1 - smoothstep(-0.45, 0.05, y); // Erde/Feuchte am Fuß
+    c = c.map((q, k) => q * (1 - foot * 0.35) + [0.05, 0.04, 0.025][k] * foot * 0.35);
+    const m = smoothstep(0.35, 0.8, ny) * smoothstep(0.42, 0.7, n1 * 0.6 + n2 * 0.4); // Moos/Flechten oben
+    if (m > 0) c = c.map((q, k) => q + (moss[k] * (0.85 + n2 * 0.3) - q) * m * 0.75);
+    if (winter) { const sn = smoothstep(0.3, 0.6, ny + (n2 - 0.5) * 0.3); if (sn > 0) c = c.map((q, k) => q + (C_SNOW[k] - q) * sn); }
+    col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+const ROCK_MOSS = { summer: [0.30, 0.34, 0.18], spring: [0.30, 0.36, 0.17], bocage: [0.27, 0.33, 0.16], autumn: [0.36, 0.33, 0.18], mud: [0.30, 0.30, 0.19], winter: [0.36, 0.37, 0.30], desert: [0.52, 0.42, 0.30], afghan: [0.46, 0.40, 0.31] };
+function boulderGeometry(winter, hi = true, pal = 'summer') {
+  const g = nonIndexed(new THREE.IcosahedronGeometry(1, hi ? 2 : 1));
+  g.deleteAttribute('uv');
+  rockShape(g, 3.7, 0.3);
+  g.scale(1, 0.72, 0.9);
+  hmSmooth(g); rockUV(g);
+  rockColors(g, winter, linC([0.49, 0.47, 0.44]), linC(ROCK_MOSS[pal] || ROCK_MOSS.summer));
+  return g;
+}
+function cragGeometry(winter, hi = true, pal = 'summer') {
+  // Felsausbiss: gekippte, geschichtete Platten wie aus dem Hang gebrochen – gerundete Kanten statt Facetten
+  const base = linC([0.46, 0.44, 0.41]), moss = linC(ROCK_MOSS[pal] || ROCK_MOSS.summer);
   const parts = [[0, 0.55, 0, 1.25, 0.75, 0.95, 0.35, 0], [0.85, 0.35, 0.45, 0.85, 0.55, 0.7, -0.3, 0.7], [-0.75, 0.4, -0.35, 0.9, 0.6, 0.75, 0.25, 1.6], [0.2, 1.05, -0.3, 0.7, 0.45, 0.6, 0.45, 2.4]].map(([x, y, z, sx, sy, sz, tilt, rot], i) => {
-    const g = nonIndexed(new THREE.DodecahedronGeometry(1, 0));
+    const g = nonIndexed(new THREE.IcosahedronGeometry(1, hi || i < 2 ? 1 : 0));
     g.deleteAttribute('uv');
-    jitterGeo(g, 0.22, 40 + i);
-    g.scale(sx, sy, sz); g.rotateZ(tilt); g.rotateY(rot); g.translate(x, y, z);
-    return colorFaces(g, (ny, yy, rn) => {
-      if (winter && ny > 0.4) return C_SNOW;
-      const strata = 0.88 + 0.18 * Math.sin(yy * 7 + rn * 2);
-      const v = (0.7 + rn * 0.35) * strata * (ny < -0.2 ? 0.68 : ny > 0.6 ? 1.08 : 1);
-      return [base[0] * v, base[1] * v, base[2] * v];
-    });
+    rockShape(g, 11 + i * 5.3, 0.22);
+    g.scale(sx, sy * 0.85, sz); g.rotateZ(tilt); g.rotateY(rot); g.translate(x, y, z);
+    hmSmooth(g);
+    return g;
   });
-  return mergeGeos(parts);
+  let count = 0; for (const g of parts) count += g.attributes.position.count;
+  const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3); let o = 0;
+  for (const g of parts) { pos.set(g.attributes.position.array, o * 3); nrm.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  rockUV(out); rockColors(out, winter, base, moss);
+  out.computeBoundingSphere();
+  return out;
+}
+// Kachelbare Detail-Normalkarte (Gesteinskörnung, Risse), 128 px, einmal erzeugt
+let _rockN = null;
+function rockDetailNormal() {
+  if (_rockN) return _rockN;
+  const S = 128, h = new Float32Array(S * S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const per = (f, x, y) => { const a = (x / S) * Math.PI * 2, b = (y / S) * Math.PI * 2; return hmNoise(Math.cos(a) * f, Math.sin(a) * f, Math.cos(b) * f + Math.sin(b) * f * 0.7 + 3.3); };
+    h[j * S + i] = per(1.6, i, j) * 0.5 + per(4.0, i, j) * 0.3 + per(9.0, i, j) * 0.2 - Math.abs(per(3.0, i, j + 40) - 0.5) * 0.35;
+  }
+  const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), im = x.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const dx = (h[j * S + ((i + 1) % S)] - h[j * S + ((i + S - 1) % S)]) * 6, dy = (h[((j + 1) % S) * S + i] - h[((j + S - 1) % S) * S + i]) * 6, l = Math.hypot(dx, dy, 1), k = (j * S + i) * 4;
+    im.data[k] = (-dx / l * 0.5 + 0.5) * 255; im.data[k + 1] = (-dy / l * 0.5 + 0.5) * 255; im.data[k + 2] = (1 / l * 0.5 + 0.5) * 255; im.data[k + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  _rockN = new THREE.CanvasTexture(c); _rockN.wrapS = _rockN.wrapT = THREE.RepeatWrapping; _rockN.userData.shared = true;
+  return _rockN;
 }

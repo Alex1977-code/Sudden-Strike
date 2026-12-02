@@ -2,6 +2,7 @@
 import { K, THREE, add, box, cyl, cylG, sphG, wheel, fm, X, profGeo, dome, insignia, numerals, tube, mkBarrel, mkMuzzle, once } from './kit.js';
 import { vm, VX, plate, cast, lathe, cbox, gun, roadWheel, hatchRound, cupola, headlamp, antennaW, lodFrom, tiltGeo, finishV } from './vkit.js';
 import { fortModel } from '../../game/fortworks.js'; // V5-EMAEL
+import * as HM from '../../game/models/handmade.js'; // V5-OBJ: handgemachte Feldbefestigungen
 const PI = Math.PI;
 
 // ---------------- Flugzeuge ----------------
@@ -228,32 +229,37 @@ function fort() {
   });
 }
 const STRUCT_MODELS = {
+  // V5-OBJ: Stacheldraht – schiefe Holzpfähle, durchhängende Drähte, zwei Drahtrollen als Schraubenlinie (statt Rohre)
   ww2_barbedwire(side, type, ctx) {
-    const M = ctx.M, f = fort(), g = new THREE.Group();
-    for (let i = 0; i < 5; i++) {
-      const px = -2.0 + i * 1.0;
-      box(g, 0.08, 1.2, 0.08, f.post, px, 0.6, 0, 0, 0, i % 2 ? 0.2 : -0.2);
+    const f = fort(), g = new THREE.Group(), lo = ctx.quality === 'low';
+    const lean = [-0.16, 0.1, -0.05, 0.19, -0.12], hh = [1.2, 1.1, 1.24, 1.05, 1.16];
+    for (let i = 0; i < 5; i++) box(g, 0.08, hh[i], 0.08, f.post, -2.0 + i * 1.0 + lean[i] * 0.3, hh[i] / 2 - 0.04, (i % 2 ? 0.05 : -0.04), (i % 3 - 1) * 0.06, i * 0.4, lean[i]);
+    for (const [y, sag] of [[0.35, 0.04], [0.7, 0.07], [1.02, 0.1]]) for (let i = 0; i < 4; i++) { // Drähte von Pfahl zu Pfahl, je Feld mit Durchhang
+      const x0 = -2.0 + i + lean[i] * (y + 0.3), x1 = -1.0 + i + lean[i + 1] * (y + 0.3);
+      for (const h of [0, 1]) { const xa = h ? (x0 + x1) / 2 : x0, xb = h ? x1 : (x0 + x1) / 2, ya = h ? y - sag : y, yb = h ? y : y - sag; box(g, Math.hypot(xb - xa, yb - ya) + 0.02, 0.018, 0.018, f.wire, (xa + xb) / 2, (ya + yb) / 2, 0, 0, 0, Math.atan2(yb - ya, xb - xa)); }
     }
-    for (const y of [0.35, 0.7, 1.05]) box(g, 4.2, 0.03, 0.03, f.wire, 0, y, 0);
-    for (const z of [-0.4, 0.4]) for (let i = 0; i < 4; i++) cyl(g, 0.3, 0.3, 0.9, f.wire, -1.5 + i * 1.0, 0.35, z, 0, 0, PI / 2, 8).scale.set(1, 1, 0.5);
+    for (const z of [-0.45, 0.45]) add(g, HM.helixG(4.2, 0.36, 11, 0.014, lo), f.wire, z * 0.2, 0.36, z, 0.05 * Math.sign(z), z * 0.04, 0);
     return { root: g, height: 1.3 };
   },
+  // V5-OBJ: Panzergraben mit Erdwällen aus Brocken statt Kanten
   ww2_antitank_ditch(side, type, ctx) {
     const f = fort(), g = new THREE.Group();
     box(g, 7.6, 0.06, 3.2, f.pit, 0, 0.03, 0);
-    for (const s of [-1, 1]) { box(g, 7.8, 0.5, 1.0, f.earth, 0, 0.25, s * 2.0); box(g, 7.8, 0.3, 0.8, f.earth, 0, 0.15, s * 1.4, s * 0.5, 0, 0); }
+    for (const s of [-1, 1]) { HM.earthBank(g, f.earth, 0, s * 2.0, 7.9, 0.55, 1.2, 0, s > 0 ? 3 : 7); HM.earthBank(g, f.earth, 0, s * 1.35, 7.6, 0.28, 0.7, 0, s > 0 ? 4 : 6); }
     return { root: g, height: 0.6 };
   },
+  // V5-OBJ: Schützenloch – Erdring aus Brocken, darauf unregelmäßige Sandsäcke
   ww2_foxhole(side, type, ctx) {
-    const f = fort(), g = new THREE.Group();
-    cyl(g, 1.2, 1.4, 0.2, f.earth, 0, 0.1, 0, 0, 0, 0, 12);
+    const f = fort(), g = new THREE.Group(), lo = ctx.quality === 'low';
     cyl(g, 0.8, 0.8, 0.22, f.pit, 0, 0.12, 0, 0, 0, 0, 12);
-    for (let i = 0; i < 6; i++) { const a = i * PI / 3; box(g, 0.7, 0.3, 0.3, f.sand, Math.sin(a) * 1.0, 0.3, Math.cos(a) * 1.0, 0, a, 0); }
+    for (let i = 0; i < 7; i++) { const a = i * PI * 2 / 7 + (i % 2) * 0.2; add(g, HM.lumpG(i + 1, 1, 0.6, 0.35), f.earth, Math.sin(a) * 1.15, 0.08, Math.cos(a) * 1.15, 0, a, 0).scale.set(1.2, 0.5, 0.75); }
+    HM.sandbagWall(g, f.sand, 0, -1.05, 1.9, 0, 1, 2, lo, 1.15); HM.sandbagWall(g, f.sand, 0, 1.05, 1.6, PI, 1, 4, lo, 1.15);
     return { root: g, height: 0.6 };
   },
+  // V5-OBJ: MG-Nest – Halbkreis aus prallen Säcken in zwei Lagen
   ww2_mgnest(side, type, ctx) {
-    const M = ctx.M, f = fort(), g = new THREE.Group();
-    for (let i = 0; i < 7; i++) { const a = -PI * 0.5 + i * PI / 6 * 1.0; box(g, 0.9, 0.35, 0.45, f.sand, Math.sin(a) * 1.6, 0.18, Math.cos(a) * 1.6, 0, a, 0); box(g, 0.9, 0.35, 0.45, f.sand, Math.sin(a) * 1.6, 0.52, Math.cos(a) * 1.6, 0, a, 0); }
+    const M = ctx.M, f = fort(), g = new THREE.Group(), lo = ctx.quality === 'low';
+    HM.sandbagWall(g, f.sand, 0, -1.6, 5.0, 0, 3, 5, lo, 1.6);
     box(g, 0.5, 0.06, 0.5, M.gunMetal, 0, 0.7, 0.9); cyl(g, 0.03, 0.03, 0.9, M.gunMetal, 0, 0.72, 1.4, PI / 2, 0, 0, 5);
     box(g, 0.04, 0.4, 0.04, M.darkMetal, 0, 0.5, 0.9);
     return { root: g, height: 1.2 };
@@ -263,14 +269,10 @@ const STRUCT_MODELS = {
   ww2_casemate(side, type, ctx) { return fortModel('casemate', ctx.quality); },
   ww2_cupola(side, type, ctx) { return fortModel('cupola', ctx.quality); },
   ww2_cupola120(side, type, ctx) { return fortModel('cupola120', ctx.quality); },
+  // V5-OBJ: Tschechenigel aus Winkelträgern, schief, teils rostig, leicht eingesunken
   ww2_tetrahedron(side, type, ctx) {
     const f = fort(), g = new THREE.Group();
-    for (const [x, z, r] of [[-1.1, 0, 0.2], [1.1, 0.4, -0.3]]) {
-      for (let i = 0; i < 3; i++) {
-        const t = new THREE.Group(); t.position.set(x, 0.9, z); t.rotation.set(i === 0 ? 0 : i === 1 ? 0.9 : -0.9, r, i === 1 ? 0.6 : i === 2 ? -0.6 : 0.2); g.add(t);
-        box(t, 0.18, 1.9, 0.18, f.steel, 0, 0, 0); box(t, 0.5, 0.06, 0.1, f.steel, 0, 0.9, 0); box(t, 0.5, 0.06, 0.1, f.steel, 0, -0.9, 0);
-      }
-    }
+    add(g, HM.hedgehogG(4), f.steel, -1.1, -0.05, 0, 0, 0.2, 0); add(g, HM.hedgehogG(7), f.steel, 1.1, -0.08, 0.4, 0, -0.3, 0);
     return { root: g, height: 1.9 };
   },
   ww2_mines_at(side, type, ctx) { return mines(ctx, true); },

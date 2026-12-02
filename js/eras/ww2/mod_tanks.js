@@ -4,7 +4,7 @@
 import { THREE, add, box, cyl, X, insignia, numerals } from './kit.js';
 import {
   vm, VX, plate, cast, lathe, cbox, gun, runGear, vvss, fender, hatchRound, cupola, periscope, mg, jerrycan, toolbox, cable, tools,
-  spareTrack, roll, headlamp, exhaust, antennaW, lodFrom, ringMark, roadWheel, finishV,
+  spareTrack, roll, headlamp, exhaust, antennaW, lodFrom, ringMark, roadWheel, finishV, det, // V5-OBJ: det
 } from './vkit.js';
 
 const PI = Math.PI;
@@ -327,6 +327,8 @@ function t34Chassis(g, F, V, o = {}) {
   else mirror((s) => { cyl(g, 0.19, 0.19, 0.85, V.iron, s * 1.33, 1.28, -1.95, PI / 2, 0, 0, 10); cyl(g, 0.17, 0.17, 0.75, V.iron, s * 0.5, 0.78, -3.12, 0, 0, PI / 2, 10); });
   // Baumstamm (Entgrabungsbalken), Werkzeugkasten, Ketten-Schmutzfänger
   cyl(g, 0.13, 0.14, 2.6, V.woodDark, 1.3, 1.08, -1.1, PI / 2, 0, 0, 7);
+  // V5-OBJ: Gebrauchsspuren – Planenrolle und verschnürtes Bündel auf dem Heckdeck
+  roll(g, F, -0.2, 1.66, -2.2, 1.45, 0.14); if (det(2)) cbox(g, 0.62, 0.13, 0.42, F.canvasDark, 0.5, 1.61, -1.45, 0, 0.25, 0.06, 0.05);
   mirror((s) => { cbox(g, 0.26, 0.22, 0.6, F.body, s * 1.32, 1.12, 0.6, 0, 0, 0, 0.03); box(g, 0.48, 0.04, 0.3, F.body, s * 1.22, 1.0, 2.75, -0.5, 0, 0); });
 }
 // T-34/76 Modell 1943 („Formotschka“): sechseckiger Gussturm mit zwei Rundluken („Micky-Maus-Ohren“)
@@ -605,6 +607,7 @@ function tiger(side, type, ctx) {
   // Deck: Lüfter, Werkzeug, Seil; Heck: Feifel-Luftfilter + hohe Auspufftöpfe mit Schutzblech
   cbox(g, 1.8, 0.05, 1.6, F.body, 0, 1.93, -2.15, 0, 0, 0, 0.01);
   for (const dx of [-0.6, 0.6]) cyl(g, 0.28, 0.28, 0.05, V.iron, dx, 1.95, -1.7, 0, 0, 0, 12);
+  roll(g, F, 0.1, 2.07, -2.62, 1.5, 0.14); if (det(2)) cbox(g, 0.55, 0.14, 0.4, F.canvasDark, -0.55, 2.02, -2.25, 0, -0.2, -0.05, 0.05); // V5-OBJ: Plane/Gepäck am Heck
   mirror((s) => {
     tools(g, s * 1.55, 1.96, -0.2, 1.4);
     cable(g, s * 1.82, 1.6, -0.3, 2.9);

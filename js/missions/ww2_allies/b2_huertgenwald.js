@@ -74,7 +74,7 @@ export default {
     g.spawnGroup([['ww2_sherman', 3], ['ww2_m10', 1]], 'UA', -214, -22, { spacing: 8, cols: 2, heading: Math.PI / 2, tags: ['own', 'tank'] });
     // Westwall: Bunker (hpMul = geschwächte Altbauten), Höckerlinie, Draht, MG-Nester, Besatzung
     for (const [x, z, h, tag] of BUNK) {
-      g.spawn('ww2_bunker', 'RU', x, z, { heading: h + Math.PI / 2, hpMul: 0.15, tags: ['bunker', tag] });
+      g.spawn('ww2_bunker', 'RU', x, z, { heading: h - Math.PI / 2, /* V5-EMAEL: Scharte nach Westen (Angreifer) */ hpMul: 0.15, tags: ['bunker', tag] });
       if (tag === 'k1') fort(g, 'ww2_mgnest', 'RU', x - 6, z + 7, { heading: Math.PI / 2, tags: [tag] });
       g.spawnGroup([['ww2_de_rifle', 2], ...(tag === 'k1' && z < 20 || tag === 'k2' && z < 20 || tag === 'k3' ? [['ww2_de_mg42', 1]] : [])], 'RU', x + 6, z - 3, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 26 }, tags: ['gar', tag] });
     }

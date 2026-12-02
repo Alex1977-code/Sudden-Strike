@@ -34,13 +34,13 @@ const ENV_PRESETS = {
     sun: 0xffe8c6, sunI: 2.95, hemiSky: 0xcdd0c6, hemiGround: 0x6a5a40, hemiI: 0.85, exposure: 1.14, envI: 0.42,
     fog: 0xbcc0b8, turbidity: 9, rayleigh: 1.2,
     grade: { contrast: 0.12, sat: 1.12, shadowTint: [-0.002, 0.002, 0.008], highTint: [0.016, 0.006, -0.016], vignette: 0.14 },
-    look: { wb: [1.025, 1.0, 0.95], lift: [0, 0, 0], mid: 0.88, knee: 0.82, white: 0.97, olive: 0.5, blue: 0.6, ochre: 0.5 },
+    look: { wb: [1.025, 1.0, 0.95], lift: [0, 0, 0], mid: 0.88, knee: 0.82, white: 0.97, olive: 0.3, blue: 0.6, ochre: 0.5 },
   },
   autumn: {
     sun: 0xffe2bc, sunI: 2.85, hemiSky: 0xccccc0, hemiGround: 0x66543a, hemiI: 0.85, exposure: 1.14, envI: 0.42,
     fog: 0xbcbcb2, turbidity: 9, rayleigh: 1.2,
     grade: { contrast: 0.12, sat: 1.1, shadowTint: [-0.002, 0.002, 0.008], highTint: [0.018, 0.006, -0.014], vignette: 0.14 },
-    look: { wb: [1.03, 1.0, 0.94], lift: [0, 0, 0], mid: 0.88, knee: 0.82, white: 0.97, olive: 0.45, blue: 0.6, ochre: 0.45 },
+    look: { wb: [1.03, 1.0, 0.94], lift: [0, 0, 0], mid: 0.88, knee: 0.82, white: 0.97, olive: 0.3, blue: 0.6, ochre: 0.45 },
   },
   winter: {
     // Schnee: hell, klares Weißgrau, kühle (blaugraue) Schatten; Schulter nur für Spitzlichter → nicht grell, kein Grauschleier

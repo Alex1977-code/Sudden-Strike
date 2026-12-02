@@ -11,8 +11,9 @@ const NEED = 6;                   // von 8 Kasematten/Kuppeln
 // den Kanal (Landerichtung WSW), Abstand ~0,6–0,7 s. Vorher: kleine Explosion, danach standen die Trupps plötzlich da.
 const HEAD = -1.9;
 const GLIDERS = [
-  { x: -24, z: -56, delay: 0.4, g: 0 }, { x: 2, z: -34, delay: 1.1, g: 1 }, { x: -40, z: -72, delay: 1.7, g: 0 }, { x: -14, z: -26, delay: 2.4, g: 1 },
-  { x: -30, z: 36, delay: 3.0, g: 2 }, { x: 30, z: 56, delay: 3.6, g: 3 }, { x: -46, z: 22, delay: 4.3, g: 2 }, { x: 14, z: 44, delay: 4.9, g: 3 },
+  // Aussteigepunkte (≈ Segler + 4,5 m Richtung Süd) liegen so weit von Kuppeln/MG-Nestern weg wie die alten Landepunkte (≥ 25 m)
+  { x: -28, z: -56, delay: 0.4, g: 0 }, { x: 2, z: -36, delay: 1.1, g: 1 }, { x: -18, z: -64, delay: 1.7, g: 0 }, { x: -12, z: -32, delay: 2.4, g: 1 },
+  { x: -26, z: 38, delay: 3.0, g: 2 }, { x: 34, z: 50, delay: 3.6, g: 3 }, { x: -40, z: 42, delay: 4.3, g: 2 }, { x: 20, z: 58, delay: 4.9, g: 3 },
 ];
 // Kampfstände (Namen wie in der Kartenvorlage): Typ, Lage, Schussrichtung. Maastricht nach Norden, Visé nach Süden,
 // Kanal Nord/Süd flankieren den Kanal, Kuppel 120 = Doppelturm, Kuppel Nord = MG-/Beobachtungskuppel.
@@ -20,7 +21,7 @@ const CAS = [
   ['Maastricht 1', -20, -150, 'ww2_casemate', Math.PI], ['Maastricht 2', 30, -110, 'ww2_casemate', Math.PI],
   ['Visé 1', -40, 120, 'ww2_casemate', 0], ['Visé 2', 20, 110, 'ww2_casemate', 0],
   ['Kanal Nord', 112, -60, 'ww2_casemate', Math.PI], ['Kanal Süd', 110, 60, 'ww2_casemate', 0],
-  ['Kuppel 120', -10, -10, 'ww2_cupola120', 0], ['Kuppel Nord', -60, -80, 'ww2_cupola', 0],
+  ['Kuppel 120', -10, -3, 'ww2_cupola120', 0], ['Kuppel Nord', -60, -74, 'ww2_cupola', 0],
 ];
 // Gebäude der Vorlage, die in dieser Mission als echte Bauwerke (Einheiten) gesetzt bzw. weggelassen werden
 const REPLACED = new Set(['Maastricht 1', 'Maastricht 2', 'Visé 1', 'Visé 2', 'Kanal Nord', 'Kanal Süd', 'Kuppel 120 (Doppelturm)', 'Kuppel Nord', 'Kuppel Süd', 'Mi-Nord']);

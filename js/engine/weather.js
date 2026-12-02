@@ -211,7 +211,7 @@ const _c = new THREE.Color(), _c2 = new THREE.Color();
 // V5-T9 (Sudden-Strike-Look): gedeckte Licht-Farben – Mond/Nachthimmel graublau statt kräftig blau, Dämmerung warm-gedeckt
 // statt rosa/violett, Wolkenlicht neutral-warmgrau statt kühlblau
 const COL = {
-  moon: new THREE.Color(0xaeb6c8), dusk: new THREE.Color(0xf0a070), duskSky: new THREE.Color(0xa89684), nightSky: new THREE.Color(0x606a80),
+  moon: new THREE.Color(0xaeb6c8), dusk: new THREE.Color(0xf0a070), duskSky: new THREE.Color(0xa29c96), nightSky: new THREE.Color(0x606a80),
   nightGnd: new THREE.Color(0x26282e), duskFog: new THREE.Color(0x9c8c7c), nightFog: new THREE.Color(0x14181e), grey: new THREE.Color(0xc6c4bc),
   flare: new THREE.Color(0xffe6b0),
 };

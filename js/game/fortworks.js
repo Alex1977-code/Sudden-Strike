@@ -167,6 +167,13 @@ function steelCanvas() {
   for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(40,36,30,${r() * 0.25})`; x.fillRect(r() * S, r() * S, 1, 1); }
   return c;
 }
+// Mittlere Farbe einer Canvas-Textur (linear), für den Farbausgleich bei loMerge
+function avgLin(c) {
+  const k = document.createElement('canvas'); k.width = k.height = 8; const x = k.getContext('2d'); x.drawImage(c, 0, 0, 8, 8);
+  const d = x.getImageData(0, 0, 8, 8).data, s = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) { const v = d[i + j] / 255; s[j] += v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }
+  return s.map((v) => v / 64);
+}
 function texOf(c, srgb = true) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; }
 const _mats = new Map();
 export function fortMats(quality = 'high') {
@@ -176,6 +183,7 @@ export function fortMats(quality = 'high') {
   if (!_tex) {
     const cc = concreteCanvas(), ec = earthCanvas(), sc = steelCanvas();
     _tex = { conc: texOf(cc), concN: texOf(normalFromCanvas(cc, 1.6), false), earth: texOf(ec), earthN: texOf(normalFromCanvas(ec, 2.2), false), steel: texOf(sc) };
+    _tex.earthTint = avgLin(ec).map((v, i) => v / Math.max(0.02, avgLin(cc)[i])); // für loMerge: Erdton trotz Betontextur
   }
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const M = {
@@ -189,7 +197,7 @@ export function fortMats(quality = 'high') {
 }
 
 // ---------- Farbfunktionen (gedeckt, erdig) ----------
-const CONC = [0.66, 0.63, 0.57], MOSS = [0.42, 0.43, 0.28], SOOT = [0.1, 0.095, 0.085];
+const CONC = [0.6, 0.58, 0.52], MOSS = [0.42, 0.43, 0.28], SOOT = [0.1, 0.095, 0.085];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 function concColor(seed, streaks = [], burnt = 0) {
   return (x, y, z, nx, ny, nz) => {
@@ -207,7 +215,9 @@ function earthColor(seed, burnt = 0) {
     // Grasnarbe (Farbe nahe am Geländegras, damit die Anschüttung in die Wiese übergeht), Erdflecken auf steilen Stellen
     const patch = vnoise(x * 0.45, 1, z * 0.45, seed) * 0.5 + 0.5;
     const grass = Math.min(1, smooth(0.05, 0.5, ny) * (0.65 + 0.5 * patch));
-    let c = mix([0.62, 0.52, 0.42], [0.58, 0.72, 0.38], grass);
+    // V5-EMAEL (Nachtrag 2): gedeckte Sudden-Strike-Töne – Olivgrün, trockenes Ocker, Erdbraun; nichts Grelles
+    const dry = vnoise(x * 0.3, 2, z * 0.3, seed + 7) * 0.5 + 0.5;
+    let c = mix([0.5, 0.42, 0.33], mix([0.4, 0.45, 0.27], [0.52, 0.48, 0.3], smooth(0.45, 0.8, dry)), grass);
     c = mix(c, [0.42, 0.36, 0.3], (1 - smooth(0.0, 0.7, y)) * 0.2);
     if (burnt) c = mix(c, [0.16, 0.14, 0.12], burnt * (0.5 + 0.5 * (vnoise(x * 0.8, 0, z * 0.8, seed + 3) * 0.5 + 0.5)));
     return c;
@@ -286,6 +296,14 @@ function concat(list) {
   return g;
 }
 const DARKC = () => [0.035, 0.032, 0.028];
+// Stufe „niedrig“: Erdanschüttung läuft im Betonmaterial mit (Vertexfarben tragen den Ton) → 1 Draw Call je Werk statt 2
+const isLo = (q) => q === 'low' || q === 'lod';
+function loMerge(geos, q) {
+  if (!isLo(q) || !geos.earth) return geos;
+  const t = _tex?.earthTint || [1, 1, 1], c = geos.earth.attributes.color.array;
+  for (let i = 0; i < c.length; i += 3) for (let j = 0; j < 3; j++) c[i + j] = Math.min(1, c[i + j] * t[j]);
+  return { ...geos, conc: concat([geos.conc, geos.earth]), earth: null };
+}
 function finish(G, seed, { streaks = [], burnt = 0, jit = 0.07 } = {}) {
   const conc = G.conc.p.length ? G.conc.build({ jit, freq: 0.9, seed, uv: 3, color: concColor(seed, streaks, burnt), ground: true }) : null;
   // Stahl: dunkles Grau × Betontextur (wirkt wie verwitterter Stahl), Dunkles: fast schwarz
@@ -315,7 +333,7 @@ export function fortModel(kind, quality = 'high') {
       G.dark.addGeo(new THREE.CylinderGeometry(R + 0.1, R + 0.1, 0.06, 20), new THREE.Matrix4().makeTranslation(0, 0.64, 0));
       // Erdanschüttung ringsum (flach, verbeult), Kragen ragt knapp heraus
       mound(G.earth, 0, 0, Rc + (big ? 4.5 : 2.6), Rc + (big ? 4.2 : 2.4), 0.45, seed, { n: 20, rings: 3, flat: 0.72 });
-      geos = finish(G, seed, { jit: 0.05 });
+      geos = loMerge(finish(G, seed, { jit: 0.05 }), quality);
       // Turm (Stahlkuppel, Rohre/Scharten)
       const T = new GB();
       const prof = big ? [[R, 0], [R * 0.99, R * 0.12], [R * 0.93, R * 0.24], [R * 0.78, R * 0.34], [R * 0.5, R * 0.41], [0.001, R * 0.44]]
@@ -359,7 +377,7 @@ export function fortModel(kind, quality = 'high') {
     // Erdkeil vor der Stirnwand (Fuß), unregelmäßig
     mound(G.earth, 0, zf + 1.2, w / 2 + 1.2, 1.4, 0.55, C.seed + 3, { n: 16, rings: 2, flat: 0.35 });
     const streaks = C.emb.map((x) => ({ x, w: 0.9, y: h * 0.5 - 0.3 }));
-    geos = finish(G, C.seed, { streaks, jit: 0.08 });
+    geos = loMerge(finish(G, C.seed, { streaks, jit: 0.08 }), quality);
     _geo.set(key, geos);
   }
   meshes(root, geos, M);
@@ -410,7 +428,7 @@ export function fortRuin(kind, seed = 1, quality = 'high') {
   }
   // aufgerissene, verbrannte Erde ringsum
   mound(G.earth, 0, cup ? 0 : -0.5, w / 2 + 3.4, d / 2 + 3.2, cup ? 0.35 : h * 0.55, seed, { n: 18, rings: 3, flat: 0.5, cut: cup ? null : d / 2 - 0.3, fh: w / 2 });
-  const geos = finish(G, (seed % 997) + 3, { burnt: 0.9, jit: 0.12 });
+  const geos = loMerge(finish(G, (seed % 997) + 3, { burnt: 0.9, jit: 0.12 }), quality);
   meshes(root, geos, M);
   root.userData.ruin = true;
   return root;

@@ -193,6 +193,7 @@ export class HouseBatch {
       r.attr.addUpdateRange(r.start, r.count);
       r.attr.needsUpdate = true;
     }
+    try { this.onRelease?.(e); } catch (err) { /* Optik */ } // V5-OBJ: Verwitterung auch für gelöste Häuser (terrain.weatherReleased)
     for (const o of e.meshes) { o.visible = true; o.userData.r2Batched = false; }
     this.stats.released++;
   }

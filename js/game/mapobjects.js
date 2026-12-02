@@ -85,6 +85,7 @@ export class MapObjects {
       this.crush('hedge', cx, cz, 2.4, v.heading); hit++;
     }
     if (this.crush('b', x, z, r * 0.8)) this.stats.bushes++;
+    g.poles?.crush(x, z, r * 0.9, v.heading); // V5-OBJ: Telegrafenmasten umwalzen – nur Optik, beeinflusst die Simulation nicht
     // Sandsackwälle (leichte Mauern)
     for (const b of g.units) {
       if (!b.alive || !b.type.build || !b.type.build.cover || b.type.build.blocks || b.type.selfDig || !/sandbag|sangar/.test(b.type.key)) continue;
