@@ -21,7 +21,7 @@ export const TEX_SETS = {
   brick_yellow: { phys: [1.3, 1.3], s: 2, normal: 1.0 },
   stone: { phys: [2.0, 1.0], s: 3, normal: 1.1, aspect: 2 },
   panel: { phys: [3.0, 3.0], s: 3, normal: 1.0 },
-  mud: { phys: [2.4, 2.4], s: 3, normal: 1.2 },
+  mud: { phys: [2.4, 2.4], s: 3, normal: 1.7 },
   corr: { phys: [1.6, 1.6], s: 2, rough: true, normal: 1.0 },
   tile: { phys: [2.9, 2.9], s: 3.2, rough: true, normal: 1.0 },
   slate: { phys: [1.8, 1.8], s: 3.2, rough: true, normal: 1.0 },

@@ -495,7 +495,7 @@ function tracks(g, o) {
   const top = Math.max(ySp + rSp, yId + rId) + t;
   const rr = o.rr ?? r * 0.32;
   const circles = [[zS, ySp, rSp + t], [zI, yId, rId + t], ...wz.map((z) => [z, yW, r + t])];
-  const rz = []; if (rollers && Q !== 'lod') for (let i = 0; i < rollers; i++) rz.push(zc - span / 2 + span * (i + 0.5) / rollers);
+  const rz = []; if (rollers && Q !== 'lod' && Q !== 'low') for (let i = 0; i < rollers; i++) rz.push(zc - span / 2 + span * (i + 0.5) / rollers);
   if (rz.length) for (const z of rz) circles.push([z, top - t - rr, rr + t]);
   const belt = gTrack(circles, w, t);
   const tm = trackMat(), wm = o.wheelMat || V.steel;
@@ -503,6 +503,8 @@ function tracks(g, o) {
   // Laufrolle: Gummibandage + Scheibe + Nabe (nur Außenseite sichtbar)
   const tireG = gRev([[r, -w * 0.42], [r, w * 0.42], [r * 0.86, w * 0.42]], { segs: ws });
   const discG = gRev(o.hidden ? [[r * 0.86, w * 0.4], [r * 0.3, w * 0.5], [0, w * 0.52]] : spoked ? [[r * 0.86, w * 0.4], [r * 0.32, w * 0.42], [0, w * 0.52]] : [[r * 0.86, w * 0.4], [r * 0.5, w * 0.47], [r * 0.2, w * 0.54], [0, w * 0.55]], { segs: ws, knob: spoked && !o.hidden ? { band: 0, amt: 0.22, every: 2 } : null });
+  // Handy: Laufrolle als ein Drehkörper (Bandage + Scheibe), weniger Segmente
+  const lowWheel = Q === 'low' ? gRev([[r, -w * 0.42], [r, w * 0.42], [0, w * 0.5]], { segs: 7 }) : null;
   const sprG = gRev([[rSp, -w * 0.25], [rSp, w * 0.3], [rSp * 0.4, w * 0.4], [0, w * 0.5]], { segs: sg(12, 10, 8, 6), knob: { band: 0, amt: 0.16, every: 2 }, flat: true });
   const idlG = gRev([[rId, -w * 0.3], [rId, w * 0.36], [rId * 0.45, w * 0.44], [0, w * 0.5]], { segs: ws });
   const rolG = rz.length ? gRev([[rr, -w * 0.25], [rr, w * 0.25], [0, w * 0.32]], { segs: sg(6, 5, 5, 4) }) : null;
@@ -511,7 +513,7 @@ function tracks(g, o) {
     put(g, belt, tm, X, 0, 0);
     const side = (geo, mat, z, y) => { const m = put(g, geo, mat, X, y, z); if (s < 0) mirrorX(m); return m; };
     if (Q === 'lod') continue;
-    for (const z of wz) { side(tireG, V.rubber, z, yW); side(discG, wm, z, yW); }
+    for (const z of wz) { if (Q !== 'low') side(tireG, V.rubber, z, yW); side(Q === 'low' ? lowWheel : discG, wm, z, yW); }
     side(sprG, V.steel, zS, ySp); side(idlG, wm, zI, yId);
     if (rolG) for (const z of rz) side(rolG, V.steel, z, top - t - rr);
   }
@@ -697,7 +699,7 @@ function sight(p, x, y, z, w = 0.45, h = 0.38, d = 0.5, mat, ry = 0) {
 }
 // Nebelwurfbecher: n Rohre in Reihe (nach +z, Neigung tilt), auf Konsole
 function smoke(p, x, y, z, n = 4, ry = 0, tilt = 0.6, r = 0.055) {
-  if (!det(1)) return;
+  if (!det(2)) return;
   const V = mats();
   const g = grp(p, x, y, z); g.rotation.y = ry;
   pbox(g, n * r * 2.3, 0.08, 0.22, V.steel, 0, 0, 0, 0, 0, 0, 0.015);
@@ -762,7 +764,7 @@ function eraRow(p, x, y, z, n, w, h, d, rx = 0, ry = 0, mat) { if (!det(1)) retu
 function rotor(p, x, y, z, R, blades = 4, o = {}) {
   initMats(); const V = mats();
   const g = grp(p, x, y, z);
-  const disc = put(g, cached('rd' + kf([R]), () => new THREE.CylinderGeometry(R, R, 0.03, 32, 1, true)), M.rotor, 0, 0, 0, 0, 0, 0, false); disc.userData.noWreck = true;
+  if (o.disc !== false) { const disc = put(g, cached('rd' + kf([R]), () => new THREE.CylinderGeometry(R, R, 0.03, 32, 1, true)), M.rotor, 0, 0, 0, 0, 0, 0, false); disc.userData.noWreck = true; }
   if (Q !== 'lod') {
     put(g, gRev([[0.3, -0.15], [0.3, 0.1], [0.12, 0.2], [0, 0.22]], { axis: 'y', segs: 8 }), V.steel, 0, 0, 0);
     for (let i = 0; i < blades; i++) { const a = i / blades * Math.PI * 2; const b = pbox(g, o.chord || 0.45, 0.04, R * 0.96, V.black, Math.sin(a) * R * 0.5, 0.02, Math.cos(a) * R * 0.5, 0, a, 0, 0.01); b.castShadow = false; }

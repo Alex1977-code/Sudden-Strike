@@ -88,7 +88,7 @@ def special_mud(col, nor, rnd):
     import math
     for _ in range(70):  # Fleckung (feuchte/trockene Stellen, Ausbesserungen)
         x, y = rnd.uniform(0, S), rnd.uniform(0, S); r = rnd.uniform(20, 90); v = rnd.random() < 0.5
-        dr.ellipse((x - r, y - r * 0.7, x + r, y + r * 0.7), fill=(250, 238, 210, rnd.randint(12, 30)) if v else (110, 84, 52, rnd.randint(12, 30)))
+        dr.ellipse((x - r, y - r * 0.7, x + r, y + r * 0.7), fill=(250, 238, 210, rnd.randint(22, 50)) if v else (110, 84, 52, rnd.randint(22, 50)))
     for _ in range(1600):
         x, y = rnd.uniform(0, S), rnd.uniform(0, S); ang = rnd.uniform(0, 6.283); L = rnd.uniform(4, 16)
         col_ = (rnd.randint(185, 235), rnd.randint(150, 195), rnd.randint(80, 115), rnd.randint(120, 210))
@@ -134,6 +134,8 @@ for name, (sid, ds, target, ao_k, rough, special) in SETS.items():
     if ds: col = desat(col, ds)
     if special == 'panel': col, nor = special_panel(col, nor, rnd)
     if special == 'mud': col, nor = special_mud(col, nor, rnd)
+    if name == 'plaster_old':  # abgeplatzte Stellen weicher (Fernwirkung sonst fleckig wie Tarnmuster)
+        m = col.reshape(-1, 3).mean(0); col = m + (col - m) * 0.55
     if target: col = gamma_match(col, target)
     out_both(col, name, 'c', 80, 78)
     out_both(nor, name, 'n', 86, 82)

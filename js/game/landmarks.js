@@ -1633,7 +1633,7 @@ reg('hangar', (c) => {
 // Hauptgesims, Mansarddach mit Gauben; Brandwände (Seiten, Ziegel, fensterlos); Seitenflügel hinten (Hinterhof-Andeutung)
 reg('gruenderzeit', (c) => {
   const { w, d, style: s } = c, nf = Math.max(3, Math.min(5, c.floors || 4)), fh = 3.4, Hg = 4.0, H = Hg + (nf - 1) * fh;
-  const pl = wmat('plaster', pick([0xd9c9a8, 0xcfc2ac, 0xc9b79a, 0xd8d0c0], s)), br = wmat('brick', 0xe6d2c2), slate = wmat('slate', pick([0x4c5258, 0x5a6066], s >> 1), 0.7, 0.1);
+  const pl = wmat('plaster', pick([0xd9c9a8, 0xcfc2ac, 0xc9b79a, 0xd8d0c0], s)), br = wmat('brick_yellow', 0xf4ece4), slate = wmat('slate', pick([0x4c5258, 0x5a6066], s >> 1), 0.7, 0.1); // V4-BLD: gelbe Klinker-Brandwände (Berlin)
   const trim = pm(pick([0xe8e0cc, 0xf0eadc], s), 0.85), rust = pm(0x9a8e78, 0.9), dk = DARK();
   const fd = Math.min(d, Math.max(10, d * 0.62)), fz = d / 2 - fd / 2, F = boxFaces(0, fz, w, fd);
   const body = TB(c.g, w, H, fd, pl, 0, H / 2, fz, 0, 4);

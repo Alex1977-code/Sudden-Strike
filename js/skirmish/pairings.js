@@ -287,7 +287,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_su_rifle', 'ww2_su_rifle', 'ww2_su_ptrd'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_zis_truck', RU: 'ww2_opel' }, crew: { UA: 'ww2_su_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_su_rifle', 'ww2_su_dp28'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1.1, veh: 1.15 } }, // Ausgleich nach KI-gegen-KI-Läufen (Rote Armee 4/5)
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1.08, veh: 1.11 } }, // Ausgleich nach KI-gegen-KI-Läufen (ohne: Rote Armee 4/5; ×1,1/×1,15: Wehrmacht 3/3; ×1,05/×1,07: Rote Armee 2/2)
     map: { style: 'ww2_east' },
   },
   // ======================================================================== WK2 Nordafrika

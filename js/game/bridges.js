@@ -14,6 +14,7 @@
 //   (Notbrücke/Ponton im Mittelfeld). Ereignisse: 'bridgeDestroyed' (b, Ursache) · 'bridgeBuilt' (b).
 import * as THREE from 'three';
 import { vrand as rand, vrandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
+import { pbrSet } from '../engine/textures.js'; // V4-BLD: Bildtexturen (Naturstein, Beton, Holz, Asphalt) für Brücken
 
 export const BR = {
   hp: { road: 2600, rail: 2200, wood: 1200, pontoon: 900, repaired: 1100 },
@@ -50,12 +51,48 @@ export function polyProject(pts, cum, x, z) {
 
 // ---------------- Materialien / Instanz-Stapel ----------------
 let _m = null;
+// V4-BLD: Weltmaßstäbliche Bildtextur für die Quader-Instanzen (Einheitswürfel ohne passende UVs): Projektion entlang der
+// dominanten Flächennormale in Weltkoordinaten (Kachelgröße phys m). Die Materialfarbe tönt; der Mittelwert der Textur
+// (mean, sRGB) wird herausgerechnet, damit die bisherigen Farbtöne erhalten bleiben.
+const TRI = { stone: ['stone', 2.0, [158, 146, 126]], concrete: ['panel', 3.0, [204, 200, 190]], wood: ['plank', 2.2, [110, 90, 70]], asphalt: ['bitu', 1.85, [112, 110, 105]] };
+let _triFallback = null;
+function triTex(kind) {
+  if (!_triFallback) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#c8c4bc'; x.fillRect(0, 0, 64, 64); _triFallback = c; }
+  try { return pbrSet(TRI[kind][0], _triFallback).map; } catch (e) { return null; }
+}
+function triMat(kind, hex, r, m) {
+  const off = typeof location !== 'undefined' && /[?&]bld=0\b/.test(location.search || ''); // Vergleichsschalter wie models.js
+  const map = typeof document !== 'undefined' && !off ? triTex(kind) : null;
+  if (!map) return new THREE.MeshStandardMaterial({ color: hex, roughness: r, metalness: m });
+  const mean = TRI[kind][2], ch = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v, k) => Math.min(1, v / mean[k]));
+  const x = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(ch[0], ch[1], ch[2], THREE.SRGBColorSpace), roughness: r, metalness: m, map });
+  const sc = 1 / TRI[kind][1];
+  x.onBeforeCompile = (sh) => {
+    sh.uniforms.uTriS = { value: sc };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 triW = vec4(transformed, 1.0); vec3 triN = objectNormal;
+        #ifdef USE_INSTANCING
+          triW = instanceMatrix * triW; triN = mat3(instanceMatrix) * triN;
+        #endif
+        vTriP = (modelMatrix * triW).xyz; vTriN = mat3(modelMatrix) * triN;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN; uniform float uTriS;')
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+        vec3 tan_ = abs(vTriN);
+        vec2 tuv = tan_.x > tan_.y && tan_.x > tan_.z ? vTriP.zy : (tan_.y > tan_.z ? vTriP.xz : vTriP.xy);
+        diffuseColor *= texture2D(map, tuv * uTriS);
+      #endif`);
+  };
+  x.customProgramCacheKey = () => 'bldTri';
+  return x;
+}
 function mats() {
   if (_m) return _m;
   const S = (c, r = 0.9, m = 0) => { const x = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }); x.userData.shared = true; return x; };
+  const T = (k, c, r = 0.9, m = 0) => { const x = triMat(k, c, r, m); x.userData.shared = true; return x; };
   _m = {
-    stone: S(0x857a68), stoneDark: S(0x6b6253), concrete: S(0x9a9a94), concreteDark: S(0x76766f), asphalt: S(0x3a3c3f, 0.95), marking: S(0xe6e3d6, 0.7),
-    steel: S(0x4f5b58, 0.55, 0.55), steelLight: S(0x8a9396, 0.45, 0.6), rust: S(0x6a4a36, 0.8, 0.3), wood: S(0x6a4e33), plank: S(0x8a6a44), pontoon: S(0x3f4a34, 0.7, 0.3),
+    stone: T('stone', 0x857a68), stoneDark: T('stone', 0x6b6253), concrete: T('concrete', 0x9a9a94), concreteDark: T('concrete', 0x76766f), asphalt: T('asphalt', 0x3a3c3f, 0.95), marking: S(0xe6e3d6, 0.7),
+    steel: S(0x4f5b58, 0.55, 0.55), steelLight: S(0x8a9396, 0.45, 0.6), rust: S(0x6a4a36, 0.8, 0.3), wood: T('wood', 0x6a4e33), plank: T('wood', 0x8a6a44), pontoon: S(0x3f4a34, 0.7, 0.3),
     ballast: S(0x5c5852), rubble: S(0x77736a), rope: S(0x2c2a26),
   };
   return _m;

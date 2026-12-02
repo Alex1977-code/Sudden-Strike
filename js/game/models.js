@@ -1250,6 +1250,8 @@ const _bmc = {};
 // V4-BLD: Foto-Texturen (assets/textures, CC0 ambientCG) mit Normal- und teils Rauheitskarte; bis zum Laden (und als
 // Fallback) wird die prozedurale Textur gezeigt. Normal-/Rauheitskarte hängen an map.userData (vkNormal/ubRough), damit das
 // Sammelmaterial (optimize/HouseBatch: uberMat(map)) sie übernimmt – je Textur bleibt es bei einem Mesh/Draw Call.
+// Vergleichsschalter ?bld=0: alte Darstellung (prozedurale Texturen, Quaderwände) im selben Codestand (Messung vorher/nachher)
+const BLD_OFF = typeof location !== 'undefined' && /[?&]bld=0\b/.test(location.search || '');
 const PBR_ROT = { tile: Math.PI / 2, slate: Math.PI / 2, shingle: Math.PI / 2, plank: Math.PI / 2 }; // Fotoausrichtung (Gefälle/Bretter entlang u bzw. v)
 const PBR_FALLBACK = { plaster_old: 'plaster', brick_yellow: 'brick', corr_roof: 'corr' };
 const PBR_NORMAL = { log: 3.0, seam: 2.0 }; // rein prozedurale Sätze: Normalen aus der Helligkeit
@@ -1262,6 +1264,7 @@ function texSet(tex) {
 function wmat(tex, hex, rough = 0.92, metal = 0) {
   const k = `${tex}|${hex}|${rough}|${metal}|${textureQuality()}`;
   if (_bmc[k]) return _bmc[k];
+  if (BLD_OFF) return (_bmc[k] = applyFow(new THREE.MeshStandardMaterial({ map: btex(BTX[tex] ? tex : PBR_FALLBACK[tex]), color: hex, roughness: rough, metalness: metal })));
   const set = texSet(tex), o = { map: set.map, color: hex, roughness: rough, metalness: metal };
   if (set.normalMap) { o.normalMap = set.normalMap; o.normalScale = set.normalScale.clone(); }
   if (set.roughnessMap) o.roughnessMap = set.roughnessMap;
@@ -1274,9 +1277,17 @@ function pm(hex, rough = 0.85, metal = 0, em = 0, emI = 1.2) {
 }
 const ROOFS = { // Textur, UV-Maßstab, Rauheit, Metall
   tile: ['tile', 3.2, 0.85, 0.04], slate: ['slate', 3.2, 0.7, 0.1], seam: ['seam', 2.5, 0.5, 0.45], shingle: ['shingle', 2.4, 0.95, 0],
-  corr: ['corr_roof', 2.2, 0.6, 0.3], bitu: ['bitu', 4, 0.95, 0],
+  corr: ['corr', 2.2, 0.6, 0.3, true], bitu: ['bitu', 4, 0.95, 0],
 };
-function rmat(kind, hex) { const r = ROOFS[kind]; return { mat: wmat(r[0], hex, r[2], r[3]), s: r[1] }; }
+function rmat(kind, hex) { const r = ROOFS[kind]; return { mat: wmat(r[0], hex, r[2], r[3]), s: r[1], rotUV: !!r[4] && !BLD_OFF }; }
+// V4-BLD: Dachplatte mit um 90° gedrehten UVs auf Ober-/Unterseite (Wellblech: Rippen hangabwärts, gleiche Textur wie an Wänden)
+function tiledBoxRG(w, h, d, s = 4) {
+  const k = `tr${w},${h},${d},${s}`;
+  if (geoCache[k]) return geoCache[k];
+  const g = tiledBoxG(w, h, d, s).clone(), uv = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal;
+  for (let i = 0; i < P.count; i++) if (Math.abs(N.getY(i)) > 0.5) uv.setXY(i, P.getZ(i) / s, -P.getX(i) / s);
+  return (geoCache[k] = shared(g));
+}
 
 // ---- Gebäude: Geometrie-Bausteine (gecacht, geteilt) ----
 const _bg = {};
@@ -1456,14 +1467,15 @@ function gableRoof(c, o) {
   const p = o.parent || c.g, { W, D, y, rh } = o, ov = o.over ?? 0.45, ovz = o.overZ ?? 0.4, th = o.th ?? 0.14;
   const half = W / 2 + ov, ls = Math.hypot(half, rh), ang = Math.atan2(rh, half), len = D + 2 * ovz;
   const R = rmat(o.kind || 'tile', o.hex ?? 0xb55a40);
-  for (const s of [-1, 1]) add(p, tiledBoxG(+ls.toFixed(3), th, +len.toFixed(3), R.s), R.mat, s * half / 2, y + rh / 2 + 0.04, 0, 0, 0, -s * ang);
+  // V4-BLD: beide Dachflächen so gedreht, dass u auf beiden Seiten hangabwärts läuft (Ziegel-/Schieferüberdeckung stimmt)
+  for (const s of [-1, 1]) add(p, (R.rotUV ? tiledBoxRG : tiledBoxG)(+ls.toFixed(3), th, +len.toFixed(3), R.s), R.mat, s * half / 2, y + rh / 2 + 0.04, 0, 0, s > 0 ? 0 : Math.PI, -ang);
   const trim = o.trim || pm(0xcfcbc0, 0.8);
   if ((o.kind || 'tile') === 'tile' && !o.ridge) add(p, cylG(0.15, 0.15, +(len + 0.04).toFixed(3), 7), R.mat, 0, y + rh + 0.03, 0, Math.PI / 2, 0, 0); // Firstziegel (Hohlziegel)
   else add(p, boxG(0.3, 0.14, +(len + 0.04).toFixed(3)), o.ridge || pm(0x6b655c, 0.9), 0, y + rh + 0.07, 0);
   if (o.walls !== false) for (const s of [-1, 1]) add(p, gableG(W, rh, o.ws || 4), o.wall, 0, y, s * (D / 2 + 0.01), 0, s > 0 ? 0 : Math.PI, 0);
-  const gap = rh * ov / half + 0.16;
+  const gap = Math.max(0.1, rh * (ov - 0.11) / half - 0.05); // V4-BLD: Traufausfüllung endet unter der Dachhaut (ragte vorher als Streifen heraus)
   for (const s of [-1, 1]) {
-    add(p, boxG(0.3, +gap.toFixed(3), +(D + 0.02).toFixed(3)), o.wall, s * (W / 2 + 0.05), y + gap / 2, 0); // Traufe
+    add(p, boxG(0.16, +gap.toFixed(3), +(D + 0.02).toFixed(3)), o.wall, s * (W / 2 + 0.03), y + gap / 2, 0); // Traufe
     if (o.bargeboards !== false) for (const e of [-1, 1]) add(p, tiledBoxG(+ls.toFixed(3), 0.2, 0.05, 2), trim, s * half / 2, y + rh / 2 - 0.05, e * (len / 2 - 0.02), 0, 0, -s * ang);
     // V4-BLD: Traufbrett (Stirnbrett) unter der Dachkante
     add(p, boxG(0.04, 0.2, +len.toFixed(3)), trim, s * (half - 0.04), y - rh * ov / half - 0.02, 0);
@@ -1495,6 +1507,7 @@ function gardenFence(c, z, len, mat) { add(c.g, fenceG(len), mat || pm(0xcfc8b6,
 const SHELL_DEPTH = { plaster: 0.24, plaster_old: 0.24, brick: 0.26, brick_yellow: 0.26, stone: 0.34, mud: 0.36, log: 0.22, panel: 0.16, plank: 0.14, corr: 0.12 };
 function shellWall(c, mat, H, s = 4, o = {}) {
   c.wallH = H; c.wallMat = mat;
+  if (BLD_OFF) { const y0 = o.y0 || 0; return add(c.g, tiledBoxG(c.w, +(H - y0).toFixed(3), c.d, s), mat, 0, y0 + (H - y0) / 2, 0); }
   const m = add(c.g, new THREE.BufferGeometry(), mat, 0, 0, 0);
   c.shell = { mesh: m, w: c.w, d: c.d, y0: o.y0 || 0, y1: H, s, depth: o.depth ?? 0.24, bevel: o.bevel ?? 0.06, holes: [] };
   return m;
@@ -1506,7 +1519,10 @@ function finishShell(c) {
 }
 function baseWall(c, tex, hex, H, s = 4) { return shellWall(c, wmat(tex, hex), H, s, { depth: SHELL_DEPTH[tex] }); }
 // Sockel mit abgeschrägter Oberkante (Wasserschlag)
-function plinth(c, hh, mat, grow = 0.12) { add(c.g, BK.plinthG(c.w, c.d, hh, +(grow / 2).toFixed(3)), mat || M.concreteDark, 0, 0, 0); }
+function plinth(c, hh, mat, grow = 0.12) {
+  if (BLD_OFF) { add(c.g, boxG(+(c.w + grow).toFixed(3), hh, +(c.d + grow).toFixed(3)), mat || M.concreteDark, 0, hh / 2, 0); return; }
+  add(c.g, BK.plinthG(c.w, c.d, hh, +(grow / 2).toFixed(3)), mat || M.concreteDark, 0, 0, 0);
+}
 
 // ---- Gebäudearten ----
 const KINDS = {};
@@ -1526,14 +1542,14 @@ function acUnit(c, x, y, z) { box(c.g, 0.9, 0.6, 0.45, pm(0xdcdcd6, 0.6), x, y +
 KINDS.cottage = (c) => {
   const { w, d, style: s } = c, fh = 2.8, nf = Math.min(2, c.floors), H = nf * fh;
   const hex = pick([0xf1ede2, 0xcfe0e6, 0xeadfae, 0xd6dfc0, 0xe9cdb8], s), acc = pick([0x3c6fa8, 0x4d6b48, 0x2f4f7c, 0x7a4a36], s >> 1);
-  const body = baseWall(c, s % 3 === 2 ? 'plaster_old' : 'plaster', hex, H); // V4-BLD: teils verwitterter Kalkputz (Ziegel sichtbar)
+  const wtex = s % 3 === 2 ? 'plaster_old' : 'plaster', body = baseWall(c, wtex, hex, H); // V4-BLD: teils verwitterter Kalkputz (Ziegel sichtbar)
   plinth(c, 0.65, pm(s % 2 ? 0x7b756b : acc, 0.9));
   const doorU = (s % 2 ? -1 : 1) * w * 0.2, trim = TRIM();
   facade(c, { faces: [0, 1, 2, 3], fh, ww: 0.85, wh: 1.15, sill: 0.95, bay: 2.6, v: 0, style: c.modern ? 'T' : 'cross', trim: 0.1, head: s % 2 === 1, trimMat: s % 4 === 1 ? pm(acc, 0.8) : trim, sillMat: pm(0x8e9396, 0.5, 0.5), frame: trim, shut: s % 3 === 0 ? null : pm(acc, 0.8), skip: (fi, fl, i, n, u) => fi === 0 && fl === 0 && Math.abs(u - doorU) < 1.3 });
   door(c, 0, doorU, { mat: pm(acc, 0.8), frame: trim, canopy: true, dw: 0.95 });
   const ridgeX = w >= d * 1.05, span = ridgeX ? d : w, rh = Math.min(2.8, span * 0.38);
   const [rk, rhex] = pick([['tile', 0xb55a40], ['corr', 0x8e9a90], ['seam', 0x62707a], ['tile', 0x8a5a44]], s);
-  const R = roof(c, { y: H, rh, ridgeX, kind: rk, hex: rhex, wall: wmat('plaster', hex), trim, over: 0.5, overZ: 0.45 });
+  const R = roof(c, { y: H, rh, ridgeX, kind: rk, hex: rhex, wall: wmat(wtex, hex), trim, over: 0.5, overZ: 0.45 });
   chimney(c, ridgeX ? w * 0.22 : 0, ridgeX ? 0 : -d * 0.2, H, H + rh + 0.9);
   const gf = ridgeX ? 2 : 0; // Giebelseite: Dachbodenfenster
   fput(c, winG(0.6, 0.7, 1), trim, gf, 0, H + rh * 0.36, 0.015); fput(c, planeG(0.6, 0.7), glassFor(c), gf, 0, H + rh * 0.36, 0.07);
@@ -2079,7 +2095,7 @@ export function house(h) {
   const c = bCtx(h, kind);
   const r = KINDS[kind](c);
   finishShell(c); // V4-BLD: Schalenwand mit allen angemeldeten Öffnungen bauen
-  const merged = optimize(c.g, [], null, { grime: true }); // Einzelhaus → nicht gecacht; V4-BLD: Sockelschmutz als Vertexfarbe
+  const merged = optimize(c.g, [], null, { grime: !BLD_OFF }); // Einzelhaus → nicht gecacht; V4-BLD: Sockelschmutz als Vertexfarbe
   c.g.userData.lod = () => houseLod(c, r.height); // V4-BLD: einfache Fernform (≤ ~300 Dreiecke, gleiche Materialien)
   addBlob(c.g, h.w + 5, h.d + 5);
   _kindByDims.set(dimKey(h.w, h.d), kind);
@@ -2209,6 +2225,18 @@ function dmStage(c, st, cls) {
     for (let i = 0; i < 14; i++) { const fi = i % 4, len = face(fi), bw = 0.5 + rnd() * 1.4, bh = 0.4 + rnd() * 1.6; const [px, py, pz] = facePos(fi, (rnd() - 0.5) * len * 0.9, H * 0.98 + bh * 0.4, 0.0); add3(boxG(+bw.toFixed(2), +bh.toFixed(2), 0.4), pm(ci[(i + 1) % 2], 1), px, py, pz, (rnd() - 0.5) * 0.3, c.faces[fi].ry, (rnd() - 0.5) * 0.4); }
     for (let i = 0; i < 5; i++) { const fi = rndFace(); decal(DM.soot, fi, (rnd() - 0.5) * face(fi) * 0.8, H * 0.6, 4 + rnd() * 3, 4.5); }
     for (let i = 0; i < 3; i++) { const fi = i % 4, len = face(fi), u = (rnd() - 0.5) * len * 0.6, y = 1.8 + rnd() * Math.max(0.5, H - 3.4), s = 2 + rnd() * 1.4; const [px, py, pz] = facePos(fi, u, y, 0.05); const m = new THREE.Mesh(DM.holes[i % 3], DM.black); m.position.set(px, py, pz); m.rotation.y = c.faces[fi].ry; m.scale.set(s, s * 0.9, 1); out.add(m); const e = new THREE.Mesh(DM.holes[(i + 1) % 3], DM.ember); const [qx, qy, qz] = facePos(fi, u, y - s * 0.3, 0.07); e.position.set(qx, qy, qz); e.rotation.y = c.faces[fi].ry; e.scale.set(s * 0.45, s * 0.25, 1); out.add(e); }
+    // V4-BLD: eingestürzte Ecke – großer Ausbruch an zwei angrenzenden Seiten, Schuttkegel davor, abgerutschte Deckenplatte
+    const sx = rnd() < 0.5 ? -1 : 1, sz = rnd() < 0.5 ? -1 : 1, fz = sz > 0 ? 0 : 1, fx = sx > 0 ? 2 : 3;
+    const bw = Math.min(4.5, c.w * 0.4), bd = Math.min(4.5, c.d * 0.4), by = Math.max(1.6, H * 0.62);
+    for (const [fi, u, sc] of [[fz, sx * (sz > 0 ? 1 : -1) * (c.w / 2 - bw * 0.45), bw], [fx, -sz * (sx > 0 ? 1 : -1) * (c.d / 2 - bd * 0.45), bd]]) {
+      const [px, py, pz] = facePos(fi, u, by, 0.06), m = new THREE.Mesh(DM.holes[(fi + 1) % 3], DM.black);
+      m.position.set(px, py, pz); m.rotation.y = c.faces[fi].ry; m.scale.set(sc * 1.15, Math.min(H, sc * 1.6), 1); out.add(m);
+      decal(DM.soot, fi, u, by + sc * 0.5, sc * 1.6, sc * 1.4);
+    }
+    const cx = sx * (c.w / 2 + 0.6), cz = sz * (c.d / 2 + 0.6);
+    for (let i = 0; i < 9; i++) { const r = +(0.45 + rnd() * 0.6).toFixed(1); add3(_bgk(`dod${r}`, () => new THREE.DodecahedronGeometry(r, 0)), pm(ci[i % 2], 1), cx + (rnd() - 0.5) * 2.6 - sx * rnd() * 1.2, 0.25 + rnd() * 0.5 + (i < 3 ? 0.6 : 0), cz + (rnd() - 0.5) * 2.6 - sz * rnd() * 1.2, rnd(), rnd() * 3, rnd(), 1.3, 0.6, 1.2); }
+    add3(boxG(+(bw * 0.9).toFixed(2), 0.22, +(bd * 0.9).toFixed(2)), pm(ci[1], 1), sx * (c.w / 2 - bw * 0.35), 1.2, sz * (c.d / 2 - bd * 0.35), sz * 0.5, 0.2, -sx * 0.45);
+    for (let i = 0; i < 4; i++) add3(boxG(0.16, 0.16, +(2 + rnd() * 1.5).toFixed(2)), DM.rafter, cx - sx * 0.8, 0.8 + i * 0.25, cz - sz * 0.8, (rnd() - 0.5) * 0.8, rnd() * 3, (rnd() - 0.5) * 0.8);
     roofHole(c, out, rnd, 0.85, cls);
   }
   // zusammenführen: Decals (transparent) → 1 Mesh, Festkörper → via optimize (Sammelmaterial)

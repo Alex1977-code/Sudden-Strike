@@ -265,7 +265,7 @@ function hilux(side, type, kind) {
   const fac = type.faction, civ = VK.paint(kind === 'technical' ? 'civil' : 'civilBlue'), V = VK.mats(), M = MODEL_KIT.M;
   const r = pickup('N', { paint: civ, noGun: kind !== 'technical', shield: true, cargo: true });
   const g = r.root;
-  if (kind === 'technical') { pbox(r.turret, 0.25, 0.25, 0.25, VK.paint('rust'), 0.3, 0.75, 0.0, 0, 0, 0, 0.02); return r; }
+  if (kind === 'technical') { pbox(r.turret, 0.25, 0.25, 0.25, VK.mats().can, 0.3, 0.75, 0.0, 0, 0, 0, 0.02); return r; }
   // Kämpfer auf der Ladefläche
   const shirts = [0xb7a98a, 0x7c8070, 0x5b5242, 0x8c7a5a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
   for (let i = 0; i < 4; i++) { const x = (i % 2 ? 0.45 : -0.45), z = -1.1 - (i >> 1) * 0.9;
@@ -329,7 +329,7 @@ function heli(side, type, v) {
     gear(g, V, [[0, 2.4, 0.5], [-1.0, -0.8, 0.7], [1.0, -0.8, 0.7]]);
     pcyl(g, 0.4, 0.45, 0.4, V.steel, 0, 1.3, 0.4, 0, 0, 0, 10);
     rotors.push(VK.rotor(g, 0, 1.6, 0.4, 8.5, 5, { chord: 0.5 }));
-    const tr = VK.rotor(g, 0.25, 1.3, -7.2, 1.6, 3, { chord: 0.25 }); tr.rotation.z = Math.PI / 2; rotors.push(tr);
+    const tr = VK.rotor(g, 0.25, 1.3, -7.2, 1.6, 3, { chord: 0.25, disc: false }); tr.rotation.z = Math.PI / 2; rotors.push(tr);
     if (fac === 'SA') for (const s of [-1, 1]) star(ctx(), g, s * 0.5, 0.45, -4.0, s > 0 ? '+x' : '-x', 0.55);
     turret = grp(g, 0, -0.55, 2.9); barrel = grp(turret, 0, 0, 0);
     put(barrel, VK.gRev([[0.22, -0.2], [0.22, 0.1], [0, 0.25]], { axis: 'z', segs: 8 }), V.steel, 0, 0, 0); VK.tube(barrel, 0.035, 0.9, V.gun, 0, -0.05, 0.2, 6);
@@ -343,7 +343,7 @@ function heli(side, type, v) {
     gear(g, V, [[0, -5.7, 0.4], [-0.75, 1.3, 0.55], [0.75, 1.3, 0.55]]);
     pcyl(g, 0.06, 0.06, 0.9, V.steel, 0, 1.5, 0.4, 0, 0, 0, 6); put(g, VK.gRev([[0.22, -0.15], [0.22, 0.15], [0, 0.25]], { axis: 'y', segs: 10 }), V.glass, 0, 2.05, 0.4);
     rotors.push(VK.rotor(g, 0, 1.4, 0.4, 6.5, 4));
-    const tr = VK.rotor(g, 0.25, 1.0, -6.3, 1.2, 3, { chord: 0.2 }); tr.rotation.z = Math.PI / 2; rotors.push(tr);
+    const tr = VK.rotor(g, 0.25, 1.0, -6.3, 1.2, 3, { chord: 0.2, disc: false }); tr.rotation.z = Math.PI / 2; rotors.push(tr);
     bwCrossSides(g, 0.62, 0.3, -2.6);
     turret = grp(g, 0, -0.5, 2.3); barrel = grp(turret, 0, 0, 0);
     put(barrel, VK.gRev([[0.2, -0.2], [0.2, 0.1], [0, 0.22]], { axis: 'z', segs: 8 }), V.steel, 0, 0, 0); VK.tube(barrel, 0.035, 1.1, V.gun, 0, -0.03, 0.15, 6);
@@ -362,7 +362,7 @@ function heli(side, type, v) {
     gear(g, V, [[0, Lf - 0.3, 0.5], [-R * 0.9, -1.0, 0.55], [R * 0.9, -1.0, 0.55]]);
     pcyl(g, 0.4, 0.45, 0.45, V.steel, 0, R + 0.65, 0.3, 0, 0, 0, 10);
     rotors.push(VK.rotor(g, 0, R + 0.9, 0.3, big ? 9.5 : nh ? 7.8 : 8.5, big ? 6 : nh ? 4 : 5, { chord: 0.55 }));
-    const tr = VK.rotor(g, 0.3, 1.5, -Lf - 5.5, big ? 2.0 : 1.5, 4, { chord: 0.25 }); tr.rotation.z = Math.PI / 2; rotors.push(tr);
+    const tr = VK.rotor(g, 0.3, 1.5, -Lf - 5.5, big ? 2.0 : 1.5, 4, { chord: 0.25, disc: false }); tr.rotation.z = Math.PI / 2; rotors.push(tr);
     if (nh) { for (const s of [-1, 1]) { put(g, VK.gBox(0.02, 0.9, 0.9, 0), V.white, s * (R + 0.01), 0.3, 0.6); put(g, VK.gBox(0.03, 0.6, 0.14, 0), MODEL_KIT.M.redLight, s * (R + 0.02), 0.3, 0.6); put(g, VK.gBox(0.03, 0.14, 0.6, 0), MODEL_KIT.M.redLight, s * (R + 0.02), 0.3, 0.6); } }
     if (bw) bwCrossSides(g, R + 0.01, 0.2, -1.6);
     else if (fac === 'SA' || side === 'RU') for (const s of [-1, 1]) star(ctx(), g, s * 0.5, 0.6, -Lf - 2.0, s > 0 ? '+x' : '-x', 0.6);

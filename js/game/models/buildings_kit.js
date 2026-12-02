@@ -64,7 +64,7 @@ const ROWS = [0.35, 1.0, 1.8];
 export function shellG(o) {
   const { w, d, s = 4 } = o, y0 = o.y0 || 0, y1 = o.y1, bv = Math.min(o.bevel ?? 0.07, 0.25), t = o.depth ?? 0.22;
   const B = new GB(true), F = FACES(w, d);
-  const STREAK = 0.8; // Helligkeit am oberen Ende der Schmutzfahne
+  const STREAK = 0.74; // Helligkeit am oberen Ende der Schmutzfahne
   for (let fi = 0; fi < 4; fi++) {
     const f = F[fi], L = f.len, cs = Math.cos(f.ry), sn = Math.sin(f.ry);
     const P = (u, y, out = 0) => [f.cx + cs * u + sn * out, y, f.cz - sn * u + cs * out];
@@ -76,7 +76,7 @@ export function shellG(o) {
     for (const r of ROWS) if (y0 + r < y1 - 0.2) ys.add(r3(y0 + r));
     for (const h of holes) {
       xs.add(r3(h.u - h.hw)); xs.add(r3(h.u + h.hw)); ys.add(r3(h.y0)); ys.add(r3(h.y1));
-      if (h.streak) { xs.add(r3(h.u - h.hw * 0.8)); xs.add(r3(h.u + h.hw * 0.8)); ys.add(r3(Math.max(y0, h.y0 - h.streak))); }
+      if (h.streak) { xs.add(r3(h.u - h.hw * 0.8)); xs.add(r3(h.u)); xs.add(r3(h.u + h.hw * 0.8)); ys.add(r3(Math.max(y0, h.y0 - h.streak))); }
     }
     const X = [...xs].filter((x) => x >= ul - 1e-6 && x <= ur + 1e-6).sort((a, b) => a - b);
     const Y = [...ys].filter((y) => y >= y0 - 1e-6 && y <= y1 + 1e-6).sort((a, b) => a - b);

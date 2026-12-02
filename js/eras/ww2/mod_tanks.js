@@ -83,7 +83,7 @@ function shermanHull(g, F, V, o = {}) {
   cyl(g, 0.025, 0.025, 0.4, V.iron, 0.48, 1.38, 2.25, PI / 2 - 0.9, 0, 0, 6);
   mirror((s) => { headlamp(g, s * 0.98, 1.2, 2.32); box(g, 0.03, 0.22, 0.22, V.iron, s * 0.98, 1.22, 2.42); box(g, 0.12, 0.12, 0.16, V.iron, s * 0.55, 0.7, 2.86); });
   // Motordeck: Gitter, Tankdeckel, Werkzeug, Gepäck
-  cbox(g, 1.5, 0.05, 1.05, F.dark, 0, 1.88, -1.75 - L * 0.5, 0, 0, 0, 0.01);
+  cbox(g, 1.5, 0.05, 1.05, F.body, 0, 1.88, -1.75 - L * 0.5, 0, 0, 0, 0.01);
   for (let i = 0; i < 6; i++) box(g, 1.45, 0.02, 0.05, V.worn, 0, 1.91, -1.32 - L * 0.5 - i * 0.17);
   mirror((s) => { cyl(g, 0.08, 0.08, 0.04, V.iron, s * 0.85, 1.88, -1.1, 0, 0, 0, 8); tools(g, s * 1.08, 1.9, -0.6, 1.1); });
   roll(g, F, 0, 2.02, -2.5 - L, 1.9, 0.16);
@@ -152,7 +152,7 @@ function m10(side, type, ctx) {
   // Zusatzpanzer-Bolzen
   mirror((s) => { for (let i = 0; i < 5; i++) for (let k = 0; k < 2; k++) cyl(g, 0.035, 0.035, 0.04, V.iron, s * (1.1 - k * 0.12), 1.18 + k * 0.28, 1.0 - i * 0.55, 0, 0, PI / 2 + s * 0.4, 6); });
   mirror((s) => { headlamp(g, s * 0.95, 1.2, 2.32); tools(g, s * 0.98, 1.84, -0.9, 1.0); });
-  cbox(g, 1.4, 0.05, 1.0, F.dark, 0, 1.82, -1.75, 0, 0, 0, 0.01);
+  cbox(g, 1.4, 0.05, 1.0, F.body, 0, 1.82, -1.75, 0, 0, 0, 0.01);
   roll(g, F, 0, 1.95, -2.4, 1.8, 0.15);
   const t = grp(g, 0, 1.8, 0.1);
   lathe(t, F.body, [[1.05, -0.04], [1.05, 0.06]], 20, 'y', 0, 0, 0);
@@ -225,7 +225,7 @@ function cromwell(side, type, ctx) {
   lathe(g, F.body, [[0.001, -0.06], [0.11, -0.03], [0.11, 0.05]], 10, 'z', 0.35, 1.42, 2.74);
   cyl(g, 0.025, 0.025, 0.3, V.iron, 0.35, 1.42, 2.9, PI / 2, 0, 0, 6);
   // Motordeck: Lüftergitter, Auspuffabdeckung hinten
-  cbox(g, 1.6, 0.05, 1.3, F.dark, 0, 1.62, -1.6, 0, 0, 0, 0.01);
+  cbox(g, 1.6, 0.05, 1.3, F.body, 0, 1.62, -1.6, 0, 0, 0, 0.01);
   for (let i = 0; i < 7; i++) box(g, 1.55, 0.02, 0.05, V.worn, 0, 1.65, -1.05 - i * 0.18);
   cbox(g, 1.5, 0.22, 0.3, F.dark, 0, 1.45, -2.82, 0, 0, 0, 0.04);
   roll(g, F, 0.0, 1.75, -2.35, 1.6, 0.14);
@@ -271,7 +271,7 @@ function churchill(side, type, ctx) {
   lathe(g, F.body, [[0.001, -0.06], [0.13, -0.03], [0.13, 0.06]], 10, 'z', -0.45, 1.45, 3.1);
   cyl(g, 0.025, 0.025, 0.3, V.iron, -0.45, 1.45, 3.28, PI / 2, 0, 0, 6);
   mirror((s) => headlamp(g, s * 0.75, 1.82, 3.0));
-  cbox(g, 1.8, 0.05, 1.6, F.dark, 0, 1.72, -1.9, 0, 0, 0, 0.01);
+  cbox(g, 1.8, 0.05, 1.6, F.body, 0, 1.72, -1.9, 0, 0, 0, 0.01);
   for (let i = 0; i < 8; i++) box(g, 1.7, 0.02, 0.05, V.worn, 0, 1.75, -1.25 - i * 0.18);
   cbox(g, 1.6, 0.3, 0.35, F.dark, 0, 1.35, -3.22, 0, 0, 0, 0.04);
   roll(g, F, 0, 1.86, -2.8, 1.8, 0.15);
@@ -316,9 +316,10 @@ function t34Chassis(g, F, V, o = {}) {
   // Ersatzkettenglieder auf der Bugplatte
   for (let i = 0; i < 3; i++) spareTrack(g, 0.15, 1.0 + i * 0.1, 2.68 - i * 0.06, 0.48, 0.16, -1.05, 0, 0);
   // Motordeck: Luftgitter, Lüfterkappe, Getriebeluke am Heck
-  cbox(g, 1.35, 0.06, 0.55, F.dark, 0, 1.52, -1.0, 0, 0, 0, 0.02);
+  cbox(g, 1.35, 0.06, 0.55, F.body, 0, 1.52, -1.0, 0, 0, 0, 0.02);
+  for (let i = 0; i < 4; i++) box(g, 1.25, 0.02, 0.05, V.iron, 0, 1.56, -0.8 - i * 0.13);
   cbox(g, 1.5, 0.08, 0.5, F.body, 0, 1.5, -1.9, 0, 0, 0, 0.03);
-  mirror((s) => cbox(g, 0.36, 0.05, 1.0, F.dark, s * 0.92, 1.43, -1.6, 0, 0, s * 0.62, 0.01));
+  mirror((s) => cbox(g, 0.36, 0.05, 1.0, F.body, s * 0.92, 1.43, -1.6, 0, 0, s * 0.62, 0.01));
   cyl(g, 0.35, 0.35, 0.05, F.body, 0, 1.08, -2.76, PI / 2 - 0.85, 0, 0, 14);
   mirror((s) => { exhaust(g, s * 0.6, 0.95, -2.95, 0.18, 0.08, 'z'); });
   // Zusatztanks (Zylinder) an den Seiten / am Heck
@@ -390,7 +391,8 @@ function kv1(side, type, ctx) {
   cbox(g, 0.38, 0.18, 0.12, F.body, -0.4, 1.55, 2.53, -0.55, 0, 0, 0.03);
   lathe(g, F.body, [[0.001, -0.08], [0.12, -0.04], [0.13, 0.05]], 10, 'z', 0.45, 1.5, 2.5, -0.55, 0, 0);
   headlamp(g, -0.85, 1.45, 2.75);
-  cbox(g, 1.6, 0.06, 1.3, F.dark, 0, 1.7, -1.8, 0, 0, 0, 0.02);
+  cbox(g, 1.6, 0.06, 1.3, F.body, 0, 1.7, -1.8, 0, 0, 0, 0.02);
+  for (let i = 0; i < 6; i++) box(g, 1.5, 0.02, 0.05, V.iron, 0, 1.74, -1.3 - i * 0.2);
   // Turm: Seitenplatten leicht geneigt, Heck mit Kugel-MG
   const t = grp(g, 0, 1.68, 0.35);
   plate(t, F.body, { top: [[1.05, 0.72], [0.95, 0.82], [-1.35, 0.82], [-1.45, 0.7]], bot: [[1.05, 0], [-1.45, 0]], w: [[1.05, 0.95], [-1.45, 0.88]], lean: 0.16, c: 0.05 });
@@ -416,7 +418,7 @@ function is2(side, type, ctx) {
   cast(g, F.body, { w: 1.2, zf: 0.9, zr: 0.9, h: 0.5, n: 3.5, v: 2.6, taper: 0.1, leanF: 0.8, seg: 18, rings: 4 }, 0, 0.98, 2.35);
   headlamp(g, -0.9, 1.3, 2.9); periscope(g, 0, 1.58, 2.15);
   mirror((s) => { fender(g, F.body, s, 1.26, 1.06, 0, 6.3, 0.7, 0.3, 0.2); cbox(g, 0.45, 0.32, 0.8, F.body, s * 1.28, 1.25, -0.7, 0, 0, 0, 0.03); });
-  cbox(g, 1.6, 0.06, 1.3, F.dark, 0, 1.64, -1.8, 0, 0, 0, 0.02);
+  cbox(g, 1.6, 0.06, 1.3, F.body, 0, 1.64, -1.8, 0, 0, 0, 0.02);
   mirror((s) => { cyl(g, 0.2, 0.2, 0.95, V.iron, s * 1.3, 1.36, -2.0, PI / 2, 0, 0, 10); exhaust(g, s * 0.55, 1.1, -3.15, 0.18, 0.08, 'z'); });
   // Turm: langgestreckter Guss mit breiter Front
   const t = grp(g, 0, 1.62, 0.25);
@@ -516,7 +518,7 @@ function pz4(side, type, ctx) {
   for (let i = 0; i < 5; i++) spareTrack(g, -0.5 + i * 0.25, 0.85, 2.92, 0.38, 0.12, PI / 2, PI / 2, 0);
   mirror((s) => { lathe(g, F.mud, [[0.23, -0.07], [0.23, 0.07], [0.15, 0.08], [0.001, 0.08]], 10, 'z', s * 0.6, 1.25, 2.86); });
   // Deck: Werkzeug, Abschleppseil, Lüftergitter, Heck: großer Schalldämpfer
-  cbox(g, 1.6, 0.05, 1.3, F.dark, 0, 1.63, -2.0, 0, 0, 0, 0.01);
+  cbox(g, 1.6, 0.05, 1.3, F.body, 0, 1.63, -2.0, 0, 0, 0, 0.01);
   mirror((s) => { tools(g, s * 0.98, 1.72, 0.9, 1.1); cable(g, s * 1.08, 1.17, -0.5, 2.4); });
   exhaust(g, 0.0, 1.0, -3.02, 0.9, 0.15, 'x'); exhaust(g, 0.55, 1.25, -3.02, 0.25, 0.05, 'z');
   jerrycan(g, 0.75, 1.78, -2.6, 0, VX().jerry); jerrycan(g, -0.75, 1.78, -2.6, 0, VX().jerry);
@@ -566,7 +568,7 @@ function panther(side, type, ctx) {
     cbox(g, 0.55, 0.42, 0.3, F.body, s * 1.05, 1.42, -3.32, 0.3, 0, 0, 0.03);
   });
   // Motordeck: Lüftergitter
-  for (const dx of [-0.55, 0.55]) { cyl(g, 0.3, 0.3, 0.05, V.iron, dx, 1.88, -1.9, 0, 0, 0, 12); cbox(g, 0.55, 0.05, 0.55, F.dark, dx, 1.88, -2.5, 0, 0, 0, 0.01); }
+  for (const dx of [-0.55, 0.55]) { cyl(g, 0.3, 0.3, 0.05, V.iron, dx, 1.88, -1.9, 0, 0, 0, 12); cbox(g, 0.55, 0.05, 0.55, F.body, dx, 1.88, -2.5, 0, 0, 0, 0.01); }
   cbox(g, 0.5, 0.06, 0.8, F.body, 0, 1.88, -1.9, 0, 0, 0, 0.02);
   // Schürzen Ausf. G
   mirror((s) => skirts(g, F, s, 1.76, 0.85, 1.3, 2.6, -2.75, 5, s > 0 ? [] : [1]));
@@ -601,7 +603,7 @@ function tiger(side, type, ctx) {
   lathe(g, F.body, [[0.001, -0.06], [0.16, -0.03], [0.16, 0.06]], 10, 'z', 0.65, 1.62, 2.5);
   cyl(g, 0.022, 0.022, 0.28, V.iron, 0.65, 1.62, 2.66, PI / 2, 0, 0, 6);
   // Deck: Lüfter, Werkzeug, Seil; Heck: Feifel-Luftfilter + hohe Auspufftöpfe mit Schutzblech
-  cbox(g, 1.8, 0.05, 1.6, F.dark, 0, 1.93, -2.15, 0, 0, 0, 0.01);
+  cbox(g, 1.8, 0.05, 1.6, F.body, 0, 1.93, -2.15, 0, 0, 0, 0.01);
   for (const dx of [-0.6, 0.6]) cyl(g, 0.28, 0.28, 0.05, V.iron, dx, 1.95, -1.7, 0, 0, 0, 12);
   mirror((s) => {
     tools(g, s * 1.55, 1.96, -0.2, 1.4);
@@ -650,7 +652,7 @@ function stug(side, type, ctx) {
   mg(g, 0.5, 2.38, 0.3, 1.1, 'mg');
   periscope(g, -0.25, 2.12, 0.75);
   mirror((s) => { tools(g, s * 1.05, 1.36, -1.7, 1.1); });
-  cbox(g, 1.6, 0.05, 1.2, F.dark, 0, 1.34, -1.9, 0, 0, 0, 0.01);
+  cbox(g, 1.6, 0.05, 1.2, F.body, 0, 1.34, -1.9, 0, 0, 0, 0.01);
   exhaust(g, 0, 0.95, -2.85, 0.8, 0.13, 'x');
   for (let i = 0; i < 4; i++) spareTrack(g, -0.6 + i * 0.4, 1.02, 2.62, 0.38, 0.12, -0.6, PI / 2, 0);
   mirror((s) => skirts(g, F, s, 1.55, 0.62, 1.4, 2.0, -2.3, 5, s > 0 ? [3] : []));
@@ -695,7 +697,7 @@ function jagdpz4(side, type, ctx) {
   mg(g, 0.55, 1.75, 1.25, 0.9, 'mg');
   periscope(g, -0.55, 1.8, 0.95); periscope(g, 0.2, 1.95, 0.35);
   exhaust(g, 0, 1.0, -3.02, 0.9, 0.14, 'x');
-  cbox(g, 1.6, 0.05, 1.2, F.dark, 0, 1.58, -2.1, 0, 0, 0, 0.01);
+  cbox(g, 1.6, 0.05, 1.2, F.body, 0, 1.58, -2.1, 0, 0, 0, 0.01);
   mirror((s) => { skirts(g, F, s, 1.55, 0.65, 1.38, 2.2, -2.4, 5, s > 0 ? [0] : []); tools(g, s * 1.0, 1.62, -1.6, 1.0); });
   const t = grp(g, -0.12, 1.42, 1.62);
   const b = grp(t, 0, 0, 0);

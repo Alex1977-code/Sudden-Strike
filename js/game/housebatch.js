@@ -13,6 +13,8 @@ import * as THREE from 'three';
 import { BATCH_KIT } from './models.js';
 
 const CHUNK = { low: 128, medium: 112, high: 96, ultra: 96 };
+// Fernform-Abstand (m, waagerecht Kamera → Kachelmitte) für Häuser mit root.userData.lodFar; Hoch/Ultra: aus (Optik unverändert)
+export const LOD_DIST = { low: 200, medium: 320, high: Infinity, ultra: Infinity };
 const UB = ['position', 'normal', 'uv', 'ubCol', 'ubRMT', 'ubEm']; // Attribute des Sammelmaterials (models.js)
 const UB_SZ = { position: 3, normal: 3, uv: 2, ubCol: 3, ubRMT: 3, ubEm: 3 };
 
@@ -23,7 +25,7 @@ function hookScene(scene) {
   const prev = scene.onBeforeRender;
   scene.onBeforeRender = function (r, sc, cam, rt) {
     prev.call(this, r, sc, cam, rt);
-    if (_current && _current.scene === sc) _current.poll();
+    if (_current && _current.scene === sc) _current.poll(cam);
   };
 }
 
@@ -49,7 +51,8 @@ export class HouseBatch {
     this.entries = []; // { u, root, meshes:[mesh], ranges:[{ attr, start, count }], pos:[x,y,z], scaleY, released }
     this.group = new THREE.Group();
     this.group.name = 'houseBatch';
-    this.stats = { houses: 0, chunks: 0, meshes: 0, released: 0, ms: 0 };
+    this.stats = { houses: 0, chunks: 0, meshes: 0, released: 0, ms: 0, lodHouses: 0 };
+    this.lod = new Map(); // Kachel → { x, z, near:[Mesh], far:[Mesh], isFar }
   }
   build() {
     const t0 = performance.now();
@@ -57,6 +60,20 @@ export class HouseBatch {
     const cs = CHUNK[q] || 96;
     const groups = new Map(); // key → { mat, cast, recv, order, parts:[{ geo, matrix, e }] }
     const _m = new THREE.Matrix4();
+    const lodD = LOD_DIST[q] ?? Infinity;
+    this.lodD = lodD;
+    const addPart = (o, matrix, e, ck, tag) => {
+      // Einfarbige Einzelteile (eigene Materialinstanz) wandern ins Sammelmaterial ihrer Textur (Farbe/Rauheit/Metall/Leuchten
+      // je Vertex, wie optimize() in models.js) → je Viertel nur ein Mesh je Textur statt eines je Farbe
+      let mat = o.material, ub = false;
+      const ga = o.geometry.attributes;
+      if (mat.userData.uber) ub = !!(ga.ubCol && ga.ubRMT && ga.ubEm && ga.normal);
+      else if (ga.normal && BATCH_KIT.uberEligible(mat)) { mat = BATCH_KIT.uberMat(mat.map || null, BATCH_KIT.isFowMat(mat)); ub = true; }
+      const key = `${ck}|${mat.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}|${ub ? 'UB' : attrSig(o.geometry)}|${tag}`;
+      let gr = groups.get(key);
+      if (!gr) groups.set(key, (gr = { mat, ub, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, ck, tag, parts: [] }));
+      gr.parts.push({ geo: o.geometry, src: o.material, matrix, e });
+    };
     for (const u of this.game.units) {
       if (u.type.key !== 'house' || !u.alive || !u.root || !u.root.parent || !u.root.visible || (u.damageStage || 0) > 0) continue;
       const root = u.root;
@@ -72,18 +89,15 @@ export class HouseBatch {
       if (!parts.length) continue;
       const cx = Math.floor(u.pos.x / cs), cz = Math.floor(u.pos.z / cs);
       const e = { u, root, meshes: parts, ranges: [], px: root.position.x, py: root.position.y, pz: root.position.z, ry: root.rotation.y, released: false };
-      for (const o of parts) {
-        // Einfarbige Einzelteile (eigene Materialinstanz) wandern ins Sammelmaterial ihrer Textur (Farbe/Rauheit/Metall/Leuchten
-        // je Vertex, wie optimize() in models.js) → je Viertel nur ein Mesh je Textur statt eines je Farbe
-        let mat = o.material, ub = false;
-        const ga = o.geometry.attributes;
-        if (mat.userData.uber) ub = !!(ga.ubCol && ga.ubRMT && ga.ubEm && ga.normal);
-        else if (ga.normal && BATCH_KIT.uberEligible(mat)) { mat = BATCH_KIT.uberMat(mat.map || null, BATCH_KIT.isFowMat(mat)); ub = true; }
-        const key = `${cx},${cz}|${mat.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}|${ub ? 'UB' : attrSig(o.geometry)}`;
-        let gr = groups.get(key);
-        if (!gr) groups.set(key, (gr = { mat, ub, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, parts: [] }));
-        gr.parts.push({ geo: o.geometry, src: o.material, matrix: _m.clone().copy(o.matrixWorld), e });
-      }
+      // optionale Fernform (Schnittstelle für Modelle): root.userData.lodFar = Object3D oder () => Object3D, lokal zur Hauswurzel
+      let far = null;
+      if (lodD < Infinity && root.userData.lodFar) { try { far = typeof root.userData.lodFar === 'function' ? root.userData.lodFar() : root.userData.lodFar; } catch (err) { far = null; } }
+      const farParts = [];
+      if (far && far.isObject3D) { far.updateMatrixWorld(true); far.traverse((o) => { if (eligible(o) && visibleUnder(o, null)) farParts.push(o); }); }
+      const ck = `${cx},${cz}`, hasFar = farParts.length > 0;
+      for (const o of parts) addPart(o, _m.clone().copy(o.matrixWorld), e, ck, hasFar ? 'N' : '');
+      for (const o of farParts) addPart(o, new THREE.Matrix4().multiplyMatrices(root.matrixWorld, o.matrixWorld), e, ck, 'F');
+      if (hasFar) { this.stats.lodHouses++; if (!this.lod.has(ck)) this.lod.set(ck, { x: (cx + 0.5) * cs, z: (cz + 0.5) * cs, near: [], far: [], isFar: null }); }
       this.entries.push(e);
     }
     const chunks = new Set();
@@ -94,7 +108,8 @@ export class HouseBatch {
       mesh.matrixAutoUpdate = false; mesh.raycast = () => {};
       mesh.userData.houseBatch = true;
       this.group.add(mesh);
-      chunks.add(key.split('|')[0]);
+      chunks.add(gr.ck);
+      if (gr.tag) { const L = this.lod.get(gr.ck); (gr.tag === 'F' ? L.far : L.near).push(mesh); if (gr.tag === 'F') mesh.visible = false; }
     }
     for (const e of this.entries) for (const o of e.meshes) { o.visible = false; o.userData.r2Batched = true; }
     this.group.matrixAutoUpdate = false;
@@ -179,8 +194,18 @@ export class HouseBatch {
   }
   releaseUnit(u) { const e = this.entries.find((x) => x.u === u); if (e) this.release(e); }
   // vor jedem Bild: geänderte Häuser lösen
-  poll() {
+  poll(cam) {
     if (!this.group.parent) { if (_current === this) _current = null; return; }
+    if (this.lod.size && cam && cam.isPerspectiveCamera) {
+      const d2 = this.lodD * this.lodD, p = cam.position;
+      for (const L of this.lod.values()) {
+        const isFar = (L.x - p.x) * (L.x - p.x) + (L.z - p.z) * (L.z - p.z) > d2;
+        if (isFar === L.isFar) continue;
+        L.isFar = isFar;
+        for (const m of L.near) m.visible = !isFar;
+        for (const m of L.far) m.visible = isFar;
+      }
+    }
     for (const e of this.entries) {
       if (e.released) continue;
       const r = e.root, u = e.u;
