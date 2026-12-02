@@ -553,17 +553,19 @@ function skirts(g, o) {
 function wheel(g, x, y, z, r, w, o = {}) {
   const V = mats();
   const style = o.style || 'mil';
-  if (Q === 'lod') { const m = put(g, gRev([[r * 0.93, -w / 2], [r, 0], [r * 0.93, w / 2], [r * 0.4, w / 2]], { segs: 6, flat: true }), V.tire, x, y, z); if (x < 0) mirrorX(m); return m; }
+  // V4-END: o.both = beidseitig sichtbares Rad (Motorrad, Anhängerrad mittig): Reifenflanke und Felge auf beiden Seiten
+  if (Q === 'lod') { const m = put(g, gRev([...(o.both ? [[r * 0.4, -w / 2]] : []), [r * 0.93, -w / 2], [r, 0], [r * 0.93, w / 2], [r * 0.4, w / 2]], { segs: 6, flat: true }), V.tire, x, y, z); if (x < 0) mirrorX(m); return m; }
   const segs = sg(16, 12, 10, 8);
   const lug = style === 'car' ? 0.03 : 0.07;
   const rim = style === 'car' ? 0.62 : 0.56;
-  const tireG = gRev([[r * 0.93, -w / 2], [r, -w * 0.36], [r, w * 0.36], [r * 0.93, w / 2], [r * rim, w * 0.46]], { segs, knob: Q === 'lod' ? null : { band: 1, amt: lug, every: 2 }, flat: Q !== 'high' });
+  const tireG = gRev([...(o.both ? [[r * rim, -w * 0.46]] : []), [r * 0.93, -w / 2], [r, -w * 0.36], [r, w * 0.36], [r * 0.93, w / 2], [r * rim, w * 0.46]], { segs, knob: Q === 'lod' ? null : { band: o.both ? 2 : 1, amt: lug, every: 2 }, flat: Q !== 'high' });
   const rimG = gRev(style === 'car'
     ? [[r * rim, w * 0.44], [r * rim * 0.85, w * 0.36], [r * 0.2, w * 0.4], [0, w * 0.42]]
     : [[r * rim, w * 0.44], [r * rim * 0.9, w * 0.3], [r * 0.3, w * 0.32], [r * 0.22, w * 0.5], [0, w * 0.52]], { segs: sg(12, 10, 8, 6) });
   const s = Math.sign(x) || 1;
   const t = put(g, tireG, V.tire, x, y, z); const f = put(g, rimG, o.rim || V.steel, x, y, z);
   if (s < 0) { mirrorX(t); mirrorX(f); }
+  if (o.both) mirrorX(put(g, rimG, o.rim || V.steel, x, y, z));
   return t;
 }
 // Achsreihe: axles = [z…], Spurweite 2*x

@@ -280,8 +280,9 @@ reg('af_technical', (s, t, c) => hilux(s, t, 'technical', c)); reg('af_pickup', 
 // Motorrad mit Fahrer
 reg('af_bike', (side, type, ctx) => {
   const V = VK.mats(), M = MODEL_KIT.M, g = new THREE.Group(), body = VK.paint('rust');
-  for (const z of [0.72, -0.68]) VK.wheel(g, 0.001, 0.36, z, 0.36, 0.12, { style: 'car', rim: V.steel });
+  for (const z of [0.72, -0.68]) VK.wheel(g, 0.001, 0.36, z, 0.36, 0.12, { style: 'car', rim: V.steel, both: true }); // V4-END: beidseitig
   pbox(g, 0.18, 0.2, 1.2, V.steel, 0, 0.6, 0.0, 0.15, 0, 0, 0.02); pbox(g, 0.32, 0.26, 0.55, body, 0, 0.85, 0.2, 0, 0, 0, 0.04); pbox(g, 0.26, 0.1, 0.7, V.black, 0, 0.88, -0.35, 0, 0, 0, 0.02);
+  pbox(g, 0.26, 0.26, 0.36, V.wornSteel, 0, 0.47, 0.08, 0, 0, 0, 0.03); // V4-END: Motorblock
   pcyl(g, 0.025, 0.025, 0.6, V.steel, 0, 0.8, 0.62, 0.35, 0, 0, 4); pcyl(g, 0.02, 0.02, 0.7, V.steel, 0, 1.08, 0.5, 0, 0, Math.PI / 2, 4);
   // V4-FIX: Fahrer (sitzend, Soldaten-Baukasten statt Quaderfigur; Zivilkleidung, Gewehr in Bereithaltung)
   g.add(buildRiders([{ look: type.faction === 'MUJ' ? 'MUJ' : 'TAL', variant: 37, y: 0.95, z: -0.3, scale: 1.12 }], ctx && ctx.quality));

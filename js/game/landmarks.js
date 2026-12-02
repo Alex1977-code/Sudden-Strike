@@ -1750,6 +1750,7 @@ reg('belgian_brick', (c) => {
   // Satteldach mit First quer zur Straße (Giebel vorn/hinten) + Treppengiebel
   const rh = Math.min(6, w * 0.8);
   const g = sub(c, 0, H, 0); add(g, prismG(w - 0.2, rh, d - 0.4), slate, 0, 0.05, 0);
+  if (c.snow) add(g, prismG(w - 0.2, rh, d - 0.5), pm(0xeef2f6, 1), 0, 0.17, 0); // V4-END: Schneeauflage (Bastogne/Ardennen: Schieferdach sonst schwarze Fläche)
   for (const sz of [-1, 1]) { const ns = 5; for (let k = 0; k < ns; k++) { const ww = w * (1 - k / ns), hh = rh * (k + 1) / ns + 0.35; BX(c.g, r3(ww), r3(rh / ns + (k === 0 ? 0.3 : 0)), 0.45, br, 0, H + rh * k / ns + (rh / ns + (k === 0 ? 0.3 : 0)) / 2, sz * (d / 2 - 0.22)); BX(c.g, r3(ww + 0.12), 0.1, 0.55, stoneT, 0, H + hh, sz * (d / 2 - 0.22)); } }
   fp(c, F, archPlaneG(0.7, 1.0), M.window, 0, 0, H + rh * 0.35, 0.03);
   chimney(c, 0, -d * 0.2, H, H + rh + 0.4, { sw: 0.6, mat: pm(0x8a4a3a, 0.95) });

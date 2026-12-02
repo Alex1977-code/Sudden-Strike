@@ -453,10 +453,11 @@ registerModel('m_cbradar', (side, type) => {
 // Sturm-Motorrad (zwei Mann, Sozius mit Gewehr)
 registerModel('m_moto', (side, type, ctx) => {
   const V = VK.mats(), M = MODEL_KIT.M, g = new THREE.Group(), cam = camo(side), uni = side === 'UA' ? M.uniformUA : M.uniformRU;
-  for (const z of [0.8, -0.75]) VK.wheel(g, 0.001, 0.4, z, 0.4, 0.16, { style: 'mil', rim: V.steel });
+  for (const z of [0.8, -0.75]) VK.wheel(g, 0.001, 0.4, z, 0.4, 0.16, { style: 'mil', rim: V.steel, both: true }); // V4-END: beidseitig (sonst halber Ring von links)
   pbox(g, 0.12, 0.14, 1.3, V.steel, 0, 0.62, 0.0, 0.18, 0, 0, 0.02);
   put(g, gShell([{ z: 0.0, p: SEC.box(0.3, 0.78, 1.0, 0.08, 0.04) }, { z: 0.55, p: SEC.box(0.3, 0.82, 1.02, 0.08, 0.04) }]), cam); // Tank
   pbox(g, 0.28, 0.1, 0.8, V.black, 0, 0.96, -0.4, 0, 0, 0, 0.03); // Sitzbank
+  pbox(g, 0.3, 0.3, 0.42, V.wornSteel, 0, 0.5, 0.12, 0, 0, 0, 0.04); // V4-END: Motorblock (statt freiem Rahmen)
   pcyl(g, 0.025, 0.025, 0.65, V.steel, 0, 0.85, 0.68, 0.35, 0, 0, 4); pcyl(g, 0.02, 0.02, 0.75, V.steel, 0, 1.15, 0.6, 0, 0, Math.PI / 2, 4);
   if (VK.det(2)) { pcyl(g, 0.04, 0.05, 0.6, V.steel, 0.17, 0.55, -0.45, Math.PI / 2, 0, 0, 5); }
   // V4-FIX: Fahrer + Sozius mit Gewehr (sitzend, Soldaten-Baukasten statt Quaderfiguren; Maßstab im 1,3-fach skalierten Modell)

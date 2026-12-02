@@ -128,6 +128,8 @@ button:disabled { opacity: .4; cursor: not-allowed; }
   align-items: center; justify-content: center; position: relative; overflow: hidden;
 }
 #orders button span, #abilities button span { font-size: 10px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+/* V4-END: lange Fähigkeitsnamen (z. B. „Drohnenaufklärung“) sauber mit … kürzen statt beidseitig abschneiden */
+#abilities button span:not(.key):not(.charges) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 #orders button.active, #abilities button.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255,213,0,.35) inset; }
 #abilities button { width: 68px; }
 #abilities button .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); pointer-events: none; }

@@ -2385,7 +2385,7 @@ const TREE_TINT = {
   summer: [OAK_S, PINE_S, [[0.40, 0.52, 0.18], [0.45, 0.56, 0.20], [0.36, 0.48, 0.16]], [[0.28, 0.44, 0.17], [0.32, 0.47, 0.19], [0.25, 0.40, 0.15]], PALM_S, [[0.30, 0.46, 0.16], [0.34, 0.50, 0.18], [0.27, 0.42, 0.15]], STUMP_S],
   autumn: [[[0.72, 0.48, 0.14], [0.78, 0.60, 0.18], [0.62, 0.30, 0.12], [0.50, 0.46, 0.16], [0.36, 0.42, 0.16]], PINE_S, [[0.85, 0.70, 0.20], [0.78, 0.62, 0.18], [0.70, 0.58, 0.20]],
     [[0.80, 0.68, 0.22], [0.72, 0.60, 0.20], [0.60, 0.55, 0.20]], PALM_S, [[0.72, 0.50, 0.16], [0.62, 0.44, 0.16], [0.50, 0.46, 0.18]], STUMP_S],
-  winter: [BARE_W, [[0.12, 0.22, 0.13], [0.14, 0.25, 0.15], [0.10, 0.20, 0.12]], BARE_W, BARE_W, PALM_S, BARE_W, STUMP_S],
+  winter: [BARE_W, [[0.16, 0.27, 0.17], [0.18, 0.30, 0.19], [0.14, 0.25, 0.16]], BARE_W, BARE_W, PALM_S, BARE_W, STUMP_S],
   spring: [[[0.36, 0.52, 0.18], [0.42, 0.58, 0.22], [0.32, 0.48, 0.16]], PINE_S, [[0.50, 0.62, 0.22], [0.55, 0.66, 0.26]], [[0.40, 0.55, 0.20], [0.44, 0.58, 0.22]], PALM_S,
     [[0.97, 0.94, 0.95], [0.98, 0.86, 0.90], [0.95, 0.92, 0.88], [0.92, 0.80, 0.86], [0.42, 0.56, 0.20]], STUMP_S],
   bocage: [[[0.22, 0.36, 0.12], [0.27, 0.41, 0.15], [0.20, 0.33, 0.11], [0.30, 0.42, 0.16]], PINE_S, [[0.38, 0.50, 0.17], [0.42, 0.54, 0.19]], [[0.26, 0.42, 0.16], [0.30, 0.45, 0.18]], PALM_S,
@@ -2542,9 +2542,9 @@ class VegB {
       const l1 = Math.hypot(...na), l2 = Math.hypot(...nb);
       const NA = na.map((v) => v / l1), NB = nb.map((v) => v / l2), NT = [0, 1, 0];
       const rr = hash3(i, seed, 7);
-      const ca = colFn(NA[1], A[1], rr), ct = colFn(0.9, apex[1], rr);
-      const ta = tintFn ? tintFn(NA[1], A[1], rr) : tint;
-      this.tri([A[0], A[1], A[2]], [B[0], B[1], B[2]], apex, NA, NB, NT, ca, ca, ct, ta, ta, ta);
+      const ca = colFn(NA[1], A[1], rr), ct = colFn(0.9, apex[1], rr, true);
+      const ta = tintFn ? tintFn(NA[1], A[1], rr) : tint, tt = tintFn ? tintFn(0.9, apex[1], rr, true) : tint; // V4-END: Spitze eigene Tönung
+      this.tri([A[0], A[1], A[2]], [B[0], B[1], B[2]], apex, NA, NB, NT, ca, ca, ct, ta, ta, tt);
       const cu = colFn(-0.9, A[1], rr), D = [0, -1, 0];
       this.tri([A[0], A[1], A[2]], inner, [B[0], B[1], B[2]], D, D, D, cu, cu, cu, tint, tint, tint);
     }
@@ -2660,12 +2660,14 @@ function pineGeometry2(winter, hi) {
   b.tube([0, -0.3, 0], [0, 3.0, 0], 0.30, 0.23, seg, bf, 0, hi ? 3 : 1);
   b.tube([0, 3.0, 0], [0.06, 8.8, 0.03], 0.23, 0.05, seg, bf, 0, hi ? 4 : 1);
   const tiers = hi ? 6 : 3, cs = hi ? 10 : 7;
-  const col = (ny, y, rr) => {
+  // V4-END: Winter – auch schneefreie Fächer tragen zur Stammmitte hin Schnee (Verlauf statt Schwarz-Weiß-Schachbrett)
+  const col = (ny, y, rr, apex) => {
     if (winter && ny > 0.4 && rr > 0.45) return [C_SNOW[0] * (0.92 + rr * 0.08), C_SNOW[1] * (0.92 + rr * 0.08), C_SNOW[2]];
+    if (winter && apex) return [C_SNOW[0] * 0.84, C_SNOW[1] * 0.85, C_SNOW[2] * 0.88];
     const v = (ny < -0.3 ? 0.36 : 0.6 + 0.4 * clamp((y - 3) / 6, 0, 1)) * (0.85 + rr * 0.25);
     return [v, v, v];
   };
-  const tintFn = winter ? (ny, y, rr) => (ny > 0.4 && rr > 0.45 ? 0 : 1) : null;
+  const tintFn = winter ? (ny, y, rr, apex) => (apex || (ny > 0.4 && rr > 0.45) ? 0 : 1) : null;
   for (let i = 0; i < tiers; i++) {
     const t = i / (tiers - 1), y = 3.1 + t * 5.3, r = 2.0 - t * 1.45, h = 1.75 - t * 0.55;
     b.cone([(hash3(i, 2, 1) - 0.5) * 0.3, y, (hash3(i, 3, 1) - 0.5) * 0.3], r, h, cs, 0.35 + 0.15 * (1 - t), i + 1, col, 1, tintFn);
