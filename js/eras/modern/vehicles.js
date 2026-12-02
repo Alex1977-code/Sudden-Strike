@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { registerModel, MODEL_KIT } from '../../game/models.js';
 import { VK } from '../../game/models/vehicles_kit.js';
+import { buildRiders } from '../../game/models/infantry.js'; // V4-FIX: sitzende Besatzungen aus dem Soldaten-Baukasten
 import { mark, tankHull, wedge, turretPrism, basket, upper, trackedBody, wheeledBody, sideHull, truck, cargoBody, mrap, rws, t72, bmp, pickup, marder } from '../../game/models/vehicles_core.js';
 
 const { SEC, put, grp, pbox, pcyl, tube, gShell, gDome } = VK;
@@ -372,13 +373,15 @@ registerModel('m_ugv_log', (side) => {
 
 // ============================================================ LEICHTE FAHRZEUGE
 // Geländebuggy (Sturmtrupps): Rohrrahmen, Besatzung, MG
-registerModel('m_buggy', (side) => {
+registerModel('m_buggy', (side, type, ctx) => {
   const V = VK.mats(), cam = camo(side), M = MODEL_KIT.M, g = new THREE.Group();
   for (const z of [1.2, -1.1]) for (const s of [-1, 1]) VK.wheel(g, s * 0.95, 0.5, z, 0.5, 0.36, { style: 'mil', rim: V.steel });
   put(g, gShell([{ z: -1.6, p: SEC.box(1.3, 0.55, 0.85, 0.05) }, { z: 1.4, p: SEC.box(1.3, 0.55, 0.85, 0.05) }, { z: 1.9, p: SEC.box(1.1, 0.65, 0.8, 0.04) }]), cam);
   for (const s of [-1, 1]) { pcyl(g, 0.035, 0.035, 1.0, V.steel, s * 0.7, 1.35, 0.6, -0.35, 0, 0, 5); pcyl(g, 0.035, 0.035, 0.95, V.steel, s * 0.7, 1.32, -0.9, 0, 0, 0, 5); pcyl(g, 0.035, 0.035, 1.6, V.steel, s * 0.7, 1.8, -0.15, Math.PI / 2, 0, 0, 5); }
   pcyl(g, 0.035, 0.035, 1.4, V.steel, 0, 1.8, 0.75, 0, 0, Math.PI / 2, 5);
-  for (const z of [0.2, -0.6]) { pbox(g, 0.42, 0.5, 0.3, M.uniformRU, 0.3, 1.1, z, 0, 0, 0, 0.02); put(g, VK.gDome({ rf: 0.15, rb: 0.15, rx: 0.15, h: 0.13, rings: 3, seg: 8 }), M.helmet, 0.3, 1.45, z); }
+  // V4-FIX: Fahrer + Beifahrer (sitzend, Soldaten-Baukasten statt Quaderfiguren)
+  const look = side === 'UA' ? 'UA' : 'RU', iffRU = side !== 'UA';
+  g.add(buildRiders([{ look, iffRU, weapon: 'none', x: -0.36, y: 0.88, z: 0.15, scale: 1.12 }, { look, iffRU, weapon: side === 'UA' ? undefined : 'ak74', x: 0.36, y: 0.88, z: 0.15, scale: 1.12 }], ctx && ctx.quality));
   const t = grp(g, 0, 1.82, -1.0);
   const barrel = grp(t, 0, 0.12, 0); pbox(barrel, 0.12, 0.14, 0.55, V.gun, 0, 0, 0.1, 0, 0, 0, 0.01); VK.tube(barrel, 0.025, 0.9, V.gun, 0, 0.02, 0.35, 6);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, 1.25); barrel.add(muzzle);
@@ -456,12 +459,9 @@ registerModel('m_moto', (side, type, ctx) => {
   pbox(g, 0.28, 0.1, 0.8, V.black, 0, 0.96, -0.4, 0, 0, 0, 0.03); // Sitzbank
   pcyl(g, 0.025, 0.025, 0.65, V.steel, 0, 0.85, 0.68, 0.35, 0, 0, 4); pcyl(g, 0.02, 0.02, 0.75, V.steel, 0, 1.15, 0.6, 0, 0, Math.PI / 2, 4);
   if (VK.det(2)) { pcyl(g, 0.04, 0.05, 0.6, V.steel, 0.17, 0.55, -0.45, Math.PI / 2, 0, 0, 5); }
-  for (const [z, lean] of [[-0.1, 0.35], [-0.6, 0.15]]) {
-    pbox(g, 0.38, 0.55, 0.26, uni, 0, 1.3, z, lean, 0, 0, 0.06);
-    put(g, VK.gDome({ rf: 0.16, rb: 0.16, rx: 0.15, h: 0.14, rings: 3, seg: 8 }), M.helmet, 0, 1.68, z + 0.1);
-    for (const s of [-1, 1]) pbox(g, 0.13, 0.48, 0.15, uni, s * 0.16, 0.85, z + 0.15, -1.1, 0, 0, 0.03);
-  }
-  pcyl(g, 0.02, 0.02, 0.85, V.gun, 0.28, 1.35, -0.45, Math.PI / 2 - 0.3, 0, 0, 4);
+  // V4-FIX: Fahrer + Sozius mit Gewehr (sitzend, Soldaten-Baukasten statt Quaderfiguren; Maßstab im 1,3-fach skalierten Modell)
+  const look = side === 'UA' ? 'UA' : 'RU', iffRU = side !== 'UA';
+  g.add(buildRiders([{ look, iffRU, weapon: 'none', y: 1.0, z: -0.12, scale: 1.05 }, { look, iffRU, weapon: side === 'UA' ? undefined : 'ak74', y: 1.04, z: -0.62, scale: 1.05 }], ctx && ctx.quality));
   if (side === 'RU') put(g, VK.gBox(0.25, 0.02, 0.25, 0), M.iffRU, 0, 1.02, -0.85, 0, Math.PI / 4, 0); else MODEL_KIT.iff(g, side, 1.02, -0.85, 0.3);
   g.scale.setScalar(1.3);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0.28, 1.45, -0.05); g.add(muzzle);

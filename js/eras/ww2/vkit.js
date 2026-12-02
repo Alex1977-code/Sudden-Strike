@@ -313,8 +313,10 @@ export const cbox = (p, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 
 // Höhe h, Wölbung v (2 = Kuppel, 4+ = flach mit runden Kanten), taper (Einzug nach oben), lean (Front zieht nach hinten),
 // leanF/leanR (nur Bug/Heck neigen sich, z. B. gegossener Bug), flat (Oberseite flach abgeschnitten 0..1)
 export function castGeo(o) {
-  const { w = 1, zf = 1, zr = 1, h = 0.7, n = 2.4, v = 2.6, taper = 0.12, lean = 0, leanF = 0, leanR = 0, seg = 22, rings = 6, base = 0.06, flat = 0 } = o;
-  return once('cast|' + JSON.stringify(o), () => {
+  const { w = 1, zf = 1, zr = 1, h = 0.7, n = 2.4, v = 2.6, taper = 0.12, lean = 0, leanF = 0, leanR = 0, base = 0.06, flat = 0 } = o;
+  // V4-FIX: Gussformen auf „hoch“ mit 18 % weniger Umfangssegmenten und einem Ring weniger (Dreiecksbudget Kampfpanzer)
+  const hi = det(3), seg = hi ? Math.max(12, Math.round((o.seg ?? 22) * 0.82)) : (o.seg ?? 22), rings = hi ? Math.max(4, (o.rings ?? 6) - 1) : (o.rings ?? 6);
+  return once('cast|' + JSON.stringify(o) + (hi ? '|h' : ''), () => {
     const cols = seg + 1, rowsY = [];
     rowsY.push({ y: -base, s: 1 });
     const top = flat > 0 ? PI / 2 * (1 - flat * 0.7) : PI / 2;
@@ -383,7 +385,10 @@ export function latheGeo(pts, seg = 10, axis = 'z') {
     return g;
   });
 }
-export const lathe = (p, mat, pts, seg, axis, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => add(p, latheGeo(pts, seg, axis), mat, x, y, z, rx, ry, rz);
+// V4-FIX: auf „hoch“ feine Drehkörper (≥ 12 Segmente) mit ~16 % weniger Segmenten (Dreiecksbudget Kampfpanzer ~4 000; 10–12
+// Segmente sind aus der Spielkamera rund)
+const latheSeg = (seg) => (det(3) && seg >= 12 ? Math.round(seg * 0.84) : seg);
+export const lathe = (p, mat, pts, seg, axis, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => add(p, latheGeo(pts, latheSeg(seg), axis), mat, x, y, z, rx, ry, rz);
 
 // Zahnrad (Treibrad) als flache Extrusion, Achse x
 function gearGeo(r, teeth, w) {
@@ -468,7 +473,8 @@ export function roadWheel(p, F, r, w, x, y, z, s = 1, style = 'dish', seg = 12) 
   if (style !== 'steel') lathe(g, V.rubber, [[R(r), R(-hw)], [R(r), R(hw)], [R(r * 0.8), R(hw)]], seg, 'x');
   const ri = style === 'steel' ? r : r * 0.8;
   if (style === 'dish' || style === 'steel') {
-    lathe(g, F.mud || F.body, style === 'steel' ? [[R(ri), R(-hw)], [R(ri), R(hw - 0.005)], [R(ri * 0.4), R(hw - 0.06)], [R(ri * 0.2), R(hw + 0.04)], [0.001, R(hw + 0.05)]] : [[R(ri), R(hw - 0.005)], [R(ri * 0.4), R(hw - 0.06)], [R(ri * 0.2), R(hw + 0.04)], [0.001, R(hw + 0.05)]], Math.max(6, seg - 2), 'x');
+    // V4-FIX: Schüssel mit 2 statt 3 Profilbändern (Mulde + Nabe; Dreiecksbudget Kampfpanzer, Form aus Spielkamera gleich)
+    lathe(g, F.mud || F.body, style === 'steel' ? [[R(ri), R(-hw)], [R(ri), R(hw - 0.005)], [R(ri * 0.35), R(hw - 0.05)], [0.001, R(hw + 0.05)]] : [[R(ri), R(hw - 0.005)], [R(ri * 0.35), R(hw - 0.05)], [0.001, R(hw + 0.05)]], Math.max(6, seg - 2), 'x');
   } else if (style === 'spoke') {
     lathe(g, F.mud || F.body, [[R(ri), R(hw - 0.01)], [R(ri * 0.7), R(hw - 0.06)], [R(ri * 0.2), R(hw + 0.05)], [0.001, R(hw + 0.06)]], Math.max(6, seg - 2), 'x');
     // Speichenrippen angedeutet
@@ -480,7 +486,7 @@ export function roadWheel(p, F, r, w, x, y, z, s = 1, style = 'dish', seg = 12) 
 // Treibrad (Zähne) bzw. Leitrad
 export function sprocket(p, F, r, w, x, y, z, s = 1) {
   const V = VX(), g = new THREE.Group(); g.position.set(x, y, z); if (s < 0) g.rotation.y = PI; p.add(g);
-  add(g, gearGeo(+r.toFixed(3), det(3) ? 11 : 8, +(w * 0.5).toFixed(3)), V.iron, 0, 0, 0);
+  add(g, gearGeo(+r.toFixed(3), det(3) ? 9 : 8, +(w * 0.5).toFixed(3)), V.iron, 0, 0, 0); // V4-FIX: hoch 11 → 9 Zähne
   lathe(g, F.mud || F.body, [[+(r * 0.82).toFixed(3), +(w * 0.26).toFixed(3)], [+(r * 0.45).toFixed(3), +(w * 0.4).toFixed(3)], [+(r * 0.2).toFixed(3), +(w * 0.6).toFixed(3)], [0.001, +(w * 0.62).toFixed(3)]], segQ(10), 'x');
   return g;
 }
@@ -500,14 +506,14 @@ function hull2(pts) {
 }
 // Kettenband um Kreise circles [[z, y, r]] (Mittellinie innen), Breite w, Dicke t; sag: Durchhang des Obertrums (m)
 export function trackGeo(circles, w, t = 0.08, pitch = 0.16, sag = 0) {
-  return once('trk|' + JSON.stringify([circles, w, t, pitch, sag]), () => {
+  return once('trk|' + JSON.stringify([circles, w, t, pitch, sag, det(3)]), () => {
     const samp = [];
     for (const [z, y, r] of circles) for (let i = 0; i < 20; i++) { const a = (i / 20) * PI * 2; samp.push([z + Math.cos(a) * r, y + Math.sin(a) * r]); }
     let H = hull2(samp);
     // gleichmäßig neu abtasten
     const per = []; let L = 0;
     for (let i = 0; i < H.length; i++) { const a = H[i], b = H[(i + 1) % H.length]; const d = Math.hypot(b[0] - a[0], b[1] - a[1]); per.push(d); L += d; }
-    const N = Math.max(22, Math.min(det(3) ? 34 : 26, Math.round(L / 0.4)));
+    const N = Math.max(22, Math.min(det(3) ? 28 : 26, Math.round(L / 0.4))); // V4-FIX: hoch 34 → 28 Glieder-Stützpunkte (Dreiecksbudget)
     const pts = [];
     let seg = 0, acc = 0;
     for (let k = 0; k < N; k++) {

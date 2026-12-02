@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { registerModel, MODEL_KIT } from '../../game/models.js';
 import { VK } from '../../game/models/vehicles_kit.js';
+import { buildRiders } from '../../game/models/infantry.js'; // V4-FIX: sitzende Besatzungen aus dem Soldaten-Baukasten
 import { star, bwCross, emblem } from './models.js';
 import { tankHull, upper, trackedBody, wheeledBody, truck, cargoBody, mrap, rws, t72, bmp, btr, pickup, turretPrism, wedge, marder } from '../../game/models/vehicles_core.js';
 
@@ -261,28 +262,29 @@ reg('af_uaz', (side, type) => {
 });
 
 // ====================== Taliban / Mudschaheddin ======================
-function hilux(side, type, kind) {
+function hilux(side, type, kind, ctx) {
   const fac = type.faction, civ = VK.paint(kind === 'technical' ? 'civil' : 'civilBlue'), V = VK.mats(), M = MODEL_KIT.M;
   const r = pickup('N', { paint: civ, noGun: kind !== 'technical', shield: true, cargo: true });
   const g = r.root;
   if (kind === 'technical') { pbox(r.turret, 0.25, 0.25, 0.25, VK.mats().can, 0.3, 0.75, 0.0, 0, 0, 0, 0.02); return r; }
-  // Kämpfer auf der Ladefläche
-  const shirts = [0xb7a98a, 0x7c8070, 0x5b5242, 0x8c7a5a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
-  for (let i = 0; i < 4; i++) { const x = (i % 2 ? 0.45 : -0.45), z = -1.1 - (i >> 1) * 0.9;
-    pbox(g, 0.42, 0.55, 0.3, shirts[i], x, 1.45, z, 0, 0, 0, 0.03); put(g, VK.gDome({ rf: 0.13, rb: 0.13, rx: 0.12, h: 0.24, rings: 3, seg: 8 }), M.skin, x, 1.75, z); put(g, VK.gCyl(0.15, 0.14, 0.1, 8), shirts[(i + 1) % 4], x, 1.98, z); pcyl(g, 0.02, 0.02, 0.9, V.gun, x + 0.26, 1.6, z, 0.1, 0, 0, 4); }
+  // Kämpfer auf der Ladefläche – V4-FIX: sitzend auf den Bordwänden, Blick nach innen, Füße auf der Ladefläche
+  // (Soldaten-Baukasten statt Quaderfiguren; Zivilkleidung in 4 Farbvarianten, ohne religiöse Symbole)
+  const look = fac === 'MUJ' ? 'MUJ' : 'TAL';
+  const list = [];
+  // 3 Kämpfer (Dreiecksbudget Fahrzeug ~4 000): links vorn/hinten, rechts Mitte
+  for (const [i, sd, z] of [[0, -1, -1.0], [1, 1, -1.5], [2, -1, -2.05]]) list.push({ look, variant: 11 + i * 23, x: sd * 0.72, y: 1.52, z, ry: -sd * Math.PI / 2, scale: 1.1 });
+  g.add(buildRiders(list, ctx && ctx.quality));
   return r;
 }
-reg('af_technical', (s, t) => hilux(s, t, 'technical')); reg('af_pickup', (s, t) => hilux(s, t, 'transport'));
+reg('af_technical', (s, t, c) => hilux(s, t, 'technical', c)); reg('af_pickup', (s, t, c) => hilux(s, t, 'transport', c));
 // Motorrad mit Fahrer
-reg('af_bike', (side, type) => {
+reg('af_bike', (side, type, ctx) => {
   const V = VK.mats(), M = MODEL_KIT.M, g = new THREE.Group(), body = VK.paint('rust');
   for (const z of [0.72, -0.68]) VK.wheel(g, 0.001, 0.36, z, 0.36, 0.12, { style: 'car', rim: V.steel });
   pbox(g, 0.18, 0.2, 1.2, V.steel, 0, 0.6, 0.0, 0.15, 0, 0, 0.02); pbox(g, 0.32, 0.26, 0.55, body, 0, 0.85, 0.2, 0, 0, 0, 0.04); pbox(g, 0.26, 0.1, 0.7, V.black, 0, 0.88, -0.35, 0, 0, 0, 0.02);
   pcyl(g, 0.025, 0.025, 0.6, V.steel, 0, 0.8, 0.62, 0.35, 0, 0, 4); pcyl(g, 0.02, 0.02, 0.7, V.steel, 0, 1.08, 0.5, 0, 0, Math.PI / 2, 4);
-  const sh = new THREE.MeshStandardMaterial({ color: 0x8c7a5a, roughness: 0.95 });
-  pbox(g, 0.38, 0.52, 0.28, sh, 0, 1.35, -0.3, 0.3, 0, 0, 0.03); for (const s of [-1, 1]) pbox(g, 0.13, 0.5, 0.15, sh, s * 0.13, 0.9, -0.1, -0.9, 0, 0, 0.02);
-  put(g, VK.gDome({ rf: 0.13, rb: 0.13, rx: 0.12, h: 0.24, rings: 3, seg: 8 }), M.skin, 0, 1.66, -0.2); put(g, VK.gCyl(0.15, 0.14, 0.1, 8), V.canvasW, 0, 1.88, -0.2);
-  pcyl(g, 0.02, 0.02, 0.9, V.gun, 0.28, 1.4, -0.35, 0.3, 0, 0.2, 4);
+  // V4-FIX: Fahrer (sitzend, Soldaten-Baukasten statt Quaderfigur; Zivilkleidung, Gewehr in Bereithaltung)
+  g.add(buildRiders([{ look: type.faction === 'MUJ' ? 'MUJ' : 'TAL', variant: 37, y: 0.95, z: -0.3, scale: 1.12 }], ctx && ctx.quality));
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 1.6, 0.4); g.add(muzzle);
   return VK.finish({ root: g, muzzle, height: 2.3 });
 });

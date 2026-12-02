@@ -241,6 +241,11 @@ const PATTERNS = {
   tropentarn(x, x0, y0, r) { noiseFill(x, x0, y0, [196, 182, 140], 14, r); blobs(x, x0, y0, r, [150, 146, 98], 70, 2.5, 5, 0.95); blobs(x, x0, y0, r, [158, 124, 86], 50, 2, 4.5, 0.95); },
   flecktarn(x, x0, y0, r) { noiseFill(x, x0, y0, [118, 122, 88], 14, r); blobs(x, x0, y0, r, [76, 88, 58], 80, 2.5, 5, 1); blobs(x, x0, y0, r, [98, 80, 58], 60, 2, 4.5, 1); blobs(x, x0, y0, r, [140, 142, 102], 40, 2, 4, 0.9); blobs(x, x0, y0, r, [36, 36, 30], 70, 1, 2.2, 1); },
   denison(x, x0, y0, r) { noiseFill(x, x0, y0, [168, 150, 110], 14, r); blobs(x, x0, y0, r, [102, 106, 70], 30, 5, 10, 0.85, 2.2); blobs(x, x0, y0, r, [110, 84, 58], 26, 4, 8, 0.85, 2.2); },
+  // V4-FIX: Wintertarnung (Gegenwart/Afghanistan): Multicam Alpine (UA), Schnee-Pixel (RU, mit grauem Anteil, damit die weißen
+  // Armbinden lesbar bleiben), Schneetarn (Bundeswehr)
+  alpine(x, x0, y0, r) { noiseFill(x, x0, y0, [226, 228, 226], 10, r); blobs(x, x0, y0, r, [178, 180, 176], 22, 4, 9, 0.7, 1.4); branches(x, x0, y0, r, [120, 116, 104], 34, 9); blobs(x, x0, y0, r, [92, 90, 82], 22, 1.5, 3, 0.9); },
+  snowpix(x, x0, y0, r) { noiseFill(x, x0, y0, [200, 204, 200], 12, r); pixels(x, x0, y0, r, [150, 156, 150], 140, 2, 9); pixels(x, x0, y0, r, [104, 110, 100], 90, 2, 7); pixels(x, x0, y0, r, [70, 74, 66], 50, 2, 5); },
+  schnee(x, x0, y0, r) { noiseFill(x, x0, y0, [224, 226, 222], 10, r); blobs(x, x0, y0, r, [168, 172, 164], 60, 2.5, 5, 0.9); blobs(x, x0, y0, r, [122, 130, 112], 36, 2, 4, 0.8); },
   splinter(x, x0, y0, r) { noiseFill(x, x0, y0, [128, 120, 88], 14, r); x.fillStyle = rgbStr([88, 100, 66]); for (let i = 0; i < 22; i++) { const cx = x0 + r() * 128, cy = y0 + r() * 128; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + 14 + r() * 10, cy + r() * 6); x.lineTo(cx + 4 + r() * 8, cy + 10 + r() * 8); x.fill(); } x.strokeStyle = rgbStr([70, 60, 44]); for (let i = 0; i < 40; i++) { const cx = x0 + r() * 128, cy = y0 + r() * 128; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + 3, cy + 6); x.stroke(); } },
 };
 function paintField(x, f, spec, rand) {
@@ -308,6 +313,18 @@ const L = {
   DE: { uni: 0x5e6457, trou: 0x5a5d55, helmet: 'm35', helmCol: 0x4f5550, vest: 'ww2de', vestCol: 0x2c2722, pouchCol: 0x2f2a24, pack: 'ww2de', packCol: 0x5d5a4a, boots: 'high', bootCol: 0x1f1c1a, gloves: null, skin: 0xdcb196, furn: 0x6f5334, rifle: 'k98' },
   PRIS: { uni: 0x7a808a, trou: 0x6e747d, helmet: 'cap', helmCol: 0x4e535c, vest: 'none', pack: 'none', boots: 'low', bootCol: 0x2e2a26, gloves: null, skin: 0xceaa92, furn: 0x6f5334, rifle: 'none' },
 };
+// V4-FIX: Winter (season === 'winter', gesetzt von buildModel über setInfantrySeason): Schneetarnung/Überwurf je Fraktion und Epoche.
+// WK2: Wehrmacht weißer Wintertarnanzug + gekalkter Helm, Rote Armee Schneehemd (Maskhalat, Helm grün), US/UK improvisierte
+// Schneeüberwürfe (Hose oliv), Gegenwart/Bundeswehr Wintermuster, Sowjetarmee (Afghanistan) Schneeanzug. Zivilisten unverändert.
+const WINTER = {
+  UA: { pat: 'alpine', helmPat: 'alpine' }, RU: { pat: 'snowpix', helmPat: 'snowpix' },
+  BW: { pat: 'schnee', helmPat: 'schnee' }, BWP: { pat: 'schnee' },
+  SA: { uni: 0xd9dad2, trou: 0xd0d1c8 }, SAV: { uni: 0xd9dad2, trou: 0xd0d1c8 },
+  US: { uni: 0xd8d8ce, helmCol: 0xcfd0c6 }, UK: { uni: 0xd8d8ce, trou: 0xcacbc0, helmCol: 0xcfd0c6 },
+  SU: { uni: 0xdedfd6, trou: 0xd6d7ce }, DE: { uni: 0xd6d6cc, trou: 0xcacbc0, helmCol: 0xc8c9c0 },
+};
+let _season = null;
+export function setInfantrySeason(season) { _season = season || null; }
 // Zivilkleidung (Taliban/Mudschaheddin): Farbvarianten über Hash
 const CIV_SHIRT = [0xb7a98a, 0x7c8070, 0x5b5242, 0x8c7a5a, 0x9aa08a, 0x9c8d6b, 0x6c6a52, 0xc4bca6];
 const CIV_TROU = [0xa89c80, 0x6e6a5c, 0x8a8068, 0x5a5448];
@@ -997,7 +1014,9 @@ function ik2(S, T, a, b, pole) {
 // Rückgabe wie bisher soldier(): { root, turret:null, barrel:null, muzzle, height, body, legs:[L,R], arm, inner }
 export function buildSoldier(o) {
   const quality = o.quality || 'high';
-  const spec = { look: o.look, weapon: o.weapon, helmet: o.helmet, role: o.role, iffRU: o.iffRU, variant: o.variant, lookOver: o.lookOver, skirt: o.skirt, beretCol: o.beretCol, capCol: o.capCol, scale: o.scale };
+  const winter = o.winter ?? (_season === 'winter');
+  const wl = winter ? WINTER[o.look || 'UA'] : null;
+  const spec = { look: o.look, weapon: o.weapon, helmet: o.helmet, role: o.role, iffRU: o.iffRU, variant: o.variant, lookOver: wl ? { ...wl, ...(o.lookOver || {}) } : o.lookOver, skirt: o.skirt, beretCol: o.beretCol, capCol: o.capCol, scale: o.scale };
   for (const k of Object.keys(spec)) if (spec[k] === undefined) delete spec[k];
   const pr = makeProto(spec);
   const g = new THREE.Group();
@@ -1029,7 +1048,7 @@ export function buildSoldier(o) {
   g.scale.setScalar(pr.scale);
   g.addEventListener('removed', () => sk.dispose());
   // Fernform für Galerie/LOD-Infrastruktur: eigenständiges Modell mit der Fernform-Geometrie
-  g.userData.lod = () => buildSoldier({ ...o, quality: 'low' });
+  g.userData.lod = () => buildSoldier({ ...o, winter, quality: 'low' });
   g.userData.infantry = { near: pr.near.userData.tris, far: pr.far.userData.tris, parts: pr.near.userData.parts, partsFar: pr.far.userData.parts };
   return { root: g, turret: null, barrel: null, muzzle, height: o.height || 2.9 * pr.scale / 1.45, body, legs: [legL, legR], arm: null, inner };
 }
@@ -1037,3 +1056,90 @@ export function buildSoldier(o) {
 // Fahrzeug-Besatzungen/Reiter: buildSoldier(...) und body.userData.sit = true setzen (Oberschenkel waagerecht, Unterschenkel
 // senkrecht; Hüfte liegt dann ~0,45 m tiefer als im Stand -> Figur um 0,45·scale absenken). Ein Draw Call je Figur.
 export function infantryStats() { let n = 0; for (const p of _protos.values()) n++; return { protos: n }; }
+
+// V4-FIX: Sitzende Fahrzeug-Besatzungen/Reiter (Motorrad, Buggy, Pick-up-Ladefläche) aus dem Soldaten-Baukasten.
+// Die Figur wird mit body.userData.sit = true einmal gestellt und die Sitzhaltung in eine statische Geometrie „eingebacken“
+// (kein Skelett/keine Knochentextur je Reiter, keine Rig-Berechnung pro Bild). Alle Reiter eines Fahrzeugs mit derselben
+// Atlas-Textur werden zu EINEM Mesh zusammengeführt (1 Draw Call, gecacht je Fahrzeugtyp/Qualität und geteilt).
+// list: [{ look, weapon, helmet, variant, lookOver, iffRU, x, y (Sitzhöhe), z, ry, scale }]; quality: high/medium → Nahform,
+// low/lod → Fernform. Rückgabe: THREE.Group (userData.rider) zum Einhängen in die Fahrzeugwurzel. Die Meshes tragen
+// userData.noWreck (nicht in optimize() zusammenführen) und userData.rider (wreckify blendet sie aus).
+const _riderCache = new Map();
+const _rv = new THREE.Vector3(), _rn = new THREE.Vector3(), _rt = new THREE.Vector3(), _rm = new THREE.Matrix4(), _rnm = new THREE.Matrix3();
+function bakeSeated(o, far) {
+  const r = buildSoldier({ ...o, quality: far ? 'low' : 'high' });
+  r.body.userData.sit = true;
+  let sm = null; r.root.traverse((c) => { if (c.isSkinnedMesh && !sm) sm = c; });
+  if (far) { /* Fernform ist das einzige Mesh */ } else { const lod = r.body.children.find((c) => c.isLOD); if (lod) sm = lod.levels[0].object; }
+  sm.skeleton.update();
+  const B = sm.skeleton.boneMatrices, src = sm.geometry;
+  const pos = src.attributes.position, nor = src.attributes.normal, si = src.attributes.skinIndex, sw = src.attributes.skinWeight;
+  const geo = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(src.attributes)) if (k !== 'skinIndex' && k !== 'skinWeight') geo.setAttribute(k, a.clone());
+  if (src.index) geo.setIndex(src.index.clone());
+  const P = geo.attributes.position, N = geo.attributes.normal;
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < pos.count; i++) {
+    _rv.fromBufferAttribute(pos, i); if (nor) _rn.fromBufferAttribute(nor, i);
+    const op = _rt.set(0, 0, 0), on = new THREE.Vector3();
+    for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(i, k); if (!w) continue;
+      m.fromArray(B, si.getComponent(i, k) * 16);
+      op.addScaledVector(_rv.clone().applyMatrix4(m), w);
+      if (nor) on.addScaledVector(_rn.clone().transformDirection(m), w);
+    }
+    P.setXYZ(i, op.x, op.y, op.z);
+    if (nor) { on.normalize(); N.setXYZ(i, on.x, on.y, on.z); }
+  }
+  sm.skeleton.dispose();
+  return { geo, material: sm.material, scale: r.root.scale.x };
+}
+export function buildRiders(list, quality) {
+  const far = quality === 'low' || quality === 'lod';
+  const winter = _season === 'winter';
+  const key = JSON.stringify(list) + (far ? '|far' : '|near') + (winter ? '|w' : '');
+  let parts = _riderCache.get(key);
+  if (!parts) {
+    const byMat = new Map();
+    for (const s of list) {
+      const { x = 0, y = 1, z = 0, ry = 0, scale, ...o } = s;
+      const b = bakeSeated({ ...o, winter }, far);
+      const sc = scale || b.scale;
+      // Gesäß (Hüfte − 0,08 m) auf Sitzhöhe y
+      _rm.compose(new THREE.Vector3(x, y - (HIP_Y - 0.08) * sc, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sc, sc, sc));
+      b.geo.applyMatrix4(_rm);
+      let e = byMat.get(b.material); if (!e) byMat.set(b.material, (e = []));
+      e.push(b.geo);
+    }
+    parts = [];
+    for (const [material, geos] of byMat) {
+      let geo = geos[0];
+      if (geos.length > 1) {
+        // gleiche Attribut-Sätze (gleiche Bauart) → einfache Verkettung
+        geo = new THREE.BufferGeometry();
+        for (const k of Object.keys(geos[0].attributes)) {
+          const A0 = geos[0].attributes[k], n = geos.reduce((s, g) => s + g.attributes[k].count, 0);
+          const arr = new A0.array.constructor(n * A0.itemSize); let off = 0;
+          for (const g of geos) { arr.set(g.attributes[k].array, off); off += g.attributes[k].array.length; }
+          geo.setAttribute(k, new THREE.BufferAttribute(arr, A0.itemSize, A0.normalized));
+        }
+        const nIdx = geos.reduce((s, g) => s + g.index.count, 0), nV = geos.reduce((s, g) => s + g.attributes.position.count, 0);
+        const idx = nV > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx); let io = 0, vo = 0;
+        for (const g of geos) { const a = g.index.array; for (let i = 0; i < a.length; i++) idx[io++] = a[i] + vo; vo += g.attributes.position.count; g.dispose(); }
+        geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      }
+      geo.computeBoundingBox(); geo.computeBoundingSphere();
+      geo.userData.shared = true;
+      parts.push({ geo, material });
+    }
+    _riderCache.set(key, parts);
+  }
+  const g = new THREE.Group(); g.userData.rider = true; g.name = 'riders';
+  for (const p of parts) {
+    const m = new THREE.Mesh(p.geo, p.material);
+    m.castShadow = quality === 'high'; m.receiveShadow = true; m.raycast = () => {};
+    m.userData.noWreck = true; m.userData.rider = true;
+    g.add(m);
+  }
+  return g;
+}

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { applyFow } from '../engine/fow.js';
 import { VK, vkSetQuality } from './models/vehicles_kit.js'; // V4-VEH-A: Fahrzeug-Baukasten (MODEL_KIT.vk)
-import { buildSoldier, setInfantryKit } from './models/infantry.js'; // V4-INF: Soldaten-Baukasten
+import { buildSoldier, setInfantryKit, setInfantrySeason } from './models/infantry.js'; // V4-INF: Soldaten-Baukasten
 import { vrandom } from '../engine/util.js'; // V4-BLD: Optik-Zufall (Schutt) nie aus dem Simulationsstrom
 import { pbrSet, textureQuality } from '../engine/textures.js'; // V4-BLD: Bildtexturen (PBR) für Gebäude
 import { BK } from './models/buildings_kit.js'; // V4-BLD: Gebäude-Bauteile (Wand mit Öffnungen, Fenster, Gesimse)
@@ -1490,7 +1490,8 @@ function gableRoof(c, o) {
       add(p, cylG(0.035, 0.035, +(y - 0.3).toFixed(3), 5), pm(0x9ea4a6, 0.5, 0.6), s * (W / 2 + 0.1), (y - 0.1) / 2 + 0.1, s * (D / 2 - 0.25));
     }
   }
-  if (c.snow) for (const s of [-1, 1]) add(p, tiledBoxG(+(ls + 0.1).toFixed(3), 0.12, +(len - 0.1).toFixed(3), 3), pm(0xf2f5f8, 1), s * half / 2, y + rh / 2 + 0.15, 0, 0, 0, -s * ang, false);
+  // Schneeauflage (V4-FIX: endet 0,35 m vor der Traufe – Dachkante/Ziegel bleiben sichtbar, Schnee liegt nicht über dem Überstand)
+  if (c.snow) for (const s of [-1, 1]) add(p, tiledBoxG(+(ls - 0.25).toFixed(3), 0.12, +(len - 0.1).toFixed(3), 3), pm(0xeef2f6, 1), s * (half / 2 - 0.17 * Math.cos(ang)), y + rh / 2 + 0.15 + 0.17 * Math.sin(ang), 0, 0, 0, -s * ang, false);
   if (!c.roofInfo && o.main !== false && (!o.parent || o.rotY !== undefined)) { c.roofInfo = { y, rh, half, ls, ang, len, rotY: o.rotY || 0, W, D }; c.roofMat = R.mat; c.roofS = R.s; }
   return { rh, half, at: (u) => y + rh * (1 - Math.min(1, Math.abs(u) / half)) };
 }
@@ -1538,6 +1539,7 @@ function flatRoof(c, W, D, y, o = {}) { // Flachdach mit Bitumenbahn und Attika
   add(c.g, tiledBoxG(+(W + 0.3).toFixed(3), 0.3, +(D + 0.3).toFixed(3), 4), wmat('bitu', o.hex ?? 0xffffff, 0.95), 0, y + 0.15, 0);
   const ph = o.ph ?? 0.5, pt = 0.18, pm_ = o.pmat || M.concreteDark;
   for (const s of [-1, 1]) { add(c.g, boxG(+(W + 0.3).toFixed(3), ph, pt), pm_, 0, y + 0.3 + ph / 2, s * (D / 2 + 0.06)); add(c.g, boxG(pt, ph, +(D + 0.3).toFixed(3)), pm_, s * (W / 2 + 0.06), y + 0.3 + ph / 2, 0); }
+  if (c.snow) add(c.g, tiledBoxG(+(W + 0.05).toFixed(3), 0.1, +(D + 0.05).toFixed(3), 4), pm(0xeef2f6, 1), 0, y + 0.35, 0, 0, 0, 0, false); // V4-FIX: Schneeauflage
   if (!c.roofInfo) c.roofInfo = { flat: true, y, W, D };
   return y + 0.3;
 }
@@ -1557,6 +1559,8 @@ KINDS.cottage = (c) => {
   const [rk, rhex] = pick([['tile', 0xb55a40], ['corr', 0x8e9a90], ['seam', 0x62707a], ['tile', 0x8a5a44]], s);
   const R = roof(c, { y: H, rh, ridgeX, kind: rk, hex: rhex, wall: wmat(wtex, hex), trim, over: 0.5, overZ: 0.45 });
   chimney(c, ridgeX ? w * 0.22 : 0, ridgeX ? 0 : -d * 0.2, H, H + rh + 0.9);
+  // V4-FIX: größere Häuser mit Längsfirst erhalten eine Gaube auf der Straßenseite (Dach wirkt weniger flach; ~150 Δ, gleiche Materialien)
+  if (ridgeX && w >= 9 && rk !== 'corr' && R.at) dormer(c, -w * 0.18 * (s % 2 ? -1 : 1), d / 2 - 0.9, R.at(d / 2 - 0.9) - 0.25, wmat(wtex, hex), trim, rk, rhex);
   const gf = ridgeX ? 2 : 0; // Giebelseite: Dachbodenfenster
   fput(c, winG(0.6, 0.7, 1), trim, gf, 0, H + rh * 0.36, 0.015); fput(c, planeG(0.6, 0.7), glassFor(c), gf, 0, H + rh * 0.36, 0.07);
   if (c.modern) { dish(c, ridgeX ? -w * 0.3 : w * 0.3, H - 0.7, d / 2 + 0.08); tvAnt(c, ridgeX ? -w * 0.25 : 0, H + rh * 0.9, ridgeX ? 0.4 : -d * 0.1); }
@@ -2121,7 +2125,11 @@ function houseLod(c, height) {
     const rp = new THREE.Group(); rp.rotation.y = R.rotY || 0; g.add(rp);
     for (const s of [-1, 1]) add(rp, tiledBoxG(+R.ls.toFixed(2), 0.14, +R.len.toFixed(2), c.roofS || 3.2), c.roofMat, s * R.half / 2, R.y + R.rh / 2 + 0.04, 0, 0, 0, -s * R.ang);
     for (const s of [-1, 1]) add(rp, gableG(R.W, R.rh), W, 0, R.y, s * (R.D / 2 + 0.01), 0, s > 0 ? 0 : Math.PI, 0);
-  } else add(g, tiledBoxG(+(c.w + 0.3).toFixed(2), 0.4, +(c.d + 0.3).toFixed(2), 4), wmat('bitu', 0xffffff, 0.95), 0, H + 0.2, 0);
+    if (c.snow) for (const s of [-1, 1]) add(rp, tiledBoxG(+(R.ls - 0.25).toFixed(2), 0.12, +(R.len - 0.1).toFixed(2), 3), pm(0xeef2f6, 1), s * (R.half / 2 - 0.17 * Math.cos(R.ang)), R.y + R.rh / 2 + 0.15 + 0.17 * Math.sin(R.ang), 0, 0, 0, -s * R.ang, false); // V4-FIX
+  } else {
+    add(g, tiledBoxG(+(c.w + 0.3).toFixed(2), 0.4, +(c.d + 0.3).toFixed(2), 4), wmat('bitu', 0xffffff, 0.95), 0, H + 0.2, 0);
+    if (c.snow) add(g, tiledBoxG(+(c.w + 0.2).toFixed(2), 0.1, +(c.d + 0.2).toFixed(2), 4), pm(0xeef2f6, 1), 0, H + 0.43, 0, 0, 0, 0, false); // V4-FIX
+  }
   optimize(g);
   g.userData.houseLod = true;
   return g;
@@ -2702,9 +2710,11 @@ export const MODEL_KIT = {
   get vk() { return VK; }, // V4-VEH-A: neuer Fahrzeug-Baukasten (js/game/models/vehicles_kit.js)
 };
 
+const _v3a = new THREE.Vector3(), _q3a = new THREE.Quaternion();
 export function buildModel(type, side, season, quality) {
   initMats();
   vkSetQuality(quality); // V4-VEH-A: Detailstufe des Fahrzeug-Baukastens
+  setInfantrySeason(season); // V4-FIX: Wintertarnung der Soldaten/Reiter
   let r;
   if (MODEL_REGISTRY[type.model]) {
     r = MODEL_REGISTRY[type.model](side, type, { ...MODEL_KIT, M, season, quality });
@@ -2750,8 +2760,25 @@ export function buildModel(type, side, season, quality) {
   // ohne Schrittanimation; Haltungen/Fallen über den Körper bleiben)
   const legacy = typeof location !== 'undefined' && /[?&]perf=legacy\b/.test(location.search || ''); // Vergleichsmessung ohne V3-R2
   const lowInf = !legacy && quality === 'low' && (type.infantry || type.model === 'soldier');
+  const winInf = season === 'winter' && (type.infantry || type.model === 'soldier') ? '|W' : ''; // V4-FIX: Winter-Soldaten eigener Cache
   const keep = [r.turret, r.barrel, r.muzzle, r.body, lowInf ? null : r.arm, r.radar, r.radar2, r.hull, r.deck, r.sway, r.balloon, r.flag, ...(lowInf ? [] : r.legs || []), ...(r.rotors || [])];
-  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}${vkq}`);
+  // V4-FIX: Fernform (lod) der Baukasten-Fahrzeuge ≤ ~600 Dreiecke: Kleinteile (größte Kante < 0,4 m: Scheinwerfer, Winkelspiegel,
+  // Reaktivpanzer-Kacheln, Halter) und dünne Stäbe (zweitgrößte Kante < 0,08 m: Antennen, Griffe, MG-Läufe) entfallen – ab ~85 m
+  // Kameraabstand ohnehin nicht auflösbar. Knoten (Turm/Rohr/Mündung …), Kennungen (noWreck) und Hauptrohr bleiben.
+  if (quality === 'lod' && r.root.userData.vehicleKit) {
+    const keepSet = new Set(keep.filter(Boolean)), drop = [], sz = new THREE.Vector3(), sc = new THREE.Vector3();
+    r.root.updateMatrixWorld(true);
+    r.root.traverse((o) => {
+      if (!o.isMesh || keepSet.has(o) || o.children.length || o.userData.noWreck || o.parent === r.barrel) return;
+      const gg = o.geometry; if (!gg.boundingBox) gg.computeBoundingBox();
+      gg.boundingBox.getSize(sz); o.matrixWorld.decompose(_v3a, _q3a, sc); sz.multiply(sc);
+      const d = [Math.abs(sz.x), Math.abs(sz.y), Math.abs(sz.z)].sort((a, b) => b - a);
+      if (d[0] < 0.4 || d[1] < 0.08) drop.push(o);
+    });
+    for (const o of drop) o.removeFromParent();
+  }
+  if (globalThis.__preOpt) globalThis.__preOpt(r, type); // V4-FIX-DEBUG (temporär)
+  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}${vkq}${winInf}`);
   // Infanterie wirft auf low/medium keinen Echtzeit-Schatten (Kontaktschatten reicht) – V3-R2: alle Epochen (type.infantry)
   if ((type.model === 'soldier' || (type.infantry && !legacy)) && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   // V3-R2: Niedrig (Handy): Kleinteile (Hüllkugel < 0,8 m, z. B. Blenden, Luken, Antennenfüße) werfen keinen Echtzeitschatten
@@ -2776,7 +2803,7 @@ export function projectileModel(kind) {
 }
 export function wreckify(root) {
   initMats();
-  root.traverse((o) => { if (o.isMesh && o.material !== M.rotor && !o.userData.noWreck) { o.material = M.wreck; } });
+  root.traverse((o) => { if (o.userData.rider) { o.visible = false; return; } if (o.isMesh && o.material !== M.rotor && !o.userData.noWreck) { o.material = M.wreck; } }); // V4-FIX: sitzende Besatzung verschwindet mit dem Wrack
 }
 export const Materials = M;
 export { initMats };

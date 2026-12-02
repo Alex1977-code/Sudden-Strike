@@ -83,7 +83,9 @@ export const VEHICLE_CONCEAL = {
 // Fraktionsausgleich nur im Gefecht (Kampagnenwerte bleiben unverändert): die ukrainischen Typen sind für die
 // Kampagne qualitativ überlegen (Leopard ≈ 1,7× Feuerkraft eines T-90, Bradley mit TOW …). Russland erhält dafür
 // mehr Einheiten (Masse statt Klasse) und robustere Fahrzeuge/Infanterie (hpMul beim Spawnen).
-export const FACTION_HP = { t90: 1.35, t72: 1.3, bmp: 1.3, btr: 1.2, pantsir: 1.15, msta: 1.1, e_rifle: 1.1, e_mg: 1.1, e_atgm: 1.1, e_rpg: 1.1 };
+// V4-FIX: nach dem Gleichtakt der KI-Kommandeure (kein UA-Startvorsprung mehr) gewann Russland 2v2 zu oft (UA 1/9) → Faktoren gesenkt
+// (vorher t90 1.35, t72 1.3, bmp 1.3, btr 1.2, Infanterie 1.1)
+export const FACTION_HP = { t90: 1.28, t72: 1.24, bmp: 1.24, btr: 1.15, pantsir: 1.15, msta: 1.1, e_rifle: 1.07, e_mg: 1.07, e_atgm: 1.07, e_rpg: 1.07 };
 // MP-T7: weitere Gefechtswerte je Typ (nur im Gefecht, per mission.onSpawn je Einheit; UNIT_TYPES/W bleiben unverändert):
 //   sight = Faktor Sichtweite (u.sightMul), weapons = { Waffenschlüssel: Überschreibungen } (je Einheit geklonte Waffe),
 //   add = zusätzliche Gefechtswaffen (SK_WEAPONS) hinter den Typwaffen.
@@ -376,13 +378,13 @@ export function createSkirmish(setup) {
       // Startarmeen
       for (const p of g.players) spawnArmy(g, p, S, sk);
       // KI-Kommandeure (gestaffelt)
-      let k = 0;
       for (const p of g.players) {
         if (!p.ai) continue;
         const spec = players.find((q) => q.id === p.id);
-        // V3-R3: Epochen-Paarungen – beide Teams mit gleichem Takt (Spieler i beider Teams denkt zur selben Zeit); die bisherige
-        // Staffelung (alle UA-KIs vor allen RU-KIs) gab UA im Wettlauf um die Mittelpunkte ~1–1,5 s Vorsprung (KI-gegen-KI 4v4: UA 10/10)
-        const ph = modern ? 0.5 + (k++ % 8) * 0.35 : 0.5 + (p.slot % 8) * 0.35;
+        // V3-R3/V4-FIX: alle Paarungen (auch 'modern') – beide Teams mit gleichem Takt (Spieler i beider Teams denkt zur selben
+        // Zeit); die frühere Staffelung (alle UA-KIs vor allen RU-KIs) gab UA im Wettlauf um die Mittelpunkte ~1–1,5 s Vorsprung
+        // (KI-gegen-KI 4v4: UA 10/10)
+        const ph = 0.5 + (p.slot % 8) * 0.35;
         sk.ais.push(new AICommander(g, sk, p, { difficulty: spec?.difficulty || S.difficulty, phase: ph }));
       }
       g.later(1.5, () => { for (const t of ['UA', 'RU']) g.sayTo(t, 'Stab', modern ? `${gen.title}: ${S.mode}v${S.mode}, Team ${TEAM_NAME[t]}. Nehmt die Zeppeline und Punkte ein – wer sie beim Countdown hält, bekommt Verstärkung!` : `${gen.title}: ${S.mode}v${S.mode}, Team ${tn(t)}. Nehmt die Punkte ein – wer sie beim Countdown hält, bekommt Verstärkung!`, 7); });
@@ -497,6 +499,64 @@ function makeRing(g, x, z, r) {
   for (const m of [ring, fill, prog]) { m.renderOrder = 3; m.castShadow = m.receiveShadow = false; m.raycast = () => {}; g.world.add(m); }
   return { ring, fill, prog, segs };
 }
+// V4-FIX: Fahnentuch am Eroberungspunkt der Epochen-Paarungen als echte Fahne (Textur aus der Fahnen-Definition der
+// Paarung: Balkenkreuz auf Feldgrau, Stern auf Rot/Oliv, Kokarde …) statt zweier Farbstreifen. Vorher ergab z. B. Rote Armee
+// (Rot über Gelb) mit dem dunklen Mast den Eindruck einer schwarz-rot-goldenen Fahne. Texturen je Fahne einmalig (Cache).
+const _flagTex = new Map();
+function drawFlag(ctx, spec, w, h) {
+  const rect = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, ww, hh); };
+  if (!spec) { rect(0, 0, w, h, TEAM_COLOR.N); return; }
+  if (spec.t === 'stripes') spec.c.forEach((c, i) => rect(0, (i * h) / spec.c.length, w, h / spec.c.length + 1, c));
+  else if (spec.t === 'vstripes') spec.c.forEach((c, i) => rect((i * w) / spec.c.length, 0, w / spec.c.length + 1, h, c));
+  else if (spec.t === 'star') {
+    rect(0, 0, w, h, spec.bg);
+    const cx = spec.cx != null ? (spec.cx / 22) * w : w / 2, cy = h / 2, R = h * 0.36, ri = R * 0.4;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? ri : R; ctx[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fillStyle = spec.fg; ctx.fill();
+  } else if (spec.t === 'cross') { // Balkenkreuz (schwarz, weiß umrandet) auf Feldgrund
+    rect(0, 0, w, h, spec.bg);
+    const cx = w / 2, cy = h / 2, L = h * 0.42, T = h * 0.16, o = h * 0.07;
+    rect(cx - L - o, cy - T - o, 2 * (L + o), 2 * (T + o), '#ffffff'); rect(cx - T - o, cy - L - o, 2 * (T + o), 2 * (L + o), '#ffffff');
+    rect(cx - L, cy - T, 2 * L, 2 * T, '#111111'); rect(cx - T, cy - L, 2 * T, 2 * L, '#111111');
+  } else if (spec.t === 'roundel') {
+    rect(0, 0, w, h, spec.bg);
+    for (const [r, c] of [[0.42, '#1f3f8f'], [0.28, '#ffffff'], [0.15, '#c8102e']]) { ctx.beginPath(); ctx.arc(w / 2, h / 2, h * r, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); }
+  } else { rect(0, 0, w, h, spec.bg); if (spec.band) rect(0, h * 0.38, w, h * 0.24, spec.band); }
+}
+function flagTexture(spec) {
+  const key = JSON.stringify(spec || null);
+  let tex = _flagTex.get(key);
+  if (tex || typeof document === 'undefined') return tex || null;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 80;
+  const ctx = cv.getContext('2d'); if (!ctx) return null;
+  drawFlag(ctx, spec, cv.width, cv.height);
+  // leichte Stoffschattierung (Falten), damit die Fahne nicht wie ein Aufkleber wirkt
+  for (let x = 0; x < cv.width; x += 2) { const k = 0.5 + 0.5 * Math.sin(x * 0.11); ctx.fillStyle = `rgba(0,0,0,${(0.1 * k).toFixed(3)})`; ctx.fillRect(x, 0, 2, cv.height); }
+  tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  _flagTex.set(key, tex);
+  return tex;
+}
+function flagCloth(model) {
+  const fl = model.flag, om = model.owner;
+  if (!fl || !om?.a) return null;
+  if (fl.userData.cloth !== undefined) return fl.userData.cloth;
+  const parts = [];
+  fl.traverse((o) => { if (o.isMesh && (o.material === om.a || o.material === om.b)) parts.push(o); });
+  let cloth = null;
+  if (parts.length) {
+    const bb = new THREE.Box3(), tmp = new THREE.Box3();
+    for (const o of parts) { o.geometry.computeBoundingBox(); tmp.copy(o.geometry.boundingBox).translate(o.position); bb.union(tmp); }
+    const sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+    cloth = new THREE.Mesh(new THREE.PlaneGeometry(sz.x, sz.y), mat);
+    cloth.position.copy(c); cloth.castShadow = true; cloth.userData.noWreck = true; cloth.visible = false;
+    fl.add(cloth);
+    cloth.userData.parts = parts;
+  }
+  fl.userData.cloth = cloth;
+  return cloth;
+}
 function setOwnerVisual(pt, team, P = PAIRINGS.modern) {
   const t = team || 'N';
   pt.unit.model.setOwner?.(t);
@@ -505,6 +565,13 @@ function setOwnerVisual(pt, team, P = PAIRINGS.modern) {
   if (P.id !== 'modern' && pt.unit.model.owner?.a) {
     const om = pt.unit.model.owner, c1 = T ? T.color : TEAM_COLOR.N, c2 = T ? color2Of(T) : TEAM_COLOR.N, em = T ? 0.18 : 0;
     om.a.color.set(c1); om.b.color.set(c2); om.a.emissive?.set(c1).multiplyScalar(em); om.b.emissive?.set(c2).multiplyScalar(em);
+    // V4-FIX: Fahnentuch = Fahne der Fraktion (neutral: keine Fahne gehisst → graues Tuch wie bisher)
+    const cloth = flagCloth(pt.unit.model), tex = T ? flagTexture(T.flag) : null;
+    if (cloth) {
+      cloth.visible = !!tex;
+      for (const o of cloth.userData.parts) o.visible = !tex;
+      if (tex && cloth.material.map !== tex) { cloth.material.map = tex; cloth.material.needsUpdate = true; }
+    }
   }
   const col = new THREE.Color(T ? T.color : TEAM_COLOR[t]);
   pt.ring.ring.material.color.copy(col);

@@ -225,7 +225,7 @@ function gTrack(circles, w, t = 0.07, tile = 0.64) {
   const key = 'tk' + kf([circles, w, t, tile, Q]);
   return cached(key, () => {
     const pts = [];
-    const ns = sg(14, 12, 10, 6);
+    const ns = sg(12, 12, 10, 5); // V4-FIX: hoch 14 → 12, Fernform 6 → 5 (Dreiecksbudget Kampfpanzer)
     for (const [z, y, r] of circles) for (let i = 0; i < ns; i++) { const a = i / ns * Math.PI * 2; pts.push([z + Math.cos(a) * r, y + Math.sin(a) * r]); }
     pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -499,10 +499,10 @@ function tracks(g, o) {
   if (rz.length) for (const z of rz) circles.push([z, top - t - rr, rr + t]);
   const belt = gTrack(circles, w, t);
   const tm = trackMat(), wm = o.wheelMat || V.steel;
-  const ws = o.hidden ? sg(8, 7, 6, 6) : sg(9, 8, 7, 6);
+  const ws = o.hidden ? sg(8, 7, 6, 6) : sg(8, 8, 7, 6); // V4-FIX: hoch 9 → 8 Segmente
   // Laufrolle: Gummibandage + Scheibe + Nabe (nur Außenseite sichtbar)
   const tireG = gRev([[r, -w * 0.42], [r, w * 0.42], [r * 0.86, w * 0.42]], { segs: ws });
-  const discG = gRev(o.hidden ? [[r * 0.86, w * 0.4], [r * 0.3, w * 0.5], [0, w * 0.52]] : spoked ? [[r * 0.86, w * 0.4], [r * 0.32, w * 0.42], [0, w * 0.52]] : [[r * 0.86, w * 0.4], [r * 0.5, w * 0.47], [r * 0.2, w * 0.54], [0, w * 0.55]], { segs: ws, knob: spoked && !o.hidden ? { band: 0, amt: 0.22, every: 2 } : null });
+  const discG = gRev(o.hidden ? [[r * 0.86, w * 0.4], [r * 0.3, w * 0.5], [0, w * 0.52]] : spoked ? [[r * 0.86, w * 0.4], [r * 0.32, w * 0.42], [0, w * 0.52]] : [[r * 0.86, w * 0.4], [r * 0.38, w * 0.48], [0, w * 0.55]], { segs: ws, knob: spoked && !o.hidden ? { band: 0, amt: 0.22, every: 2 } : null });
   // Handy: Laufrolle als ein Drehkörper (Bandage + Scheibe), weniger Segmente
   const lowWheel = Q === 'low' ? gRev([[r, -w * 0.42], [r, w * 0.42], [0, w * 0.5]], { segs: 7 }) : null;
   const sprG = gRev([[rSp, -w * 0.25], [rSp, w * 0.3], [rSp * 0.4, w * 0.4], [0, w * 0.5]], { segs: sg(12, 10, 8, 6), knob: { band: 0, amt: 0.16, every: 2 }, flat: true });

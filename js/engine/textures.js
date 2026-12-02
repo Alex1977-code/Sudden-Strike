@@ -23,9 +23,10 @@ export const TEX_SETS = {
   panel: { phys: [3.0, 3.0], s: 3, normal: 1.0 },
   mud: { phys: [2.4, 2.4], s: 3, normal: 1.7 },
   corr: { phys: [1.6, 1.6], s: 2, rough: true, normal: 1.0 },
-  tile: { phys: [2.9, 2.9], s: 3.2, rough: true, normal: 1.0 },
-  slate: { phys: [1.8, 1.8], s: 3.2, rough: true, normal: 1.0 },
-  shingle: { phys: [1.4, 1.4], s: 2.4, normal: 1.0 },
+  // V4-FIX: Dachdeckungen mit kräftigerer Normal-Map (Ziegel-/Schieferreihen aus der Spielkamera plastischer; vorher 1,0)
+  tile: { phys: [2.9, 2.9], s: 3.2, rough: true, normal: 2.2 },
+  slate: { phys: [1.8, 1.8], s: 3.2, rough: true, normal: 1.9 },
+  shingle: { phys: [1.4, 1.4], s: 2.4, normal: 1.7 },
   plank: { phys: [2.2, 2.2], s: 2.5, normal: 1.0 },
   bitu: { phys: [1.85, 1.85], s: 4, normal: 0.8 },
 };

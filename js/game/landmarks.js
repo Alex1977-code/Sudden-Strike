@@ -166,20 +166,26 @@ function holedWall(c, p, mat, len, H, t, o) {
     const a = T[Math.max(0, j - 1)], b = T[Math.min(n - 1, j)], lo = Math.min(a, b), hi = Math.max(a, b);
     P.push(Math.max(lo, hi - rnd() * 0.3));
   }
+  // V4-FIX: Pfeiler greifen 1,5 cm in die Brüstungs-/Sturzfelder (gleiche Flucht). Vorher stießen die Quader-Vorderflächen
+  // bündig aneinander (T-Stöße mit unterschiedlichen Ringhöhen) → Haarrisse, durch die die besonnten Stirnflächen als feines,
+  // flimmerndes Punkt-/Linienraster an jeder Quadergrenze durchschienen (Pawlow-Haus, Ruinen). Die Überlappung ist
+  // unsichtbar: gleiche Ebene, gleiches Material, gleiche (aus der Hausposition berechnete) UVs.
+  const ov = 0.015;
   for (let i = 0; i <= n; i++) { // Pfeiler
-    const x0 = i === 0 ? -len / 2 : -len / 2 + i * st - (st - ww) / 2, x1 = i === n ? len / 2 : -len / 2 + i * st + (st - ww) / 2, pw = x1 - x0;
-    if (pw > 0.05) TB(p, pw, P[i], t, mat, (x0 + x1) / 2, P[i] / 2, 0, 0, o.s || 3);
+    const x0 = i === 0 ? -len / 2 : -len / 2 + i * st - (st - ww) / 2 - ov, x1 = i === n ? len / 2 : -len / 2 + i * st + (st - ww) / 2 + ov, pw = x1 - x0;
+    if (pw > 0.05 + 2 * ov) TB(p, pw, P[i], t, mat, (x0 + x1) / 2, P[i] / 2, 0, 0, o.s || 3);
   }
+  const ts = t;
   for (let i = 0; i < n; i++) { // Brüstungen/Stürze je Feld bis zur Höhe des niedrigeren Nachbarpfeilers
     const u = -len / 2 + (i + 0.5) * st;
     const top = T[i];
     let y = 0;
     for (let fl = 0; fl < o.fl; fl++) {
       const yb = fl * fh + (fl === 0 && o.door != null && i === o.door ? 0 : o.sill), yt = fl * fh + o.sill + o.wh;
-      if (yb > y + 0.05 && y < top) TB(p, ww, Math.min(yb, top) - y, t, mat, u, (y + Math.min(yb, top)) / 2, 0, 0, o.s || 3);
+      if (yb > y + 0.05 && y < top) TB(p, ww, Math.min(yb, top) - y, ts, mat, u, (y + Math.min(yb, top)) / 2, 0, 0, o.s || 3);
       y = yt; if (y >= top) break;
     }
-    if (top > y + 0.1) TB(p, ww, top - y, t, mat, u, (y + top) / 2, 0, 0, o.s || 3);
+    if (top > y + 0.1) TB(p, ww, top - y, ts, mat, u, (y + top) / 2, 0, 0, o.s || 3);
   }
   return P;
 }
@@ -217,6 +223,14 @@ function flatTop(p, W, D, y, mat, cx = 0, cz = 0, ph = 0.6, pmat = null) {
 }
 function roofInfoFlat(c, y, W, D) { c.roofInfo = { flat: true, y, W, D }; }
 // Dachinfo für Walm-/Satteldächer (für das Dachloch der Schadensstufen 2/3), First entlang der längeren Seite
+// V4-FIX: Walmdach + Schneeauflage im Winter (c.snow): gleich geneigter, um 0,35 m eingezogener Walm 0,1 m über der Dachhaut
+// (nicht bei steilen Turmdächern > ~50°). Gleiches Material wie die übrigen Schneeauflagen → kein zusätzlicher Draw Call.
+function hipR(c, [W, D, rh, s], mat, x = 0, y = 0, z = 0) {
+  const m = add(c.g, hipG(W, D, rh, s), mat, x, y, z);
+  const half = Math.min(W, D) / 2, t = rh / half, k = 0.35;
+  if (c.snow && t < 1.2 && half > 1 && rh - k * t > 0.08) add(c.g, hipG(W - 2 * k, D - 2 * k, rh - k * t, s), pm(0xeef2f6, 1), x, y + k * t + 0.1, z);
+  return m;
+}
 function hipInfo(c, y, W, D, rh) {
   const ridgeX = W >= D, half = (ridgeX ? D : W) / 2, len = ridgeX ? W : D;
   c.roofInfo = { y, rh, half, ls: Math.hypot(half, rh), ang: Math.atan2(rh, half), len, rotY: ridgeX ? HP : 0, W: ridgeX ? D : W, D: len };
@@ -401,7 +415,7 @@ reg('krolloper', (c) => {
   for (const s of [-1, 1]) body = TB(c.g, ww, Hw, d, pl, s * (w / 2 - ww / 2), Hw / 2, 0, 0, 4);
   TB(c.g, cw, Hc, d - rd, pl, 0, Hc / 2, -rd / 2, 0, 4);
   BX(c.g, w + 0.5, 0.5, d + 0.5, trim, 0, Hw + 0.25, 0); BX(c.g, cw + 0.5, 0.6, d - rd + 0.5, trim, 0, Hc + 0.3, -rd / 2);
-  for (const s of [-1, 1]) add(c.g, hipG(ww - 0.4, d - 0.4, 2.6), zinc, s * (w / 2 - ww / 2), Hw + 0.5, 0);
+  for (const s of [-1, 1]) hipR(c, [ww - 0.4, d - 0.4, 2.6], zinc, s * (w / 2 - ww / 2), Hw + 0.5, 0);
   const by = sub(c, 0, 0, -d / 2 + 6.5);
   TB(by, cw * 0.7, 9, 11, br, 0, Hc + 4.5, 0, 0, 2); add(by, prismG(cw * 0.7, 3, 11.2), zinc, 0, Hc + 9, 0);
   // Mittelbau mit Vorhalle (4 Säulen), Gebälk und Giebel
@@ -451,7 +465,7 @@ reg('lehrter_bahnhof', (c) => {
   for (const s of [-1, 1]) { // Ecktürme
     const tz = s * (d / 2 - 1.8);
     TB(c.g, 3.6, Hk + 4, 3.6, st, w / 2 - 1.8, (Hk + 4) / 2, tz, 0, 4);
-    add(c.g, hipG(4.0, 4.0, 3.2), slate, w / 2 - 1.8, Hk + 4, tz);
+    hipR(c, [4.0, 4.0, 3.2], slate, w / 2 - 1.8, Hk + 4, tz);
     fp(c, KF, archPlaneG(1.0, 2.2), dk, 2, -s * (d / 2 - 1.8), Hk + 1.2, 0.06);
   }
   add(c.g, prismG(d * 0.5, 3.0, 1.2), st, w / 2 - 0.6, Hk + 0.7, 0, 0, HP, 0);
@@ -666,7 +680,7 @@ reg('station_ww2', (c) => {
   const body = TB(c.g, w, Hw, bd, wall, 0, Hw / 2, bz, 0, brick ? 2 : 4);
   TB(c.g, cw, Hc, bd + 0.4, wall, 0, Hc / 2, bz + 0.2, 0, brick ? 2 : 4);
   BX(c.g, w + 0.3, 0.6, bd + 0.3, pm(0x8f8a80, 0.95), 0, 0.3, bz); BX(c.g, w + 0.4, 0.35, bd + 0.4, trim, 0, Hw - 0.1, bz);
-  for (const sx of [-1, 1]) add(c.g, hipG((w - cw) / 2 + 0.6, bd + 0.8, Math.min(3.2, bd * 0.34)), rf, sx * (w / 4 + cw / 4), Hw + 0.05, bz);
+  for (const sx of [-1, 1]) hipR(c, [(w - cw) / 2 + 0.6, bd + 0.8, Math.min(3.2, bd * 0.34)], rf, sx * (w / 4 + cw / 4), Hw + 0.05, bz);
   add(c.g, prismG(cw + 0.6, 3.6, bd + 1.0), rf, 0, Hc, bz + 0.2);
   BX(c.g, cw + 0.6, 0.4, bd + 0.8, trim, 0, Hc, bz + 0.2);
   CY(c.g, 0.75, 0.75, 0.12, pm(0xf2efe4, 0.5), 0, Hc + 1.3, bz + 0.2 + (bd + 1.0) / 2 + 0.08, 14, HP); CY(c.g, 0.85, 0.85, 0.08, iron, 0, Hc + 1.3, bz + 0.2 + (bd + 1.0) / 2 + 0.03, 14, HP);
@@ -880,7 +894,7 @@ reg('white_palace', (c) => {
   const { w, d } = c, pl = wmat('plaster', 0xeeebe2), trim = pm(0xf6f4ee, 0.8), roofM = wmat('seam', 0x6e7a78, 0.5, 0.45), H = 8.4;
   const F = c.faces, body = TB(c.g, w, H, d - 0.8, pl, 0, H / 2, -0.4, 0, 4), IF = boxFaces(0, -0.4, w, d - 0.8);
   BX(c.g, w + 0.3, 0.6, d - 0.5, pm(0x9a948a, 0.95), 0, 0.3, -0.4); BX(c.g, w + 0.5, 0.45, d - 0.3, trim, 0, H + 0.2, -0.4);
-  add(c.g, hipG(w + 0.6, d - 0.2, Math.min(4, d * 0.32)), roofM, 0, H + 0.4, -0.4);
+  hipR(c, [w + 0.6, d - 0.2, Math.min(4, d * 0.32)], roofM, 0, H + 0.4, -0.4);
   const rw = Math.min(8, w * 0.36);
   TB(c.g, rw, H + 0.6, 0.8, pl, 0, (H + 0.6) / 2, d / 2 - 0.4, 0, 4);
   for (let k = 0; k < 4; k++) BX(c.g, 0.5, H, 0.3, trim, -rw / 2 + 0.4 + k * (rw - 0.8) / 3, H / 2, d / 2 + 0.12);
@@ -993,7 +1007,7 @@ reg('hotel_hartenstein', (c) => {
   const F = boxFaces(0, -1.5, w, bd), body = TB(c.g, w, H, bd, pl, 0, H / 2, -1.5, 0, 4);
   BX(c.g, w + 0.3, 0.6, bd + 0.3, pm(0x8f8a80, 0.95), 0, 0.3, -1.5); BX(c.g, w + 0.6, 0.35, bd + 0.6, trim, 0, H + 0.15, -1.5);
   const rh = Math.min(5, bd * 0.42);
-  add(c.g, hipG(w + 0.9, bd + 0.9, rh), slate, 0, H + 0.3, -1.5);
+  hipR(c, [w + 0.9, bd + 0.9, rh], slate, 0, H + 0.3, -1.5);
   for (const k of [-1, 0, 1]) dormer(c, k * w * 0.3, bd / 2 - 2.2, H + 0.6, wmat('plaster', 0xf1eee6), trim, 'slate', 0x5a6068);
   for (const s of [-1, 1]) chimney(c, s * w * 0.32, -1.5, H, H + rh + 1.2, { sw: 0.8, mat: pm(0xe8e4da, 0.9) });
   openings(c, F, { faces: [0, 1, 2, 3], fh: 3.7, ww: 1.3, wh: 1.9, sill: 0.8, bay: 2.8, frame: trim, glass: 'auto', shut: sh, fl1: 2, skip: (fi, fl, i, n, u) => fi === 0 && fl === 0 && Math.abs(u) < 3.5,
@@ -1039,7 +1053,7 @@ reg('chateau_benouville', (c) => {
   BX(c.g, w + 0.8, 0.6, bd + 0.8, trim, 0, H + 0.3, -0.8);
   for (const f of [4.2, 8.3]) BX(c.g, w + 0.25, 0.3, bd + 0.25, trim, 0, f, -0.8);
   add(c.g, frustG(w + 0.6, bd + 0.6, w - 2.4, bd - 2.6, 3.4, 3, false), slate, 0, H + 0.6, -0.8);
-  add(c.g, hipG(w - 2.4, bd - 2.6, 1.4), slate, 0, H + 4.0, -0.8);
+  hipR(c, [w - 2.4, bd - 2.6, 1.4], slate, 0, H + 4.0, -0.8);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) chimney(c, sx * w * 0.32, -0.8 + sz * bd * 0.2, H + 2, H + 6.8, { sw: 0.9, sd: 1.6, mat: pm(0xe0d6c0, 0.9), pot: false });
   const rw = Math.min(11, w * 0.36);
   TB(c.g, rw, H + 0.6, 1.6, st, 0, (H + 0.6) / 2, d / 2 - 0.8, 0, 4);
@@ -1185,7 +1199,7 @@ reg('heintz_kaserne', (c) => {
   openings(c, F, { faces: [0, 1, 2, 3], fh, y0: 0.4, ww: 1.2, wh: 2.0, sill: 0.8, bay: 2.9, frame: wh, glass: 'auto', v: 0, fl1: nf, skip: (fi, fl, i, n, u) => fi === 0 && Math.abs(u) < rw / 2 + 0.2,
     each: (fi, fl, i, u, y) => fp(c, F, boxG(1.6, 0.3, 0.14), wh, fi, u, y + 1.2, 0.07) });
   const rh = Math.min(5, d * 0.42);
-  add(c.g, hipG(w + 0.6, d + 0.6, rh), slate, 0, H, 0);
+  hipR(c, [w + 0.6, d + 0.6, rh], slate, 0, H, 0);
   for (let k = 0; k < Math.round(w / 6); k++) dormer(c, -w / 2 + 3 + k * 6, d / 2 - 1.2, H + 0.2, br, wh, 'slate', 0x4e555c);
   TB(c.g, rw, H + 1.6, 1.4, br, 0, (H + 1.6) / 2, d / 2 - 0.7 + 0.3, 0, 2);
   const RF = boxFaces(0, d / 2 - 0.4, rw, 1.4);
@@ -1227,7 +1241,7 @@ reg('sovkhoz', (c) => {
   BX(c.g, w + 0.15, 0.6, d + 0.15, pm(0x8d877c, 0.95), 0, 0.3, 0);
   const span = ax ? w : d, len = ax ? d : w, rh = span * 0.24;
   const g = sub(c, 0, H, 0, ax ? 0 : HP); add(g, prismG(span + 0.8, rh, len + 0.6), roofM, 0, 0, 0);
-  for (let k = -1; k <= 1; k++) { const p = k * len * 0.3, x = ax ? 0 : p, z = ax ? p : 0; BX(c.g, 1.2, 1.0, 1.2, wood, x, H + rh + 0.3, z); add(c.g, hipG(1.6, 1.6, 0.5), roofM, x, H + rh + 0.8, z); }
+  for (let k = -1; k <= 1; k++) { const p = k * len * 0.3, x = ax ? 0 : p, z = ax ? p : 0; BX(c.g, 1.2, 1.0, 1.2, wood, x, H + rh + 0.3, z); hipR(c, [1.6, 1.6, 0.5], roofM, x, H + rh + 0.8, z); }
   openings(c, F, { faces: ax ? [2, 3] : [0, 1], fh: H, ww: 0.9, wh: 0.7, sill: 2.0, bay: 3.2, margin: 1.2, frame: pm(0xd8d2c2, 0.9), glass: dk });
   for (const fi of ax ? [0, 1] : [2, 3]) { fp(c, F, boxG(2.8, 2.9, 0.12), wood, fi, 0, 1.45, 0.07); fp(c, F, boxG(0.1, 2.9, 0.16), pm(0x3a2c20, 0.9), fi, 0, 1.45, 0.1); }
   for (let k = 0; k < 4; k++) fp(c, F, boxG(r3(1.2 + c.rnd() * 2), r3(0.6 + c.rnd()), 0.03), pm(0xb8ab92, 0.95), ax ? 2 + (k % 2) : k % 2, (c.rnd() - 0.5) * len * 0.8, 0.8 + c.rnd() * 1.6, 0.02);
@@ -1335,7 +1349,7 @@ reg('sektkellerei', (c) => {
   const { w, d } = c, pl = wmat('plaster', 0xe6dcc4), roofM = wmat('seam', 0x7a3a2e, 0.55, 0.4), gyp = pm(0xb9b09c, 1), trim = pm(0xf2ede0, 0.85), dk = DARK();
   const hd = d * 0.42, hz = -d / 2 + hd / 2, bw = w * 0.56, bx = -w / 2 + bw / 2, bd = d - hd - 0.5, bz = d / 2 - bd / 2, H = 7.4, F = boxFaces(bx, bz, bw, bd);
   const body = TB(c.g, bw, H, bd, pl, bx, H / 2, bz, 0, 4);
-  add(c.g, hipG(bw + 0.6, bd + 0.6, 2.6), roofM, bx, H, bz);
+  hipR(c, [bw + 0.6, bd + 0.6, 2.6], roofM, bx, H, bz);
   openings(c, F, { faces: [0, 2, 3], fh: 3.5, ww: 1.4, wh: 1.9, sill: 0.9, bay: 3.0, frame: trim, glass: 'auto', fl1: 2, soot: 0.2, skip: (fi, fl, i, n) => fi === 0 && fl === 0 && i === Math.floor(n / 2) });
   fp(c, F, archPlaneG(2.6, 3.4), pm(0x5a2a24, 0.8), 0, 0, 1.7, 0.05); fp(c, F, archPlaneG(3.0, 3.8), trim, 0, 0, 1.8, 0.03);
   // Gipshang (Stollenberg) über die ganze Breite hinten, mit Stollenportalen zum Hof
@@ -1652,7 +1666,7 @@ reg('gruenderzeit', (c) => {
   // Mansarddach mit Gauben
   const my = H + 0.7;
   add(c.g, frustG(w + 0.05, fd + 0.6, w - 0.1, fd - 2.6, 2.6, 3, false), slate, 0, my, fz);
-  add(c.g, hipG(w - 0.1, fd - 2.6, 0.9), slate, 0, my + 2.6, fz);
+  hipR(c, [w - 0.1, fd - 2.6, 0.9], slate, 0, my + 2.6, fz);
   for (let i = 0; i < Math.max(1, nb - 1); i++) { const u = -w / 2 + (i + 1) * w / nb; const g = sub(c, u, my + 0.3, fz + fd / 2 - 0.9); TB(g, 1.2, 1.7, 1.2, pl, 0, 0.85, 0); add(g, planeG(0.7, 1.0), glassFor(c), 0, 0.9, 0.62); add(g, prismG(1.5, 0.6, 1.4), slate, 0, 1.7, 0); }
   chimney(c, w / 2 - 0.5, fz, H, my + 3.8, { sw: 0.7, sd: 1.4, mat: pm(0x8a4a3a, 0.95) });
   // Seitenflügel (Hinterhaus) auf einer Seite, Hof dahinter angedeutet
@@ -1716,7 +1730,7 @@ reg('stalin_brick', (c) => {
   openings(c, RF, { faces: [0], fh, y0: 0.2, ww: 1.4, wh: 1.8, sill: 0.9, n: 1, margin: rw / 2 - 1, frame: trim, glass: 'auto', v: 0, fl0: 1, fl1: nf, track: false });
   fp(c, RF, archPlaneG(2.0, 3.0), trim, 0, 0, 1.5, 0.43); fp(c, RF, doorLeafG(1.6, 2.6), pm(0x3d2f24, 0.85), 0, 0, 0, 0.44);
   add(c.g, prismG(rw + 0.4, 1.4, 1.2), trim, 0, H + 0.6, d / 2 + 0.2);
-  add(c.g, hipG(w + 0.6, d + 0.6, Math.min(3, d * 0.25)), roofM, 0, H + 0.6, 0);
+  hipR(c, [w + 0.6, d + 0.6, Math.min(3, d * 0.25)], roofM, 0, H + 0.6, 0);
   for (const sx of [-1, 1]) chimney(c, sx * w * 0.3, 0, H, H + 3.6, { sw: 0.8, mat: brick ? pm(0x8a4a3a, 0.95) : pm(0xb8a27c, 0.9) });
   hipInfo(c, H + 0.6, w + 0.6, d + 0.6, Math.min(3, d * 0.25));
   return { height: H + 4, body };

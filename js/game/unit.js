@@ -116,7 +116,8 @@ export class Unit {
     // Modell
     if (typeKey === 'house') {
       this.houseDef = opts.house;
-      const h = houseModel(opts.house);
+      // V4-FIX: im Winter Schneeauflage auf allen Dächern (nicht nur bei Siedlungs-Häusern mit h.snow); houseDef bleibt unverändert
+      const h = houseModel(game.terrain?.season === 'winter' && !opts.house.snow ? { ...opts.house, snow: true } : opts.house);
       this.model = { root: h.root, height: h.height };
       this.radius = Math.max(opts.house.w, opts.house.d) / 2;
       this.heading = opts.house.rot;
