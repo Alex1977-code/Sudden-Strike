@@ -957,7 +957,7 @@ export function generateSettlement(f, def = {}, existing = null) {
   // Größenprüfung der Gebäudearten (rein kosmetisch, kein RNG, Position/Grundfläche bleiben): Sonderbauten unter ihrer
   // Mindestgröße werden zu regionstypischen Kleinbauten (Häuschen/Lehmhaus/Kiosk) – Tabelle KIND_SIZE in buildingKinds.js.
   const region = Tt.set === 'afghan' ? 'afghan' : Tt.set === 'normandy' ? 'normandy' : Tt.set === 'german_town' ? 'german' : C.era === 'ww2' ? 'east' : 'ukraine';
-  for (const h of []) {
+  for (const h of C.houses) {
     const k = fitKind(h.kind, h.w, h.d, region);
     if (k !== h.kind) { h.kind = k; h.floors = Math.min(h.floors || 1, maxFloorsOf(k)); if (k === 'kiosk' && h.modern === undefined && C.era === 'modern') h.modern = true; }
   }

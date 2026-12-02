@@ -27,6 +27,7 @@ function hookScene(scene) {
 function attrSig(g) { return Object.keys(g.attributes).sort().map((k) => k + g.attributes[k].itemSize).join(',') + (g.index ? '' : '~'); }
 function eligible(o) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || !o.material || Array.isArray(o.material)) return false;
+  if (o.userData.noBatch || o.userData.animated) return false; // Schnittstelle: bewegte/eigene Teile bleiben einzeln
   const g = o.geometry;
   if (!g.attributes.position || g.morphAttributes.position || (g.groups && g.groups.length > 1)) return false;
   if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
@@ -54,12 +55,11 @@ export class HouseBatch {
     for (const u of this.game.units) {
       if (u.type.key !== 'house' || !u.alive || !u.root || !u.root.parent || !u.root.visible || (u.damageStage || 0) > 0) continue;
       const root = u.root;
-      if (root.userData.damageStage > 0 || root.scale.y !== 1) continue;
+      if (root.userData.damageStage > 0 || root.scale.y !== 1 || root.userData.noBatch) continue;
       root.updateMatrixWorld(true);
       const parts = [];
-      let ok = true;
       root.traverse((o) => {
-        if (!ok || !o.isMesh && !o.isPoints && !o.isLine && !o.isSprite) return;
+        if (!o.isMesh && !o.isPoints && !o.isLine && !o.isSprite) return;
         if (o.userData.dmg || !visibleUnder(o, root) || !root.visible) return;
         if (!eligible(o)) return; // bleibt einzeln sichtbar
         parts.push(o);
@@ -77,7 +77,6 @@ export class HouseBatch {
     }
     const chunks = new Set();
     for (const [key, gr] of groups) {
-      if (gr.parts.length < 2 && gr.parts[0].e.meshes.length > 0) { /* Einzelteil: trotzdem bündeln, damit Auslösen einheitlich bleibt */ }
       const geo = this._merge(gr.parts);
       const mesh = new THREE.Mesh(geo, gr.mat);
       mesh.castShadow = gr.cast; mesh.receiveShadow = gr.recv; mesh.renderOrder = gr.order;
@@ -103,7 +102,7 @@ export class HouseBatch {
     const arrs = {};
     for (const n of names) arrs[n] = new Float32Array(nv * g0.attributes[n].itemSize);
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-    const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    const nm = new THREE.Matrix3();
     let vo = 0, io = 0;
     const out = new THREE.BufferGeometry();
     const ranges = [];
@@ -113,8 +112,15 @@ export class HouseBatch {
       const flip = p.matrix.determinant() < 0;
       for (const n of names) {
         const A = g.attributes[n], dst = arrs[n], sz = A.itemSize;
-        if (n === 'position') for (let i = 0; i < cnt; i++) { v.fromBufferAttribute(A, i).applyMatrix4(p.matrix); dst[(vo + i) * 3] = v.x; dst[(vo + i) * 3 + 1] = v.y; dst[(vo + i) * 3 + 2] = v.z; }
-        else if (n === 'normal') for (let i = 0; i < cnt; i++) { v.fromBufferAttribute(A, i).applyMatrix3(nm).normalize(); dst[(vo + i) * 3] = v.x; dst[(vo + i) * 3 + 1] = v.y; dst[(vo + i) * 3 + 2] = v.z; }
+        const plain = !A.isInterleavedBufferAttribute && !A.normalized && A.array instanceof Float32Array, src = plain ? A.array : null;
+        if (n === 'position' || n === 'normal') {
+          const e = n === 'position' ? p.matrix.elements : nm.elements, pos = n === 'position';
+          for (let i = 0; i < cnt; i++) {
+            const x = plain ? src[i * 3] : A.getX(i), y = plain ? src[i * 3 + 1] : A.getY(i), z = plain ? src[i * 3 + 2] : A.getZ(i), k = (vo + i) * 3;
+            if (pos) { dst[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; dst[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; dst[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+            else { const X = e[0] * x + e[3] * y + e[6] * z, Y = e[1] * x + e[4] * y + e[7] * z, Z = e[2] * x + e[5] * y + e[8] * z, l = Math.hypot(X, Y, Z) || 1; dst[k] = X / l; dst[k + 1] = Y / l; dst[k + 2] = Z / l; }
+          }
+        } else if (plain) dst.set(src.subarray(0, cnt * sz), vo * sz);
         else for (let i = 0; i < cnt; i++) for (let c = 0; c < sz; c++) dst[(vo + i) * sz + c] = A.getComponent(i, c);
       }
       const I = g.index, tri = I ? I.count : cnt, start = io;
