@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Noise2D, mulberry32, smoothstep, clamp, lerp, distToPolyline, distToSegment, pointInPoly } from './util.js';
 import { applyFow, fowUniforms, FOW_NOISE_GLSL, FOW_GRADE_GLSL } from './fow.js';
 import { expandSettlements } from './settlement.js';
+import { foliageAtlas, FREG, SOLID_UV } from './foliage.js'; // V5-LAND: Blattkarten-Atlas
 
 const PALETTES = {
   summer: { grass: [0.36, 0.45, 0.20], dry: [0.55, 0.52, 0.30], dirt: [0.42, 0.34, 0.24], rock: [0.45, 0.43, 0.40], sand: [0.70, 0.64, 0.48], road: [0.30, 0.29, 0.28], dirtroad: [0.45, 0.37, 0.27] },
@@ -1640,9 +1641,39 @@ export class Terrain {
     return g;
   }
 
+  // V5-LAND: Vegetationsmaterial mit Blattkarten-Atlas (Alpha-Test, beidseitig, Normalen nicht spiegeln – die
+  // Schattierungsnormalen zeigen radial aus der Krone), Schnee-Texel werden von der Instanzfärbung ausgenommen.
+  _foliageMat(mat, strength) {
+    const q = this.quality;
+    mat.map = foliageAtlas(q === 'low' ? 512 : 1024);
+    mat.alphaTest = 0.5;
+    mat.alphaToCoverage = q !== 'low'; // mit MSAA (mittel/hoch) weiche Blattkanten
+    mat.side = THREE.DoubleSide;
+    applyFow(mat, { tree: strength });
+    const ob = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+    mat.onBeforeCompile = (sh, r) => {
+      ob(sh, r);
+      const TINT = 'vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, aTint );';
+      const hasTint = sh.vertexShader.includes(TINT);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLandTint;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLandTint = vec3(1.0);');
+      if (hasTint) sh.vertexShader = sh.vertexShader.replace(TINT, 'vLandTint = mix( vec3( 1.0 ), instanceColor.xyz, aTint );');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLandTint;')
+        .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          #ifdef USE_MAP
+          { float lsn = smoothstep(0.72, 0.86, min(min(sampledDiffuseColor.r, sampledDiffuseColor.g), sampledDiffuseColor.b));
+            diffuseColor.rgb *= mix(vLandTint, vec3(1.0), lsn); }
+          #else
+          diffuseColor.rgb *= vLandTint;
+          #endif`);
+    };
+    mat.customProgramCacheKey = () => key + 'L5';
+    return mat;
+  }
   _bushMat() {
     if (!this._bushMaterial) {
-      this._bushMaterial = applyFow(new THREE.MeshLambertMaterial({ vertexColors: true }), { tree: 0.6 });
+      this._bushMaterial = this._foliageMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.6);
       (this._vegMats || (this._vegMats = [])).push(this._bushMaterial);
     }
     return this._bushMaterial;
@@ -1868,7 +1899,7 @@ export class Terrain {
     const cfg = this.qcfg || QUALITY.medium;
     const pal = this.palette, winter = pal === 'winter';
     const lodDist = cfg.treeDetail > 0 ? (cfg.treeLod || 150) : 0;
-    const mat = applyFow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }), { tree: 1 });
+    const mat = this._foliageMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }), 1); // V5-LAND: Blattkarten
     (this._vegMats || (this._vegMats = [])).push(mat);
     const bySp = new Map();
     trees.forEach((t, i) => { const k = t.kind in TREE_GEO ? t.kind : SP.oak; if (!bySp.has(k)) bySp.set(k, []); bySp.get(k).push(i); });
@@ -2212,6 +2243,7 @@ function rasterPoly(poly, R, px, half, cb) {
   }
 }
 
+const SOLID_UV6 = [SOLID_UV[0], SOLID_UV[1], SOLID_UV[0], SOLID_UV[1], SOLID_UV[0], SOLID_UV[1]]; // V5-LAND
 const nonIndexed = (g) => { if (!g.index) return g; const o = g.toNonIndexed(); g.dispose(); return o; };
 const hash3 = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s); };
 const linC = (c) => { const k = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); return [k.r, k.g, k.b]; };
@@ -2697,46 +2729,68 @@ function bareCrown(b, rnd, p, d, len, r, cfg, depth = 0) {
   }
 }
 
-// Eiche/Laubbaum: kräftiger Stamm, 3–4 Hauptäste, unregelmäßige Krone aus mehreren Büscheln (~7,5 m)
+// V5-LAND: Kronen aus Blattkarten (Alpha-Atlas, foliage.js) statt facettierter Ikosaeder-Kugeln: mehrere unregelmäßige
+// Laubballen je Baum (Kern + Karten), weiche radiale Schattierung, Stamm mit Wurzelanlauf/Verjüngung und Rinde.
+// Winter: kahle Hauptäste (Röhren) + Zweiggeflecht-Karten mit Schneeresten; Nadelbäume: gebogene Astkarten je Etage.
+const cardFn = (y0, y1, bright = 1) => { const f = leafFn(y0, y1, bright * 1.5); return (ny, y, rr) => f(ny, y, rr); };
+const twigCardFn = (ny, y, rr) => { const v = 1.12 * (0.82 + 0.25 * clamp((ny + 1) * 0.5, 0, 1)) * (0.88 + rr * 0.2); return [v, v, v * 0.98]; };
+// kahle Winterkrone: Hauptäste als Röhren + Zweig-Karten im Kronenvolumen
+function winterCrown(b, rnd, base, dir, len, r, cfg, balls, hi) {
+  bareCrown(b, rnd, base, dir, len, r, { ...cfg, depth: Math.max(1, cfg.depth - 1) });
+  balls.forEach(([x, y, z, rx, ry, rz], i) => b.cards([x, y, z], rx, ry, rz, { n: Math.round((hi ? 9 : 4) * Math.max(0.6, rx)), size: Math.max(rx, ry) * 1.25, reg: FREG.twig, seed: 900 + i * 7 + (hi ? 1 : 0), colFn: twigCardFn, tint: 0, up: 0.1 }));
+}
+function trunkFlare(b, bark, seg, r, hi) {
+  // Wurzelanlauf: kurzer, breiter Kegel unten, darüber verjüngender Stamm
+  b.tube([0, -0.35, 0], [0.02, 0.45, 0.01], r * 1.45, r * 1.02, seg, bark, 0, 1);
+}
+// Eiche/Laubbaum (~7,5 m): kräftiger Stamm, 3–4 Hauptäste, Krone aus mehreren Laubballen
 function oakGeometry(winter, hi) {
   const b = new VegB(), rnd = mulberry32(hi ? 101 : 102), seg = hi ? 7 : 5;
   const bark = winter ? snowyBark(C_BARK) : barkFn(C_BARK);
-  b.tube([0, -0.3, 0], [0.06, 1.5, 0.02], 0.38, 0.30, seg, bark, 0, hi ? 2 : 1);
-  b.tube([0.06, 1.5, 0.02], [0, 2.6, 0.08], 0.30, 0.24, seg, bark, 0);
+  trunkFlare(b, bark, seg, 0.38, hi);
+  b.tube([0.02, 0.45, 0.01], [0.08, 1.7, 0.03], 0.37, 0.29, seg, bark, 0, hi ? 2 : 1);
+  b.tube([0.08, 1.7, 0.03], [0, 2.7, 0.1], 0.29, 0.22, seg, bark, 0);
   if (winter) {
-    bareCrown(b, rnd, [0, 0, 0], [0, 1, 0], 2.5, 0.3, { depth: hi ? 3 : 2, n0: hi ? 5 : 4, n1: hi ? 3 : 2, t0: 0.85, spread0: 0.85, spread: 0.6, up: 0.25, len0: 2.4, lenK: 0.7, r0: 0.17 });
+    winterCrown(b, rnd, [0, 0, 0], [0, 1, 0], 2.5, 0.3, { depth: hi ? 3 : 2, n0: hi ? 5 : 4, n1: hi ? 3 : 2, t0: 0.85, spread0: 0.85, spread: 0.6, up: 0.25, len0: 2.4, lenK: 0.7, r0: 0.17 },
+      hi ? [[0, 5.4, 0, 2.3, 1.6, 2.3], [1.2, 4.6, 0.6, 1.4, 1.1, 1.4], [-1.1, 4.8, -0.7, 1.4, 1.1, 1.4]] : [[0, 5.2, 0, 2.4, 1.7, 2.4]], hi);
     return b.build();
   }
   const ends = limbs(b, rnd, { n: hi ? 4 : 3, y0: 2.4, out: 1.6, up: 2.0, r0: 0.2, r1: 0.09, seg: hi ? 5 : 4, col: bark, sub: hi ? 1 : 0 });
-  const lf = leafFn(3, 7.6), det = hi ? 1 : 0, fl = hi ? 0.3 : 0;
-  b.blob([0, 5.5, 0], 1.9, 1.4, 1.9, det, 0.22, 11, lf, 1, null, fl);
-  ends.slice(0, hi ? 6 : 3).forEach((e, i) => b.blob([e[0] * 1.1, e[1] + 0.45, e[2] * 1.1], 1.35 + rnd() * 0.35, 1.05 + rnd() * 0.3, 1.35 + rnd() * 0.35, det, 0.24, 20 + i * 7, lf, 1, null, fl));
-  if (hi) { b.blob([0.9, 4.2, -0.6], 1.2, 0.9, 1.2, det, 0.25, 61, lf, 1, null, fl); b.blob([-0.8, 6.4, 0.5], 1.15, 0.95, 1.15, det, 0.25, 67, lf, 1, null, fl); }
+  const lf = cardFn(3, 7.6), cc = [0, 5.2, 0];
+  const o = (n, seed, core) => ({ n, size: 2.3, reg: FREG.leaf, seed, colFn: lf, cc, core, up: 0.2 });
+  b.cards([0, 5.6, 0], 2.0, 1.5, 2.0, o(hi ? 16 : 8, 11, 0.62));
+  ends.slice(0, hi ? 6 : 3).forEach((e, i) => b.cards([e[0] * 1.1, e[1] + 0.45, e[2] * 1.1], 1.4 + rnd() * 0.35, 1.1 + rnd() * 0.3, 1.4 + rnd() * 0.35, { ...o(hi ? 9 : 5, 20 + i * 7, hi ? 0.6 : 0), size: 1.9 }));
+  if (hi) { b.cards([0.9, 4.2, -0.6], 1.2, 0.9, 1.2, { ...o(6, 61, 0), size: 1.6 }); b.cards([-0.8, 6.5, 0.5], 1.15, 0.95, 1.15, { ...o(7, 67, 0), size: 1.7 }); }
   return b.build();
 }
-// Kiefer: gerader Stamm (unten graubraun, oben orange), Kronenetagen aus hängenden Kegeln (~9 m)
+// Nadelbaum (Fichte/Kiefer, ~9,5 m): gerader Stamm (unten graubraun, oben rötlich), Etagen aus hängenden Astkarten
 function pineGeometry2(winter, hi) {
-  const b = new VegB(), seg = hi ? 7 : 4;
+  const b = new VegB(), rnd = mulberry32(hi ? 151 : 152), seg = hi ? 7 : 4;
   const bf = (y, an, ny) => (winter && ny > 0.55 ? C_SNOW : scale3(y < 3 ? C_PBARK : [C_PBARK[0] + (C_PBARK2[0] - C_PBARK[0]) * clamp((y - 3) / 3, 0, 1), C_PBARK[1] + (C_PBARK2[1] - C_PBARK[1]) * clamp((y - 3) / 3, 0, 1), C_PBARK[2] + (C_PBARK2[2] - C_PBARK[2]) * clamp((y - 3) / 3, 0, 1)], 0.85 + 0.25 * hash3(Math.round(y * 5), Math.round(an * 2), 9)));
-  b.tube([0, -0.3, 0], [0, 3.0, 0], 0.30, 0.23, seg, bf, 0, hi ? 3 : 1);
-  b.tube([0, 3.0, 0], [0.06, 8.8, 0.03], 0.23, 0.05, seg, bf, 0, hi ? 4 : 1);
-  const tiers = hi ? 6 : 3, cs = hi ? 10 : 7;
-  // V4-END: Winter – auch schneefreie Fächer tragen zur Stammmitte hin Schnee (Verlauf statt Schwarz-Weiß-Schachbrett)
-  const col = (ny, y, rr, apex) => {
-    if (winter && ny > 0.4 && rr > 0.45) return [C_SNOW[0] * (0.92 + rr * 0.08), C_SNOW[1] * (0.92 + rr * 0.08), C_SNOW[2]];
-    if (winter && apex) return [C_SNOW[0] * 0.84, C_SNOW[1] * 0.85, C_SNOW[2] * 0.88];
-    const v = (ny < -0.3 ? 0.36 : 0.6 + 0.4 * clamp((y - 3) / 6, 0, 1)) * (0.85 + rr * 0.25);
-    return [v, v, v];
-  };
-  const tintFn = winter ? (ny, y, rr, apex) => (apex || (ny > 0.4 && rr > 0.45) ? 0 : 1) : null;
+  b.tube([0, -0.35, 0], [0, 0.4, 0], 0.4, 0.3, seg, bf, 0, 1);
+  b.tube([0, 0.4, 0], [0, 3.0, 0], 0.3, 0.23, seg, bf, 0, hi ? 2 : 1);
+  b.tube([0, 3.0, 0], [0.06, 9.2, 0.03], 0.23, 0.05, seg, bf, 0, hi ? 3 : 1);
+  const tiers = hi ? 9 : 5, per = hi ? 7 : 5;
+  const col = (ny, y, t) => { const v = (0.58 + 0.42 * clamp((y - 2.2) / 7, 0, 1)) * (0.72 + 0.28 * t) * 1.55; return [v, v, v]; };
   for (let i = 0; i < tiers; i++) {
-    const t = i / (tiers - 1), y = 3.1 + t * 5.3, r = 2.0 - t * 1.45, h = 1.75 - t * 0.55;
-    b.cone([(hash3(i, 2, 1) - 0.5) * 0.3, y, (hash3(i, 3, 1) - 0.5) * 0.3], r, h, cs, 0.35 + 0.15 * (1 - t), i + 1, col, 1, tintFn);
+    const t = i / (tiers - 1), y = 2.3 + Math.pow(t, 0.92) * 6.6, r = (2.35 - t * 1.9) * (0.92 + rnd() * 0.16);
+    const off = rnd() * 6.283, n = Math.max(3, Math.round(per * (1 - t * 0.35)));
+    for (let k = 0; k < n; k++) {
+      const an = off + (k / n) * 6.283 + (rnd() - 0.5) * 0.5, len = r * (0.85 + rnd() * 0.3);
+      const snow = winter && (k + i) % 3 !== 0;
+      b.branchCard([Math.cos(an) * 0.12, y + (rnd() - 0.5) * 0.25, Math.sin(an) * 0.12], an, len, len * 0.95 + 0.35, 0.35 + len * 0.22, (rnd() - 0.5) * 0.5, snow ? FREG.snowNeedle : FREG.needle, col, 1, null);
+    }
   }
-  b.cone([0, 8.3, 0], 0.38, 1.3, hi ? 6 : 5, 0.05, 9, col, 1, tintFn);
+  // Wipfel: zwei gekreuzte, senkrechte Astkarten
+  for (let k = 0; k < 2; k++) {
+    const an = k * Math.PI / 2 + 0.3, ca = Math.cos(an), sa = Math.sin(an), R = winter ? FREG.snowNeedle : FREG.needle, w = 0.42;
+    const Q = [[-ca * w, 8.0, -sa * w], [-ca * w * 0.3, 9.9, -sa * w * 0.3], [ca * w * 0.3, 9.9, sa * w * 0.3], [ca * w, 8.0, sa * w]];
+    const N4 = Q.map((q) => { const l = Math.hypot(q[0], 0.8, q[2]); return [q[0] / l, 0.8 / l, q[2] / l]; });
+    b._quad(Q, N4, Q.map(() => [1.5, 1.5, 1.5]), [1, 1, 1, 1], [[R[0], R[1]], [R[2], R[1]], [R[2], R[3]], [R[0], R[3]]]);
+  }
   return b.build();
 }
-// Birke: schlanker, leicht gebogener weißer Stamm mit dunklen Flecken, lockere hängende Krone (~8,5 m)
+// Birke (~8,5 m): schlanker, leicht gebogener weißer Stamm mit dunklen Flecken, lockere, hängende Krone aus feinem Laub
 function birchGeometry(winter, hi) {
   const b = new VegB(), rnd = mulberry32(hi ? 201 : 202), seg = hi ? 6 : 4;
   const bf = (y, an, ny) => {
@@ -2745,32 +2799,35 @@ function birchGeometry(winter, hi) {
     const d = hash3(Math.floor(y * 2.8), Math.floor(an * 1.3), 17) > 0.74 || hash3(Math.floor(y * 9), 3, Math.floor(an)) > 0.9;
     return d ? C_BIRCHD : scale3(C_BIRCH, 0.9 + 0.12 * hash3(Math.round(y * 7), 1, 1));
   };
-  const P = [[0, -0.3, 0], [0.12, 2.6, 0.05], [0.28, 5.2, 0.12], [0.32, 8.2, 0.16]], Rr = [0.18, 0.13, 0.09, 0.04];
+  const P = [[0, -0.3, 0], [0.12, 2.6, 0.05], [0.28, 5.2, 0.12], [0.32, 8.2, 0.16]], Rr = [0.2, 0.13, 0.09, 0.04];
   for (let i = 0; i < 3; i++) b.tube(P[i], P[i + 1], Rr[i], Rr[i + 1], seg, bf, 0, hi ? 7 : 2);
   if (winter) {
     const d = [0.28 / 8.5, 1, 0.16 / 8.5], dl = Math.hypot(...d);
-    bareCrown(b, rnd, [0, 0, 0], d.map((v) => v / dl), 8.2, 0.12, { depth: 2, n0: hi ? 7 : 4, n1: hi ? 3 : 2, t0: 0.42, spread0: 1.0, spread: 0.7, up: -0.15, len0: 2.2, lenK: 0.6, r0: 0.05 });
+    winterCrown(b, rnd, [0, 0, 0], d.map((v) => v / dl), 8.2, 0.12, { depth: 2, n0: hi ? 7 : 4, n1: hi ? 3 : 2, t0: 0.42, spread0: 1.0, spread: 0.7, up: -0.15, len0: 2.2, lenK: 0.6, r0: 0.05 },
+      [[0.25, 6.4, 0.1, 1.4, 2.0, 1.4]], hi);
     return b.build();
   }
   limbs(b, rnd, { n: hi ? 5 : 3, y0: 4.2, out: 1.1, up: 2.4, r0: 0.06, r1: 0.025, seg: 3, col: barkFn(C_TWIG), sub: 0 });
-  const lf = leafFn(3.5, 8.6, 1.08), det = hi ? 1 : 0, fl = hi ? 0.35 : 0;
-  const cl = hi ? [[0.3, 7.6, 0.1, 0.9], [0.9, 6.3, 0.5, 1.0], [-0.6, 6.0, -0.4, 1.0], [0.4, 5.0, -0.8, 0.95], [-0.3, 4.6, 0.8, 0.9], [0.9, 4.4, 0.2, 0.8]] : [[0.3, 7.0, 0.1, 1.1], [0.2, 5.0, 0, 1.25]];
-  cl.forEach(([x, y, z, r], i) => b.blob([x, y, z], r, r * 1.35, r, det, 0.3, 30 + i * 5, lf, 1, null, fl));
+  const lf = cardFn(3.5, 8.6, 1.08), cc = [0.25, 6.2, 0.1];
+  const cl = hi ? [[0.3, 7.6, 0.1, 0.95], [0.9, 6.3, 0.5, 1.05], [-0.6, 6.0, -0.4, 1.05], [0.4, 5.0, -0.8, 0.95], [-0.3, 4.6, 0.8, 0.95], [0.9, 4.4, 0.2, 0.85]] : [[0.3, 7.0, 0.1, 1.2], [0.2, 5.0, 0, 1.3]];
+  cl.forEach(([x, y, z, r], i) => b.cards([x, y, z], r, r * 1.35, r, { n: hi ? 7 : 6, size: 1.7 * r + 0.2, reg: FREG.fine, seed: 30 + i * 5, colFn: lf, cc, core: hi ? 0 : 0.45, up: 0.05, hang: 0.5, aspect: 1.2 }));
   return b.build();
 }
-// Pappel: säulenförmige, hohe Krone (~12 m)
+// Pappel (~12 m): säulenförmige Krone aus feinem Laub
 function poplarGeometry(winter, hi) {
   const b = new VegB(), rnd = mulberry32(hi ? 301 : 302), seg = hi ? 6 : 4;
   const bark = winter ? snowyBark(C_BARK) : barkFn(C_BARK);
-  b.tube([0, -0.3, 0], [0, 3.0, 0], 0.32, 0.22, seg, bark, 0);
+  trunkFlare(b, bark, seg, 0.32, hi);
+  b.tube([0.02, 0.45, 0.01], [0, 3.0, 0], 0.32, 0.22, seg, bark, 0);
   b.tube([0, 3.0, 0], [0.05, 10.5, 0], 0.22, 0.05, seg, bark, 0, hi ? 2 : 1);
   if (winter) {
-    bareCrown(b, rnd, [0, 0, 0], [0, 1, 0], 10.5, 0.2, { depth: 2, n0: hi ? 10 : 6, n1: 2, t0: 0.28, spread0: 0.32, spread: 0.3, up: 0.4, len0: 3.6, lenK: 0.55, r0: 0.07 });
+    winterCrown(b, rnd, [0, 0, 0], [0, 1, 0], 10.5, 0.2, { depth: 2, n0: hi ? 10 : 6, n1: 2, t0: 0.28, spread0: 0.32, spread: 0.3, up: 0.4, len0: 3.6, lenK: 0.55, r0: 0.07 },
+      [[0, 6.2, 0, 1.1, 2.8, 1.1], [0, 10.0, 0, 0.8, 1.6, 0.8]], hi);
     return b.build();
   }
-  const lf = leafFn(3, 12, 1.0), det = hi ? 1 : 0, fl = hi ? 0.3 : 0;
-  const st = hi ? [[0, 3.8, 0, 0.95, 1.5], [0.1, 5.7, 0, 1.2, 1.9], [-0.1, 7.9, 0.1, 1.08, 1.9], [0, 10.0, 0, 0.75, 1.5], [0, 11.4, 0, 0.38, 0.8]] : [[0, 5.2, 0, 1.15, 2.6], [0, 9.2, 0, 0.85, 2.3]];
-  st.forEach(([x, y, z, r, ry], i) => b.blob([x, y, z], r, ry, r, det, 0.2, 40 + i * 3, lf, 1, null, fl));
+  const lf = cardFn(3, 12, 1.0), cc = [0, 7.5, 0];
+  const st = hi ? [[0, 3.9, 0, 1.0, 1.5], [0.1, 5.8, 0, 1.25, 1.9], [-0.1, 8.0, 0.1, 1.12, 1.9], [0, 10.1, 0, 0.8, 1.5], [0, 11.5, 0, 0.42, 0.8]] : [[0, 5.2, 0, 1.2, 2.6], [0, 9.2, 0, 0.9, 2.3]];
+  st.forEach(([x, y, z, r, ry], i) => b.cards([x, y, z], r, ry, r, { n: hi ? 8 : 8, size: 1.5 * r + 0.3, reg: FREG.fine, seed: 40 + i * 3, colFn: lf, cc, core: 0.55, up: 0, aspect: 1.5 }));
   return b.build();
 }
 // Dattelpalme: gebogener, geringelter Stamm, Wedelkrone, hängende tote Wedel, Fruchtstände (~8,5 m)
@@ -2794,19 +2851,21 @@ function palmGeometry(winter, hi) {
   b.blob(top, 0.45, 0.55, 0.45, 0, 0.2, 99, leafFn(7, 8, 0.8), 1);
   return b.build();
 }
-// Obst-/Maulbeerbaum: kurzer Stamm, breite, flache Schirmkrone (~4,3 m)
+// Obst-/Maulbeerbaum (~4,3 m): kurzer Stamm, breite, flache Schirmkrone
 function fruitGeometry(winter, hi) {
   const b = new VegB(), rnd = mulberry32(hi ? 501 : 502), seg = hi ? 6 : 4;
   const bark = winter ? snowyBark(C_BARK) : barkFn(scale3(C_BARK, 1.15));
-  b.tube([0, -0.3, 0], [0.08, 1.3, 0], 0.25, 0.19, seg, bark, 0);
+  trunkFlare(b, bark, seg, 0.25, hi);
+  b.tube([0.02, 0.45, 0.01], [0.08, 1.3, 0], 0.25, 0.19, seg, bark, 0);
   if (winter) {
-    bareCrown(b, rnd, [0.08, 0, 0], [0, 1, 0], 1.3, 0.18, { depth: hi ? 3 : 2, n0: hi ? 4 : 3, n1: hi ? 3 : 2, t0: 0.9, spread0: 1.0, spread: 0.65, up: 0.3, len0: 1.6, lenK: 0.7, r0: 0.11 });
+    winterCrown(b, rnd, [0.08, 0, 0], [0, 1, 0], 1.3, 0.18, { depth: hi ? 3 : 2, n0: hi ? 4 : 3, n1: hi ? 3 : 2, t0: 0.9, spread0: 1.0, spread: 0.65, up: 0.3, len0: 1.6, lenK: 0.7, r0: 0.11 },
+      [[0, 2.9, 0, 2.0, 1.0, 2.0]], hi);
     return b.build();
   }
   const ends = limbs(b, rnd, { n: hi ? 4 : 3, y0: 1.2, out: 1.4, up: 1.1, r0: 0.13, r1: 0.06, seg: hi ? 4 : 3, col: bark, sub: 0 });
-  const lf = leafFn(1.8, 4.2, 1.02), det = hi ? 1 : 0, fl = hi ? 0.35 : 0;
-  b.blob([0, 3.0, 0], 1.9, 1.0, 1.9, det, 0.22, 51, lf, 1, null, fl);
-  ends.slice(0, hi ? 4 : 2).forEach((e, i) => b.blob([e[0] * 1.05, e[1] + 0.35, e[2] * 1.05], 1.2 + rnd() * 0.25, 0.85, 1.2 + rnd() * 0.25, det, 0.26, 55 + i * 3, lf, 1, null, fl));
+  const lf = cardFn(1.8, 4.2, 1.02), cc = [0, 2.9, 0];
+  b.cards([0, 3.0, 0], 1.95, 1.0, 1.95, { n: hi ? 14 : 8, size: 2.1, reg: FREG.leaf, seed: 51, colFn: lf, cc, core: 0.6, up: 0.3 });
+  ends.slice(0, hi ? 4 : 2).forEach((e, i) => b.cards([e[0] * 1.05, e[1] + 0.35, e[2] * 1.05], 1.2 + rnd() * 0.25, 0.85, 1.2 + rnd() * 0.25, { n: hi ? 7 : 4, size: 1.6, reg: FREG.leaf, seed: 55 + i * 3, colFn: lf, cc, core: 0, up: 0.3 }));
   return b.build();
 }
 // Zerschossener Baum: abgebrochener, angekohlter Stamm mit Splittern und Aststummeln
@@ -2829,28 +2888,30 @@ function treeGeometry(sp, winter, hi) { return (TREE_GEO[sp] || oakGeometry)(win
 
 // Büsche: 0 rund/belaubt, 1 ausladend (Hasel/Weißdorn), 2 Dornbusch (arid), 3 Tamariske (arid)
 function bushGeometry2(winter, hi, variant) {
-  const b = new VegB(), rnd = mulberry32(700 + variant * 13 + (hi ? 1 : 0)), det = hi ? 1 : 0;
-  const lf = leafFn(0, 1.4, 1.22);
+  const b = new VegB(), rnd = mulberry32(700 + variant * 13 + (hi ? 1 : 0));
+  const lf = cardFn(0, 1.4, 1.22);
   const L = variant === 0 ? [[0, 0.45, 0, 0.75, 0.6], [0.5, 0.35, 0.2, 0.55, 0.45], [-0.4, 0.3, -0.3, 0.5, 0.4]]
     : variant === 1 ? [[0, 0.5, 0, 0.6, 0.5], [0.7, 0.35, 0.3, 0.5, 0.38], [-0.6, 0.4, 0.4, 0.5, 0.42], [0.2, 0.3, -0.7, 0.48, 0.36], [-0.3, 0.75, -0.2, 0.42, 0.35]]
       : variant === 2 ? [[0, 0.3, 0, 0.45, 0.32], [0.45, 0.22, 0.25, 0.34, 0.25], [-0.4, 0.25, 0.3, 0.36, 0.26], [0.1, 0.2, -0.45, 0.33, 0.24], [-0.35, 0.18, -0.3, 0.3, 0.22]]
         : [[0, 0.7, 0, 0.42, 0.75], [0.35, 0.55, 0.2, 0.36, 0.6], [-0.3, 0.6, -0.25, 0.36, 0.65]];
   if (variant >= 1) for (let i = 0; i < (variant === 1 ? 4 : 3); i++) { const an = i * 1.9 + rnd(); b.tube([0, -0.1, 0], [Math.cos(an) * 0.5, 0.6 + rnd() * 0.3, Math.sin(an) * 0.5], 0.04, 0.015, 3, barkFn(C_TWIG), 0); }
-  L.forEach(([x, y, z, r, ry], i) => {
-    if (winter) b.blob([x, y, z], r * 0.85, ry * 0.85, r * 0.85, 0, 0.4, 7 + i * 3 + variant * 11, twigFn, 0.35, twigTint);
-    else b.blob([x, y, z], r, ry, r, variant === 2 ? 0 : det, variant === 2 ? 0.45 : 0.24, 7 + i * 3 + variant * 11, lf, 1, null, hi && variant < 2 ? 0.15 : 0);
+  const cc = [0, 0.45, 0], use = hi ? L : L.slice(0, Math.max(2, Math.ceil(L.length / 2)));
+  use.forEach(([x, y, z, r, ry], i) => {
+    const seed = 7 + i * 3 + variant * 11;
+    if (winter) b.cards([x, y, z], r, ry, r, { n: hi ? 5 : 3, size: r * 2.1 + 0.2, reg: FREG.twig, seed, colFn: twigCardFn, tint: 0, cc, up: 0.1 });
+    else b.cards([x, y, z], r, ry, r, { n: hi ? 6 : 4, size: r * 2.0 + 0.25, reg: variant >= 2 ? FREG.fine : FREG.leaf, seed, colFn: lf, cc, core: i === 0 ? 0.6 : 0, up: 0.25, aspect: variant === 3 ? 1.5 : 1 });
   });
   return b.build();
 }
-// Heckenabschnitt (~2,6 m lang entlang z, ~2,4 m hoch)
+// Heckenabschnitt (~2,6 m lang entlang z, ~2,4 m hoch): sparsam (viele Instanzen) – wenige große Karten um zwei Kerne
 function hedgeGeometry(winter, hi) {
-  // bewusst sparsam (viele Instanzen): Ikosaeder Stufe 0, Blattbüschel nur in hoher Qualität
-  const b = new VegB(), lf = leafFn(0, 2.4, 1.12);
+  const b = new VegB(), lf = cardFn(0, 2.4, 1.12);
   const L = hi ? [[0, 1.25, -0.75, 1.0, 1.05, 0.95], [0.05, 1.35, 0.55, 1.0, 1.1, 0.95], [0.25, 0.55, -0.1, 1.1, 0.62, 1.25], [-0.3, 0.6, 0.9, 1.0, 0.6, 0.8]]
     : [[0, 1.2, -0.6, 1.0, 1.05, 1.1], [0, 1.2, 0.7, 1.0, 1.05, 1.1]];
+  const cc = [0, 1.0, 0];
   L.forEach(([x, y, z, rx, ry, rz], i) => {
-    if (winter) b.blob([x, y, z], rx, ry * 0.9, rz, 0, 0.3, 300 + i * 5, twigFn, 0.35, twigTint);
-    else b.blob([x, y, z], rx, ry, rz, 0, 0.26, 300 + i * 5, lf, 1, null, hi ? 0.7 : 0);
+    if (winter) b.cards([x, y, z], rx, ry * 0.9, rz, { n: hi ? 5 : 4, size: 2.0, reg: FREG.twig, seed: 300 + i * 5, colFn: twigCardFn, tint: 0, cc, core: 0.55, coreFn: () => scale3(C_TWIG, 0.7), up: 0.1 });
+    else b.cards([x, y, z], rx, ry, rz, { n: hi ? 6 : 5, size: 2.1, reg: FREG.leaf, seed: 300 + i * 5, colFn: lf, cc, core: i < 2 ? 0.78 : 0, up: 0.25 });
   });
   return b.build();
 }

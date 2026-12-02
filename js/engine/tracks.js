@@ -16,13 +16,13 @@ const K_NONE = 0, K_GRASS = 1, K_FIELD = 2, K_DIRT = 3, K_SAND = 4, K_SNOW = 5, 
 // Farbe (linear, wird mit Spurtextur multipliziert) und Grundstärke (Alpha) je Untergrund
 const KIND = [
   null,
-  { c: [0.075, 0.085, 0.04], a: 0.34 },   // Gras: plattgedrückt, dezent
-  { c: [0.075, 0.055, 0.04], a: 0.5 },    // Acker
-  { c: [0.07, 0.05, 0.04], a: 0.5 },      // Feldweg
-  { c: [0.26, 0.2, 0.12], a: 0.62 },      // Sand
-  { c: [0.2, 0.19, 0.2], a: 0.78 },       // Schnee: eingedrückt, graubraun
-  { c: [0.04, 0.032, 0.026], a: 0.88 },   // Matsch: nass, dunkel
-  { c: [0.06, 0.06, 0.035], a: 0.24 },    // Waldboden
+  { c: [0.095, 0.085, 0.045], a: 0.34 },  // Gras: plattgedrückt, olivbraun, dezent
+  { c: [0.11, 0.075, 0.045], a: 0.5 },    // Acker: erdbraun
+  { c: [0.12, 0.09, 0.06], a: 0.5 },      // Feldweg: staubig braun
+  { c: [0.3, 0.215, 0.125], a: 0.58 },    // Sand: warmes Ockerbraun
+  { c: [0.3, 0.29, 0.29], a: 0.72 },      // Schnee: eingedrückt, warmgrau (nicht schwarz)
+  { c: [0.075, 0.052, 0.034], a: 0.82 },  // Matsch: nasses, dunkles Erdbraun
+  { c: [0.09, 0.075, 0.045], a: 0.24 },   // Waldboden
 ];
 const ATLAS_W = 256, ATLAS_H = 128;
 
