@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { UNIT_TYPES, registerUnitTypes } from '../game/unitTypes.js';
 import { ABILITIES } from '../game/abilities.js';
 import { registerModel, MODEL_KIT } from '../game/models.js';
-import { rand } from '../engine/util.js';
+import { srand as rand } from '../engine/util.js'; // V3-R1/R3: Fähigkeiten laufen im Simulationsschritt – Zufall aus dem Sim-Strom
 import { airMission, AIRCRAFT_MODELS } from '../engine/aircraft.js';
 import '../eras/index.js'; // Epochen-Typen und -Fähigkeiten müssen registriert sein
 

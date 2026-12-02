@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { applyFow } from '../engine/fow.js';
 import { VK, vkSetQuality } from './models/vehicles_kit.js'; // V4-VEH-A: Fahrzeug-Baukasten (MODEL_KIT.vk)
 import { buildSoldier, setInfantryKit } from './models/infantry.js'; // V4-INF: Soldaten-Baukasten
+import { vrandom } from '../engine/util.js'; // V4-BLD: Optik-Zufall (Schutt) nie aus dem Simulationsstrom
 import { pbrSet, textureQuality } from '../engine/textures.js'; // V4-BLD: Bildtexturen (PBR) für Gebäude
 import { BK } from './models/buildings_kit.js'; // V4-BLD: Gebäude-Bauteile (Wand mit Öffnungen, Fenster, Gesimse)
 
@@ -2134,7 +2135,7 @@ const RUBBLE_CLASS = {
 export function rubble(w, d, kind) {
   initMats();
   kind = kind || _kindByDims.get(dimKey(w, d)) || 'cottage';
-  const cls = RUBBLE_CLASS[kind] || 'brick', g = new THREE.Group(), rnd = Math.random;
+  const cls = RUBBLE_CLASS[kind] || 'brick', g = new THREE.Group(), rnd = vrandom; // Optik-Zufall (V3-R1)
   const base = { mud: 0xb59a72, brick: 0x7a5548, concrete: 0x8a8780, wood: 0x4a3a2c }[cls];
   const cols = { mud: [0xb59a72, 0xc9b088, 0x9a8260], brick: [0x7a5548, 0x8a5a48, 0x5a4a42, 0x9a9488], concrete: [0x8a8780, 0x6a6862, 0xa09d95], wood: [0x4a3a2c, 0x5a5048, 0x7a7266, 0x2a2420] }[cls];
   const wallTex = { mud: ['mud', 0xffffff], brick: ['brick', 0xd8c8b8], concrete: ['panel', 0xb0aca2], wood: ['plaster', 0xd9d2c0] }[cls];
