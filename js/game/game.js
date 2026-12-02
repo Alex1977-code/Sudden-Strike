@@ -59,6 +59,7 @@ import { Vision, VIS } from './vision.js';
 import { Garrison, GAR } from './garrison.js';
 import { Effects } from '../engine/effects.js';
 import { Weather } from '../engine/weather.js';
+import { Tracks } from '../engine/tracks.js'; // V5-TRACK: Fahrspuren (rein optisch)
 import { Unit, resetUnitIds } from './unit.js';
 import { Combat, Missile } from './combat.js';
 import { Tactics } from './tactics.js';
@@ -191,6 +192,7 @@ export class Game {
     this.effects = new Effects(this.scene, this.terrain, q, this.audio);
     this.weather = new Weather(this); // V3-W: Wetter & Tageszeit (mission.weather / mission.time)
     this.effects.weather = this.weather; // Effekte lesen nightF (Gischt nachts abdunkeln)
+    this.tracks = new Tracks(this); // V5-TRACK
     this.combat = new Combat(this);
     this.logi = new Logistics(this);
     this.tac = new Tactics(this);
@@ -266,6 +268,7 @@ export class Game {
   get bridges() { return this.mapobj?.bridges || []; }
   dispose() {
     this.weather?.dispose();
+    this.tracks?.dispose(); this.tracks = null; // V5-TRACK
     if (this.world) {
       this.gr.clearScene([this.gr.hemi, this.gr.sun, this.gr.sun.target, this.gr.sky]);
       // Effekt-Lichter wurden entfernt; neue werden in Effects erzeugt
@@ -930,6 +933,7 @@ export class Game {
     this.camera.update(dt);
     this.effects.setScale(this.gr.intH || 800);
     if (!this.paused && edt > 0) this.effects.update(edt);
+    this.tracks?.update(this.paused ? 0 : edt * (this.speedMul || 1)); // V5-TRACK
     this.updateRings();
     this.updateCones();
     this.orders?.updateVisual(); // V3-M2: Wegpunktlinie der gewählten eigenen Einheiten

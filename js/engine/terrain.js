@@ -2434,17 +2434,21 @@ function polyEdgeDist(x, z, poly) {
 
 // --- Vegetations-Baukasten: nicht-indizierte Geometrie mit position/normal/color/aTint ---
 class VegB {
-  constructor() { this.P = []; this.N = []; this.C = []; this.T = []; }
-  // Dreieck; Umlaufsinn wird an der mittleren Normale ausgerichtet
-  tri(a, b, c, na, nb, nc, ca, cb, cc, ta, tb, tc) {
+  constructor() { this.P = []; this.N = []; this.C = []; this.T = []; this.U = []; }
+  // Dreieck; Umlaufsinn wird an der mittleren Normale ausgerichtet. V5-LAND: optionale UVs [u0,v0,u1,v1,u2,v2] in den
+  // Blattkarten-Atlas (foliage.js); ohne UVs = deckende weiße Fläche (Farbe nur aus Vertex-/Instanzfarbe)
+  tri(a, b, c, na, nb, nc, ca, cb, cc, ta, tb, tc, uv = null) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
-    if (fx * (na[0] + nb[0] + nc[0]) + fy * (na[1] + nb[1] + nc[1]) + fz * (na[2] + nb[2] + nc[2]) < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; [cb, cc] = [cc, cb]; [tb, tc] = [tc, tb]; }
+    const U = uv || SOLID_UV6;
+    let u0 = U[0], v0 = U[1], u1 = U[2], v1 = U[3], u2 = U[4], v2 = U[5];
+    if (fx * (na[0] + nb[0] + nc[0]) + fy * (na[1] + nb[1] + nc[1]) + fz * (na[2] + nb[2] + nc[2]) < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; [cb, cc] = [cc, cb]; [tb, tc] = [tc, tb]; [u1, u2] = [u2, u1]; [v1, v2] = [v2, v1]; }
     const P = this.P, N = this.N, C = this.C;
     P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     N.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
     C.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]);
     this.T.push(ta, tb, tc);
+    this.U.push(u0, v0, u1, v1, u2, v2);
   }
   // beidseitiges Dreieck (Wedel, Blätter)
   tri2(a, b, c, col, t, colB) {
@@ -2466,7 +2470,7 @@ class VegB {
     const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
     const vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux;
     const sl = (r0 - r1) / L;
-    const ring = [];
+    const ring = [], BR = this.noBark ? FREG.solid : FREG.bark;
     for (let k = 0; k <= rings; k++) {
       const t = k / rings, r = r0 + (r1 - r0) * t, cx = a[0] + ax * t, cy = a[1] + ay * t, cz = a[2] + az * t;
       const R = [];
@@ -2476,14 +2480,14 @@ class VegB {
         const nn = [nx + dx * sl, ny + dy * sl, nz + dz * sl], nl = Math.hypot(nn[0], nn[1], nn[2]);
         nn[0] /= nl; nn[1] /= nl; nn[2] /= nl;
         const p = [cx + nx * r, cy + ny * r, cz + nz * r];
-        R.push({ p, n: nn, c: colFn(p[1], an, nn[1], t) });
+        R.push({ p, n: nn, c: colFn(p[1], an, nn[1], t), u: BR[0] + (BR[2] - BR[0]) * (i / seg), v: BR[1] + (BR[3] - BR[1]) * t });
       }
       ring.push(R);
     }
     for (let k = 0; k < rings; k++) for (let i = 0; i < seg; i++) {
       const A = ring[k][i], B = ring[k][i + 1], C = ring[k + 1][i], D = ring[k + 1][i + 1];
-      this.tri(A.p, C.p, D.p, A.n, C.n, D.n, A.c, C.c, D.c, tint, tint, tint);
-      this.tri(A.p, D.p, B.p, A.n, D.n, B.n, A.c, D.c, B.c, tint, tint, tint);
+      this.tri(A.p, C.p, D.p, A.n, C.n, D.n, A.c, C.c, D.c, tint, tint, tint, [A.u, A.v, C.u, C.v, D.u, D.v]);
+      this.tri(A.p, D.p, B.p, A.n, D.n, B.n, A.c, D.c, B.c, tint, tint, tint, [A.u, A.v, D.u, D.v, B.u, B.v]);
     }
   }
   // Laubbüschel: verformte Ikosaeder-Kugel, weiche Normalen (Mischung Fläche/radial), colFn(nyRadial, y, zufall) → Farbe
@@ -2577,8 +2581,65 @@ class VegB {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3));
     g.setAttribute('aTint', new THREE.Float32BufferAttribute(this.T, 1));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.U, 2));
     g.computeBoundingSphere();
     return g;
+  }
+  // V5-LAND: Blattkarten um ein Laubbüschel (Ellipsoid c, rx/ry/rz). Karten liegen auf/in der Hülle, Kartennormale grob nach
+  // außen (zufällig gekippt), Schattierungsnormalen radial von der Kronenmitte cc → weiche, runde Beleuchtung der Krone.
+  // o: { n, size, reg, seed, colFn, tint, tintFn, cc, up (Anteil Karten oben), hang (Karten hängen nach unten), core (Kern) }
+  cards(c, rx, ry, rz, o) {
+    const rnd = mulberry32(o.seed * 7919 + 13), cc = o.cc || c, n = o.n, R = o.reg;
+    if (o.core) this.blob(c, rx * o.core, ry * o.core, rz * o.core, 0, 0.25, o.seed + 500, o.coreFn || ((ny, y, rr) => scale3(o.colFn(ny, y, rr), 0.55)), o.tint ?? 1, o.tintFn || null);
+    const Rx = Math.max(rx, 0.01), Ry = Math.max(ry, 0.01), Rz = Math.max(rz, 0.01);
+    for (let i = 0; i < n; i++) {
+      // Fibonacci-Kugel mit Zufall; Verteilung zum Oberteil verschoben (Draufsicht)
+      let y = 1 - 2 * (i + 0.5) / n; y = y * (1 - (o.up ?? 0.18)) + (o.up ?? 0.18);
+      const rr0 = Math.sqrt(Math.max(0, 1 - y * y)), th = i * 2.39996 + rnd() * 0.9;
+      const d = [Math.cos(th) * rr0, y, Math.sin(th) * rr0];
+      const k = 0.5 + rnd() * 0.45;
+      const p = [c[0] + d[0] * rx * k, c[1] + d[1] * ry * k, c[2] + d[2] * rz * k];
+      let nx = d[0] + (rnd() - 0.5) * 1.1, ny = d[1] + (rnd() - 0.5) * 1.1 - (o.hang || 0), nz = d[2] + (rnd() - 0.5) * 1.1;
+      const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      let tx, ty, tz;
+      if (Math.abs(ny) < 0.9) { tx = -nz; ty = 0; tz = nx; } else { tx = 1; ty = 0; tz = 0; }
+      const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+      let bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+      const roll = rnd() * 6.283, cr = Math.cos(roll), sr = Math.sin(roll);
+      const ax = tx * cr + bx * sr, ay = ty * cr + by * sr, az = tz * cr + bz * sr;
+      bx = bx * cr - tx * sr; by = by * cr - ty * sr; bz = bz * cr - tz * sr;
+      const s = o.size * (0.75 + rnd() * 0.5) * 0.5, sv = s * (o.aspect || 1);
+      const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b2]) => [p[0] + ax * s * a + bx * sv * b2, p[1] + ay * s * a + by * sv * b2, p[2] + az * s * a + bz * sv * b2]);
+      const fl = rnd() < 0.5, uvq = [[R[0], R[1]], [R[2], R[1]], [R[2], R[3]], [R[0], R[3]]].map(([u, v]) => [fl ? R[0] + R[2] - u : u, v]);
+      const rr = rnd();
+      const nrm = (q) => { let x = (q[0] - cc[0]) / Rx, y2 = (q[1] - cc[1]) / Ry + 0.25, z = (q[2] - cc[2]) / Rz; const l = Math.hypot(x, y2, z) || 1; x = x / l * 0.75 + nx * 0.25; y2 = y2 / l * 0.75 + ny * 0.25; z = z / l * 0.75 + nz * 0.25; const l2 = Math.hypot(x, y2, z) || 1; return [x / l2, y2 / l2, z / l2]; };
+      const N4 = Q.map(nrm), C4 = Q.map((q, j) => o.colFn(N4[j][1], q[1], rr)), T4 = Q.map((q, j) => (o.tintFn ? o.tintFn(N4[j][1], q[1], rr) : (o.tint ?? 1)));
+      this._quad(Q, N4, C4, T4, uvq);
+    }
+  }
+  // Viereck (beidseitig über das Material), Umlauf egal (keine Rückseitenkorrektur nötig)
+  _quad(Q, N4, C4, T4, uvq) {
+    const P = this.P, N = this.N, C = this.C, T = this.T, U = this.U;
+    for (const j of [0, 1, 2, 0, 2, 3]) {
+      P.push(Q[j][0], Q[j][1], Q[j][2]); N.push(N4[j][0], N4[j][1], N4[j][2]); C.push(C4[j][0], C4[j][1], C4[j][2]); T.push(T4[j]); U.push(uvq[j][0], uvq[j][1]);
+    }
+  }
+  // Nadelbaum-Ast als gebogene Karte (2 Segmente) vom Stamm (base) in Richtung an (Winkel), Länge len, Breite w, Absinken droop
+  branchCard(base, an, len, w, droop, roll, R, colFn, tint, tintFn) {
+    const dx = Math.cos(an), dz = Math.sin(an), sx = -dz * Math.cos(roll), sy = Math.sin(roll), sz = dx * Math.cos(roll);
+    const P0 = base, P1 = [base[0] + dx * len * 0.5, base[1] + droop * 0.05 + len * 0.06, base[2] + dz * len * 0.5], P2 = [base[0] + dx * len, base[1] - droop, base[2] + dz * len];
+    const pts = [P0, P1, P2], ws = [w * 0.35, w * 0.5, w * 0.42], us = [0, 0.5, 1];
+    for (let k = 0; k < 2; k++) {
+      const a = pts[k], b2 = pts[k + 1], wa = ws[k], wb = ws[k + 1];
+      const Q = [[a[0] - sx * wa, a[1] - sy * wa, a[2] - sz * wa], [b2[0] - sx * wb, b2[1] - sy * wb, b2[2] - sz * wb], [b2[0] + sx * wb, b2[1] + sy * wb, b2[2] + sz * wb], [a[0] + sx * wa, a[1] + sy * wa, a[2] + sz * wa]];
+      const ua = R[0] + (R[2] - R[0]) * us[k], ub = R[0] + (R[2] - R[0]) * us[k + 1];
+      const uvq = [[ua, R[1]], [ub, R[1]], [ub, R[3]], [ua, R[3]]];
+      const nrm = (q, t) => { const x = dx * (0.35 + 0.35 * t), y = 0.85, z = dz * (0.35 + 0.35 * t), l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
+      const N4 = [nrm(Q[0], us[k]), nrm(Q[1], us[k + 1]), nrm(Q[2], us[k + 1]), nrm(Q[3], us[k])];
+      const C4 = Q.map((q, j) => colFn(N4[j][1], q[1], (j === 0 || j === 3) ? us[k] : us[k + 1]));
+      const T4 = Q.map((q, j) => (tintFn ? tintFn(N4[j][1], q[1], 0.5) : tint));
+      this._quad(Q, N4, C4, T4, uvq);
+    }
   }
 }
 
