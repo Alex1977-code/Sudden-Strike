@@ -1,5 +1,6 @@
 // WK2: Flugzeuge, Landungsboot, Panzerzug, Feldbefestigungen
-import { K, THREE, add, box, cyl, cylG, sphG, wheel, fm, X, profGeo, dome, insignia, numerals, tube, mkBarrel, mkMuzzle } from './kit.js';
+import { K, THREE, add, box, cyl, cylG, sphG, wheel, fm, X, profGeo, dome, insignia, numerals, tube, mkBarrel, mkMuzzle, once } from './kit.js';
+import { vm, VX, plate, cast, lathe, cbox, gun, roadWheel, hatchRound, cupola, headlamp, antennaW, lodFrom, tiltGeo, finishV } from './vkit.js';
 const PI = Math.PI;
 
 // ---------------- Flugzeuge ----------------
@@ -76,78 +77,141 @@ const AIR_MODELS = {
   ww2_ju52: plane('DE', { len: 13.5, r: 1.2, span: 20.5, chord: 3.4, wingY: -0.4, nose: 'radial', canopy: 0.6, gear: true, spats: true, propR: 1.6, engines: [{ x: 0, z: 7.6 }, { x: 4.8, z: 3.0 }, { x: -4.8, z: 3.0 }], belly: X().rlm, scale: 0.85 }),
 };
 
-// ---------------- LCVP ----------------
+// ---------------- LCVP (Higgins-Boot) – V4-VEH-B ----------------
+const navy = () => once('v4navy', () => ({
+  hull: new THREE.MeshStandardMaterial({ color: 0x5b6670, roughness: 0.7, metalness: 0.25 }),
+  hullDark: new THREE.MeshStandardMaterial({ color: 0x3f474e, roughness: 0.8, metalness: 0.2 }),
+  ply: new THREE.MeshStandardMaterial({ color: 0x6d7378, roughness: 0.85 }),
+  boot: new THREE.MeshStandardMaterial({ color: 0x2b2f2c, roughness: 0.9 }),
+}));
 function lcvp(side, type, ctx) {
-  const M = ctx.M, F = fm('US', ctx.season), g = new THREE.Group();
-  add(g, profGeo([[-3.4, 0], [-3.4, 1.3], [3.0, 1.3], [3.6, 0.9], [3.6, 0.1], [2.8, 0]], 2.6), F.body, 0, 0, 0);
-  box(g, 2.2, 0.08, 6.4, M.wood2, 0, 0.7, 0.2);
-  for (const s of [-1, 1]) box(g, 0.1, 0.9, 6.2, F.body, s * 1.25, 1.55, -0.3);
-  box(g, 2.6, 0.9, 0.1, F.body, 0, 1.75, 3.0);
-  box(g, 2.2, 0.1, 1.4, M.wood2, 0, 1.35, 3.9, 0.9, 0, 0); // Rampe
-  box(g, 1.4, 0.9, 1.0, F.body, 0, 1.7, -2.8); // Steuerstand
-  const turret = new THREE.Group(); turret.position.set(1.0, 2.2, -2.4); g.add(turret);
-  const barrel = mkBarrel(turret, 0, 0.1, 0.2);
-  const end = tube(barrel, 0.03, 0.8, 0);
-  const muzzle = mkMuzzle(barrel, end + 0.05);
-  box(turret, 0.04, 0.4, 0.04, M.darkMetal, 0, -0.1, 0);
-  insignia('US', g, 0.35, '+x', 1.31, 1.5, 0); insignia('US', g, 0.35, '-x', -1.31, 1.5, 0);
-  return { root: g, turret, barrel, muzzle, height: 3 };
+  const N = navy(), V = VX(), g = new THREE.Group();
+  // Rumpf: flacher Boden, senkrechte Seiten, abgeschrägter Bug unter der Rampe
+  plate(g, N.hull, { top: [[3.6, 1.45], [-4.0, 1.45]], bot: [[3.6, 0.55], [3.1, 0.05], [-3.6, 0.0], [-4.0, 0.35]], w: [[3.6, 1.42], [-3.4, 1.5], [-4.0, 1.25]], c: 0.05 });
+  add(g, K.boxG(2.9, 0.03, 7.8), N.boot, 0, 0.42, -0.2);
+  // Laderaum (offen): dunkler Boden + Innenwände, Poller
+  cbox(g, 2.5, 0.04, 6.0, N.hullDark, 0, 1.47, 0.2, 0, 0, 0, 0.01);
+  for (const sx of [-1, 1]) { cbox(g, 0.08, 0.5, 6.4, N.ply, sx * 1.42, 1.72, -0.1, 0, 0, 0, 0.01); for (let i = 0; i < 4; i++) box(g, 0.1, 0.06, 0.1, V.iron, sx * 1.42, 2.0, 2.4 - i * 1.5); }
+  // Bugrampe (Stahl mit Querrippen), hochgeklappt
+  const ramp = new THREE.Group(); ramp.position.set(0, 0.95, 3.6); ramp.rotation.x = -0.18; g.add(ramp);
+  cbox(ramp, 2.6, 1.35, 0.08, N.hull, 0, 0.67, 0, 0, 0, 0, 0.02);
+  for (let i = 0; i < 4; i++) box(ramp, 2.5, 0.06, 0.06, N.hullDark, 0, 0.2 + i * 0.33, 0.06);
+  for (const sx of [-1, 1]) cbox(ramp, 0.1, 1.35, 0.3, N.hull, sx * 1.3, 0.67, -0.12, 0, 0, 0, 0.02);
+  // Steuerstand mit Panzerplatten hinten, zwei MG-Ringe
+  cbox(g, 2.9, 0.55, 1.0, N.hull, 0, 1.75, -3.45, 0, 0, 0, 0.04);
+  for (const sx of [-0.85, 0.85]) cbox(g, 0.7, 0.45, 0.05, N.hullDark, sx, 2.25, -3.0, -0.1, 0, 0, 0.01);
+  lathe(g, V.iron, [[0.45, 0], [0.47, 0.3]], 14, 'y', -0.9, 2.02, -3.5);
+  const t = new THREE.Group(); t.position.set(0.9, 2.35, -3.4); g.add(t);
+  lathe(t, V.iron, [[0.45, -0.33], [0.47, 0.0]], 14, 'y', 0, 0, 0);
+  const barrel = new THREE.Group(); barrel.position.set(0, 0.2, 0.15); t.add(barrel);
+  cbox(barrel, 0.08, 0.12, 0.45, V.iron, 0, 0, -0.1, 0, 0, 0, 0.015);
+  const end = gun(barrel, V.iron, { len: 0.75, r: 0.022, rb: 0.032, brake: 'ring', seg: 6 }, 0.1);
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, end + 0.05); barrel.add(muzzle);
+  numerals(g, '+x', 1.52, 1.1, -1.0, 0.3, 2); numerals(g, '-x', -1.52, 1.1, -1.0, 0.3, 2);
+  const r = { root: g, turret: t, barrel, muzzle, height: 2.6 };
+  return finishV(r, { body: N.hull, barrel: V.iron }, ctx);
 }
 
-// ---------------- Panzerzug ----------------
-function railBase(g, M, L, F) {
-  box(g, 2.6, 0.35, L, M.darkMetal, 0, 0.9, 0);
-  for (const dz of [-L * 0.3, L * 0.3]) for (const s of [-1, 1]) for (const k of [-0.5, 0.5]) wheel(g, 0.45, 0.14, s * 0.75, 0.45, dz + k * 1.2);
-  for (const dz of [-L * 0.3, L * 0.3]) box(g, 1.8, 0.2, 2.4, M.darkMetal, 0, 0.6, dz);
+// ---------------- Panzerzug – V4-VEH-B ----------------
+function trainMats(fac) {
+  return once('v4train' + fac, () => ({
+    paint: new THREE.MeshStandardMaterial({ color: fac === 'DE' ? 0x3d4042 : 0x3e4a33, roughness: 0.75, metalness: 0.3 }),
+    black: new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.6, metalness: 0.5 }),
+    red: new THREE.MeshStandardMaterial({ color: 0x6e1d16, roughness: 0.7, metalness: 0.3 }),
+    coal: new THREE.MeshStandardMaterial({ color: 0x151412, roughness: 1 }),
+    roof: new THREE.MeshStandardMaterial({ color: 0x4a4a47, roughness: 0.9 }),
+    planks: new THREE.MeshStandardMaterial({ color: fac === 'DE' ? 0x6a3f2c : 0x5a4a33, roughness: 0.9 }),
+  }));
+}
+// Untergestell mit Pufferbohle, Puffern und zwei Achsen
+function railBase(g, T, V, L) {
+  cbox(g, 2.6, 0.32, L, T.black, 0, 1.0, 0, 0, 0, 0, 0.02);
+  for (const sz of [-1, 1]) {
+    cbox(g, 2.8, 0.3, 0.12, T.red, 0, 1.0, sz * (L / 2 + 0.05), 0, 0, 0, 0.02);
+    for (const sx of [-0.85, 0.85]) lathe(g, V.iron, [[0.12, 0], [0.12, 0.25], [0.2, 0.27], [0.2, 0.32]], 8, 'z', sx, 1.0, sz * (L / 2 + 0.1), sz > 0 ? 0 : PI, 0, 0);
+  }
+  for (const z of [-L * 0.3, L * 0.3]) for (const sx of [-1, 1]) { roadWheel(g, { body: T.black, mud: T.black }, 0.45, 0.14, sx * 0.75, 0.45, z, sx, 'steel', 12); cbox(g, 0.12, 0.3, 0.7, T.black, sx * 0.92, 0.62, z, 0, 0, 0, 0.02); }
 }
 function trainCar(fac, kind) {
   return (side, type, ctx) => {
-    const M = ctx.M, F = fm(fac, ctx.season), x = X(), g = new THREE.Group();
+    const F = vm(fac, ctx.season, { quality: ctx.quality }), V = VX(), T = trainMats(fac), x = X(), g = new THREE.Group();
     let turret = null, barrel = null, muzzle = new THREE.Object3D(), h = 3.6;
     if (kind === 'loco') {
-      const L = 10;
-      railBase(g, M, L, F);
-      cyl(g, 1.05, 1.05, 5.6, x.boiler, 0, 2.0, 1.8, PI / 2, 0, 0, 14);
-      cyl(g, 0.3, 0.4, 1.4, x.boiler, 0, 3.6, 3.9, 0, 0, 0, 8); // Schornstein
-      add(g, sphG(0.5, 8, 6), x.boiler, 0, 3.2, 2.0).scale.set(1, 0.8, 1);
-      box(g, 2.5, 2.4, 2.2, F.body, 0, 2.5, -2.6); box(g, 2.6, 0.15, 2.5, F.body, 0, 3.8, -2.6);
-      box(g, 2.3, 1.6, 2.4, x.smoke, 0, 1.9, -4.5); // Kohlentender
-      for (const s of [-1, 1]) { for (const z of [1.0, 2.2, 3.4]) cyl(g, 0.7, 0.7, 0.12, M.darkMetal, s * 1.1, 0.75, z, 0, 0, PI / 2, 12); box(g, 0.06, 0.1, 2.4, M.gunMetal, s * 1.18, 0.75, 2.2); }
-      insignia(fac, g, 0.45, '+x', 1.27, 2.6, -2.6); insignia(fac, g, 0.45, '-x', -1.27, 2.6, -2.6);
-      cyl(g, 0.4, 0.4, 0.1, M.headlight, 0, 2.0, 4.65, PI / 2, 0, 0, 8);
+      const L = 10.4;
+      cbox(g, 2.4, 0.35, L, T.black, 0, 1.05, 0, 0, 0, 0, 0.02);
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 4; i++) roadWheel(g, { body: T.red, mud: T.red }, 0.7, 0.14, sx * 0.78, 0.7, 2.6 - i * 1.45, sx, 'spoke', 14);
+        roadWheel(g, { body: T.red, mud: T.red }, 0.45, 0.12, sx * 0.78, 0.45, 4.3, sx, 'steel', 10);
+        box(g, 0.05, 0.12, 4.6, V.worn, sx * 0.92, 0.65, 0.4);
+        cyl(g, 0.3, 0.3, 0.9, T.black, sx * 0.95, 1.1, 3.7, PI / 2, 0, 0, 10);
+        cbox(g, 0.45, 0.06, 8.8, T.black, sx * 1.2, 1.32, 0.2, 0, 0, 0, 0.01);
+        if (fac === 'DE') cbox(g, 0.04, 1.2, 1.2, T.paint, sx * 1.22, 2.4, 4.3, 0, 0, 0, 0.01); // Windleitbleche
+      }
+      // Kessel, Rauchkammer, Schornstein, Dampf- und Sanddom
+      lathe(g, x.boiler, [[0.001, -0.6], [0.88, -0.6], [0.9, -0.5], [0.9, 4.75], [0.85, 4.85], [0.001, 4.85]], 18, 'z', 0, 2.1, 0);
+      lathe(g, x.boiler, [[0.34, 0], [0.3, 0.6], [0.36, 0.7], [0.001, 0.72]], 10, 'y', 0, 2.85, 4.0);
+      lathe(g, T.black, [[0.42, 0], [0.38, 0.3], [0.2, 0.45], [0.001, 0.48]], 12, 'y', 0, 2.88, 2.2);
+      lathe(g, T.black, [[0.36, 0], [0.32, 0.25], [0.15, 0.38], [0.001, 0.4]], 12, 'y', 0, 2.88, 1.0);
+      // Führerhaus + Tender mit Kohle
+      plate(g, T.paint, { top: [[0.45, 3.4], [-1.6, 3.4]], bot: [[0.45, 1.25], [-1.6, 1.25]], w: 1.35, c: 0.06 });
+      cbox(g, 2.9, 0.12, 2.3, T.paint, 0, 3.48, -0.55, 0, 0, 0, 0.04);
+      for (const sx of [-1, 1]) box(g, 0.04, 0.6, 0.7, V.glass, sx * 1.36, 2.8, -0.3);
+      plate(g, T.paint, { top: [[-1.75, 2.75], [-5.1, 2.75]], bot: [[-1.75, 1.25], [-5.1, 1.25]], w: 1.3, c: 0.05 });
+      cbox(g, 2.3, 0.35, 3.0, T.coal, 0, 2.85, -3.0, 0, 0, 0, 0.12);
+      for (const sx of [-1, 1]) for (const z of [-2.5, -4.3]) roadWheel(g, { body: T.black, mud: T.black }, 0.45, 0.12, sx * 0.78, 0.45, z, sx, 'steel', 10);
+      headlamp(g, 0, 2.95, 4.95, 0.12); headlamp(g, 0.8, 1.45, 5.15, 0.1); headlamp(g, -0.8, 1.45, 5.15, 0.1);
+      insignia(fac, g, 0.4, '+x', 1.32, 2.0, -3.4); insignia(fac, g, 0.4, '-x', -1.32, 2.0, -3.4);
     } else if (kind === 'wagon') {
-      railBase(g, M, 9, F);
-      box(g, 2.5, 2.4, 8.6, F.body, 0, 2.3, 0); box(g, 2.7, 0.15, 8.8, F.body, 0, 3.55, 0);
-      for (const s of [-1, 1]) box(g, 0.05, 1.8, 2.0, M.darkMetal, s * 1.27, 2.2, 0);
-      insignia(fac, g, 0.5, '+x', 1.27, 2.9, 2.8); insignia(fac, g, 0.5, '-x', -1.27, 2.9, 2.8);
+      railBase(g, T, V, 8.8);
+      add(g, tiltGeo(2.7, 2.1, 2.14, 8.4), T.planks, 0, 1.15, 0);
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 9; i++) box(g, 0.05, 2.1, 0.08, T.black, sx * 1.36, 2.2, -4.1 + i * 1.025);
+        box(g, 0.05, 0.08, 8.4, T.black, sx * 1.37, 1.6, 0); box(g, 0.05, 0.08, 8.4, T.black, sx * 1.37, 2.8, 0);
+        cbox(g, 0.06, 1.95, 1.8, T.planks, sx * 1.39, 2.2, 0, 0, 0, 0, 0.01);
+      }
+      add(g, tiltGeo(2.85, 0.04, 0.36, 8.6), T.roof, 0, 3.27, 0);
+      insignia(fac, g, 0.42, '+x', 1.43, 2.4, 2.5); insignia(fac, g, 0.42, '-x', -1.43, 2.4, 2.5);
     } else if (kind === 'flak') {
-      railBase(g, M, 9, F);
-      for (const s of [-1, 1]) box(g, 0.1, 1.1, 8.6, F.body, s * 1.25, 1.5, 0);
-      for (const z of [-4.3, 4.3]) box(g, 2.6, 1.1, 0.1, F.body, 0, 1.5, z);
-      box(g, 2.5, 0.1, 8.6, M.wood2, 0, 1.1, 0);
-      for (let i = 0; i < 6; i++) box(g, 0.5, 0.3, 0.7, x.canvasLight, (i % 2 ? 0.8 : -0.8), 2.15, -3.2 + i * 1.3);
-      turret = new THREE.Group(); turret.position.set(0, 1.3, 0.5); g.add(turret);
-      box(turret, 0.9, 0.5, 0.9, M.darkMetal, 0, 0.25, 0);
-      barrel = mkBarrel(turret, 0, 0.6, 0.2); barrel.rotation.x = -0.4;
-      const end = tube(barrel, 0.045, 2.4, 0.4);
-      muzzle = mkMuzzle(barrel, end + 0.1);
-      insignia(fac, g, 0.4, '+x', 1.31, 1.5, 0); insignia(fac, g, 0.4, '-x', -1.31, 1.5, 0);
+      railBase(g, T, V, 9);
+      plate(g, F.body, { top: [[4.5, 1.95], [-4.5, 1.95]], bot: [[4.5, 1.15], [-4.5, 1.15]], w: 1.35, lean: -0.12, c: 0.02 });
+      cbox(g, 2.6, 0.04, 8.6, F.dark, 0, 1.96, 0, 0, 0, 0, 0.01);
+      for (let i = 0; i < 6; i++) cbox(g, 0.5, 0.3, 0.7, V.wood, (i % 2 ? 0.85 : -0.85), 2.13, -3.2 + i * 1.3, 0, 0, 0, 0.03);
+      turret = new THREE.Group(); turret.position.set(0, 1.98, 0.5); g.add(turret);
+      lathe(turret, F.body, [[0.6, 0], [0.55, 0.25], [0.001, 0.27]], 14, 'y', 0, 0, 0);
+      for (const sx of [-1, 1]) { cbox(turret, 0.06, 0.6, 0.6, F.body, sx * 0.2, 0.5, 0, 0, 0, 0, 0.015); box(turret, 0.3, 0.05, 0.3, V.leather, sx * 0.55, 0.5, -0.3); }
+      cbox(turret, 1.3, 0.65, 0.03, F.body, 0, 0.75, 0.6, -0.1, 0, 0, 0.01);
+      barrel = new THREE.Group(); barrel.position.set(0, 0.75, 0.1); barrel.rotation.x = -0.4; turret.add(barrel);
+      cbox(barrel, 0.2, 0.26, 0.95, F.body, 0, 0, -0.05, 0, 0, 0, 0.03);
+      cbox(barrel, 0.12, 0.3, 0.3, V.brass, 0, 0.27, -0.2, 0, 0, 0, 0.01);
+      const end = gun(barrel, F.barrel, { len: 2.1, r: 0.036, rb: 0.055, brake: 'us' }, 0.35);
+      muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, end + 0.05); barrel.add(muzzle);
+      insignia(fac, g, 0.4, '+x', 1.47, 1.55, -2.2); insignia(fac, g, 0.4, '-x', -1.47, 1.55, -2.2);
       h = 3;
-    } else { // Panzerwagen
-      railBase(g, M, 9, F);
-      add(g, profGeo([[-4.4, 1.1], [-4.4, 2.8], [-3.7, 3.3], [3.7, 3.3], [4.4, 2.8], [4.4, 1.1]], 2.7), F.body, 0, 0, 0);
-      for (const s of [-1, 1]) for (const z of [-2.6, 2.6]) box(g, 0.1, 0.35, 0.8, M.darkMetal, s * 1.35, 2.5, z); // MG-Scharten
-      turret = new THREE.Group(); turret.position.set(0, 3.3, 1.2); g.add(turret);
-      dome(turret, F.body, 1.0, 0.55, 1.1, 0, 0.1, 0, 12);
-      barrel = mkBarrel(turret, 0, 0.2, 1.0);
-      const end = tube(barrel, 0.06, 2.6, 0, { brake: fac === 'DE' });
-      muzzle = mkMuzzle(barrel, end + 0.1);
-      insignia(fac, g, 0.55, '+x', 1.36, 2.4, -0.5); insignia(fac, g, 0.55, '-x', -1.36, 2.4, -0.5);
-      insignia(fac, turret, 0.35, '+x', 1.0, 0.1, -0.1);
+    } else { // Panzerwagen mit Panzerturm
+      railBase(g, T, V, 9);
+      plate(g, F.body, { top: [[4.5, 2.4], [3.8, 3.2], [-3.8, 3.2], [-4.5, 2.4]], bot: [[4.5, 1.15], [-4.5, 1.15]], w: 1.2, mid: [0.35, 0.18], wt: 1.05, c: 0.03 });
+      for (const sx of [-1, 1]) for (const z of [-2.6, 2.6]) { cbox(g, 0.1, 0.32, 0.6, F.dark, sx * 1.33, 2.45, z, 0, 0, 0, 0.02); lathe(g, V.iron, [[0.001, -0.05], [0.08, -0.02], [0.08, 0.05]], 8, 'x', sx * 1.4, 2.45, z); }
+      for (const sx of [-1, 1]) cbox(g, 0.04, 0.5, 8.0, F.mud, sx * 1.4, 1.2, 0, 0, 0, 0, 0.01);
+      hatchRound(g, F, 0.3, 0, 3.2, -2.6);
+      antennaW(g, 0.8, 3.2, -3.4, 2.2);
+      turret = new THREE.Group(); turret.position.set(0, 3.2, 1.4); g.add(turret);
+      if (fac === 'SU') {
+        cast(turret, F.body, { w: 1.0, zf: 1.0, zr: 1.15, h: 0.7, n: 2.8, v: 3.2, taper: 0.2, leanF: 0.2, seg: 22, rings: 5, flat: 0.3 }, 0, 0.04, 0);
+        cupola(turret, F, 0.28, 0.2, -0.4, 0.7, -0.4, 'su');
+      } else {
+        plate(turret, F.body, { top: [[0.95, 0.6], [0.85, 0.72], [-1.0, 0.72]], bot: [[0.95, 0], [-1.0, 0]], w: [[0.95, 0.66], [0.5, 0.92], [-1.0, 0.88]], lean: 0.26, c: 0.04 });
+        cupola(turret, F, 0.3, 0.22, 0, 0.7, -0.7, 'de');
+      }
+      barrel = new THREE.Group(); barrel.position.set(0, 0.35, fac === 'SU' ? 1.0 : 0.95); turret.add(barrel);
+      cbox(barrel, 0.6, 0.45, 0.25, F.body, 0, 0, 0, 0, 0, 0, 0.08);
+      const end = gun(barrel, F.barrel, { len: 3.0, r: 0.052, rb: 0.08, brake: fac === 'DE' ? 'de2' : 'ring' }, 0.2);
+      muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, end + 0.05); barrel.add(muzzle);
+      insignia(fac, g, 0.5, '+x', 1.32, 1.7, -0.6); insignia(fac, g, 0.5, '-x', -1.32, 1.7, -0.6);
       h = 4.1;
     }
-    g.add(muzzle);
-    return { root: g, turret, barrel, muzzle, height: h };
+    if (!muzzle.parent) g.add(muzzle);
+    const r = { root: g, turret, barrel, muzzle, height: h };
+    return finishV(r, F, ctx);
   };
 }
 const TRAIN_MODELS = {};

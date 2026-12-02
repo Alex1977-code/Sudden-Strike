@@ -70,7 +70,7 @@ import { Support } from './support.js';
 import { ABILITIES } from './abilities.js';
 import { UNIT_TYPES } from './unitTypes.js';
 import { bridgeDecor, setBuildingDamage, buildingFxPoint, buildingClass } from './models.js';
-import { rand, clamp, srand, srandom } from '../engine/util.js';
+import { vrand as rand, vrandom, clamp, srand, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 import { batchHouses } from './housebatch.js'; // V3-R2: Gebäude je Viertel zusammenführen
 
 export const TEAMS = ['UA', 'RU'];
@@ -407,8 +407,8 @@ export class Game {
       if (this.time < u.smokeUntil && this.effects.smoke) {
         const s2 = u.damageStage || 1, m = this.effects.mul ?? 1;
         for (let i = 0; i < s2; i++) {
-          if (Math.random() > 0.7 * m) continue;
-          const p = buildingFxPoint(u.root, s2 >= 2 && Math.random() < 0.5 ? 'roof' : 'win'), g = s2 >= 2 ? 0.1 : 0.32;
+          if (vrandom() > 0.7 * m) continue;
+          const p = buildingFxPoint(u.root, s2 >= 2 && vrandom() < 0.5 ? 'roof' : 'win'), g = s2 >= 2 ? 0.1 : 0.32;
           this.effects.smoke.emit(p.x + rand(-0.3, 0.3), p.y, p.z + rand(-0.3, 0.3), rand(-0.2, 0.2), rand(1.6, 3), rand(-0.2, 0.2), rand(1.2, 2.0) * (0.6 + 0.3 * s2), rand(3.5, 6), g, g, g, s2 >= 2 ? 0.7 : 0.5, { grow: 1.4, drag: 0.4, fadeIn: 0.1 });
         }
       }

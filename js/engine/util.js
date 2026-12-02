@@ -50,17 +50,22 @@ export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 // den Seed und schalten den Strom nur während Laden/Simulationsschritt/Spielerkommando ein (SIM_RNG.on). Außerhalb (Menü,
 // Online-Client, Editor-Vorschau, Optik-Methoden) liefert srandom() den nativen Zufall – so verschieben Optik, Caches,
 // Qualitätsstufe oder Vorgeschichte der Seite den Strom nie. Zugriff in Missionen: g.rng().
-export const SIM_RNG = { s: 0x2545f491, on: false, n: 0 };
+export const SIM_RNG = { s: 0x2545f491, on: false, n: 0, hook: null };
 const _native = Math.random;
 export function srandom() {
   if (!SIM_RNG.on) return _native();
   SIM_RNG.n++;
+  if (SIM_RNG.hook) SIM_RNG.hook(); // Prüfwerkzeuge (Aufrufspur)
   let a = (SIM_RNG.s = (SIM_RNG.s + 0x6d2b79f5) >>> 0);
   a = Math.imul(a ^ (a >>> 15), a | 1);
   a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
   return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
 }
 export const srand = (a = 0, b = 1) => a + srandom() * (b - a);
+// Optik-Zufall in Sim-Dateien (Funken, Rauch, Leuchtspur-Streuung, Wrackteile …): immer nativ, auch während der Simulation –
+// verbraucht weder Sim- noch Altstrom (savegame.js) und taucht in der Altstrom-Prüfung (rec.audit) nicht auf.
+export const vrandom = () => _native();
+export const vrand = (a = 0, b = 1) => a + _native() * (b - a);
 export const spick = (arr) => arr[Math.floor(srandom() * arr.length)];
 // Fisher-Yates mit Sim-Zufall (statt sort(() => Math.random() - 0.5))
 export function sshuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(srandom() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; }

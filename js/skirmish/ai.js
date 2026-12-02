@@ -565,7 +565,8 @@ export class AICommander {
       // Epochen-Bauarten des Pioniers (ohne selbst gegrabene Schützenlöcher)
       const kinds = buildKindsFor(e.type).filter((k) => !UNIT_TYPES[k]?.build?.selfDig);
       const bs = base.filter((k) => kinds.includes(k)), ex = kinds.filter((k) => !base.includes(k)), order = [];
-      for (let i = 0; i < Math.max(bs.length, ex.length); i++) { if (bs[i]) order.push(bs[i]); if (ex[i]) order.push(ex[i]); } // Basis und Epoche abwechselnd
+      if (ex.length && (e.type.era || 'modern') !== 'modern') order.push(...ex); // V3-R3: WK2/Afghanistan – nur Bauten der Epoche (keine modernen Basisbauten)
+      else for (let i = 0; i < Math.max(bs.length, ex.length); i++) { if (bs[i]) order.push(bs[i]); if (ex[i]) order.push(ex[i]); } // Basis und Epoche abwechselnd
       for (const k of order) if (cost[k] === undefined) cost[k] = UNIT_TYPES[k]?.build?.cost ?? 2;
       // Gehaltene Punkte befestigen
       if (built < 10 && es) {

@@ -1,7 +1,7 @@
 // Prozedurales Gelände: Höhenfeld, Wasser, Straßen, Felder, Wälder, Dörfer
 import * as THREE from 'three';
 import { Noise2D, mulberry32, smoothstep, clamp, lerp, distToPolyline, distToSegment, pointInPoly } from './util.js';
-import { applyFow, fowUniforms, FOW_NOISE_GLSL } from './fow.js';
+import { applyFow, fowUniforms, FOW_NOISE_GLSL, FOW_GRADE_GLSL } from './fow.js';
 import { expandSettlements } from './settlement.js';
 
 const PALETTES = {
@@ -826,14 +826,13 @@ export class Terrain {
     group.add(mesh);
     const disposables = [tex, mat];
 
-    // Umgebungsboden außerhalb der Karte
-    const outerCol = new THREE.Color().setRGB(...(this.season === 'winter' ? [0.70, 0.73, 0.79] : this.pal.dry), THREE.SRGBColorSpace).multiplyScalar(0.55);
-    const outerMat = new THREE.MeshStandardMaterial({ color: outerCol, roughness: 1 });
-    const outer = new THREE.Mesh(new THREE.RingGeometry(this.size * 0.7, this.size * 6, 48, 1), outerMat);
-    outer.rotation.x = -Math.PI / 2;
-    outer.position.y = (this.def.baseHeight ?? 3) - 3.5;
-    if (!this.def.outerSea) group.add(outer);
-    disposables.push(outerMat);
+    // Umgebungsboden außerhalb der Karte (V4-FOG: Fortsetzung des Randgeländes statt einfarbiger Scheibe)
+    const outerY = (this.def.baseHeight ?? 3) - 3.5;
+    if (!this.def.outerSea) {
+      const outer = this._buildApron(tex);
+      group.add(outer);
+      disposables.push(outer.material);
+    }
 
     if (this.hasWater || this.def.outerSea) {
       const water = this._buildWater();
@@ -848,7 +847,7 @@ export class Terrain {
     }
     // Randschürze: verdeckt bei hohem Relief den Spalt zwischen Kartenrand und Umgebungsboden
     if (this.modernRelief && !this.def.outerSea) {
-      const sk = this._buildSkirt(outer.position.y - 1);
+      const sk = this._buildSkirt(outerY - 1);
       group.add(sk); disposables.push(sk.material);
     }
     const tt = performance.now();
@@ -1666,6 +1665,69 @@ export class Terrain {
     return g;
   }
 
+  // V4-FOG: Umgebungsgelände außerhalb der Karte. Ringe vom Kartenrand nach außen: Höhe und Farbe setzen den Rand fort
+  // (Farben aus der Gelände-Farbkarte), flachen nach außen ab, werden ruhiger und dunkler; der Nebel des Krieges dunkelt
+  // es wie unerkundetes Gelände ab und der Dunst lässt es in den Horizont auslaufen (keine helle Scheibe am Kartenrand).
+  _buildApron(tex) {
+    const half = this.half, size = this.size, per = 48, N = per * 4;
+    const RINGS = [0, 8, 24, 55, 110, 220, 450, 900, 1800, size * 6];
+    const img = tex.image, R = img.width, D = img.data;
+    const texCol = (x, z) => {
+      const ci = clamp(Math.round(((x + half) / size) * (R - 1)), 2, R - 3), cj = clamp(Math.round(((z + half) / size) * (R - 1)), 2, R - 3);
+      let r = 0, g = 0, b = 0;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const o = ((cj + dj) * R + ci + di) * 4; r += D[o]; g += D[o + 1]; b += D[o + 2]; }
+      return [r / 6375, g / 6375, b / 6375];
+    };
+    const P = [];
+    for (let e = 0; e < 4; e++) for (let i = 0; i < per; i++) {
+      const t = -half + (i / per) * size;
+      P.push(e === 0 ? [t, -half] : e === 1 ? [half, t] : e === 2 ? [-t, half] : [-half, -t]);
+    }
+    const he = [], ce = [], avg = [0, 0, 0];
+    for (const [x, z] of P) {
+      const ix = clamp(x, -half + 0.6, half - 0.6), iz = clamp(z, -half + 0.6, half - 0.6);
+      he.push(this.height(ix, iz));
+      const c = texCol(clamp(x, -half + 5, half - 5), clamp(z, -half + 5, half - 5));
+      ce.push(c); avg[0] += c[0] / N; avg[1] += c[1] / N; avg[2] += c[2] / N;
+    }
+    const sorted = [...he].sort((a, b) => a - b);
+    let hf = sorted[Math.floor(N * 0.4)] - 1.5;
+    if (this.hasWater) hf = Math.max(hf, this.seaLevel + 0.6);
+    const pos = new Float32Array(N * RINGS.length * 3), col = new Float32Array(N * RINGS.length * 3), c3 = new THREE.Color();
+    for (let k = 0; k < RINGS.length; k++) {
+      const d = RINGS[k], w = smoothstep(0, 150, d), amp = 5 * smoothstep(20, 400, d), cw = smoothstep(0, 90, d), dk = lerp(0.95, 0.6, smoothstep(0, 700, d));
+      for (let i = 0; i < N; i++) {
+        const [x0, z0] = P[i], l = Math.hypot(x0, z0) || 1;
+        const ix = clamp(x0, -half + 0.6, half - 0.6), iz = clamp(z0, -half + 0.6, half - 0.6);
+        const x = k === 0 ? ix : x0 + (x0 / l) * d, z = k === 0 ? iz : z0 + (z0 / l) * d;
+        const y = k === 0 ? he[i] - 0.25 : lerp(he[i], hf, w) + this.noise.fbm(x / 160 + 40, z / 160 - 70, 3) * amp;
+        const o = (k * N + i) * 3;
+        pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+        const c = ce[i];
+        c3.setRGB(lerp(c[0], avg[0], cw) * dk, lerp(c[1], avg[1], cw) * dk, lerp(c[2], avg[2], cw) * dk, THREE.SRGBColorSpace);
+        col[o] = c3.r; col[o + 1] = c3.g; col[o + 2] = c3.b;
+      }
+    }
+    const idx = [];
+    for (let k = 0; k < RINGS.length - 1; k++) for (let i = 0; i < N; i++) {
+      const a = k * N + i, b = k * N + ((i + 1) % N), c = (k + 1) * N + i, dd = (k + 1) * N + ((i + 1) % N);
+      idx.push(a, b, c, b, dd, c);
+    }
+    // Wicklung prüfen (Normalen nach oben)
+    const ax = pos[3] - pos[0], az = pos[5] - pos[2], bx = pos[N * 3] - pos[0], bz = pos[N * 3 + 2] - pos[2];
+    if (az * bx - ax * bz < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mat = applyFow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
+    const m = new THREE.Mesh(geo, mat);
+    m.name = 'apron';
+    m.receiveShadow = true;
+    return m;
+  }
+
   // Randschürze (senkrechte Wand vom Kartenrand bis unter den Umgebungsboden)
   _buildSkirt(bottom) {
     const n = Math.round(this.size / 4), half = this.half, pos = [], nrm = [];
@@ -1725,7 +1787,7 @@ export class Terrain {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed,1.0)).xyz;');
-      shader.fragmentShader = shader.fragmentShader
+      shader.fragmentShader = '#define FOW_GRADE\n' + shader.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vW; uniform float uTime; uniform sampler2D uFowTex; uniform float uFowSize; uniform float uFowEnabled;
           uniform sampler2D uWaterDepth; uniform float uWaterSize; uniform float uWaterN; uniform float uWaterOuter;
@@ -1754,13 +1816,14 @@ export class Terrain {
             diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, wFoam);
             diffuseColor.a = clamp(mix(0.5, 0.94, smoothstep(0.0, 3.0, dep)) + wFoam * 0.5, 0.0, 1.0);
           }
+          float fowK = 1.0;
           if (uFowEnabled > 0.5) {
             vec2 fuv = (vW.xz + uFowSize * 0.5) / uFowSize;
-            float inside = step(0.0, fuv.x) * step(fuv.x, 1.0) * step(0.0, fuv.y) * step(fuv.y, 1.0);
-            float fv = mix(0.5, texture2D(uFowTex, clamp(fuv, 0.0, 1.0)).r, inside);
-            diffuseColor.rgb *= mix(0.25, 1.0, fv);
-            wFoam *= fv;
+            float od = max(max(-fuv.x, fuv.x - 1.0), max(-fuv.y, fuv.y - 1.0)) * uFowSize;
+            fowK = texture2D(uFowTex, clamp(fuv, 0.0, 1.0)).r * (1.0 - smoothstep(0.0, 36.0, od));
+            wFoam *= mix(0.35, 1.0, fowK);
           }`)
+        .replace('#include <fog_fragment>', FOW_GRADE_GLSL + '\n#include <fog_fragment>')
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, 0.75, wFoam);
           roughnessFactor = mix(roughnessFactor, 0.6, uWNight); // Nacht: Mond-/Effektlicht nicht als weisser Fleck spiegeln`)
@@ -1779,7 +1842,7 @@ export class Terrain {
             normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
           }`);
     };
-    mat.customProgramCacheKey = () => 'water3';
+    mat.customProgramCacheKey = () => 'water4';
     this.waterNightU = wu.uWNight;
     const water = new THREE.Mesh(geo, mat);
     water.position.y = this.seaLevel;
@@ -1856,7 +1919,7 @@ export class Terrain {
       }
       groups.push({ hi, lo, M, Cc, P, n, cells });
     }
-    this._lod = { groups, d2: lodDist > 0 ? lodDist * lodDist : -1, lx: 1e9, ly: 1e9, lz: 1e9, q: new THREE.Quaternion(), sk: '' };
+    this._lod = PERF_LEGACY && lodDist <= 0 ? null : { groups, d2: lodDist > 0 ? lodDist * lodDist : -1, lx: 1e9, ly: 1e9, lz: 1e9, q: new THREE.Quaternion(), sk: '' };
     this.treeMeshes = g;
     return g;
   }
@@ -1880,7 +1943,7 @@ export class Terrain {
       let nh = 0, nl = 0;
       for (const C of G.cells) {
         _trS.center.copy(C.c); _trS.radius = C.r;
-        if (!_trFr.intersectsSphere(_trS) && !(sfr && sfr.intersectsSphere(_trS))) continue;
+        if (!PERF_LEGACY && !_trFr.intersectsSphere(_trS) && !(sfr && sfr.intersectsSphere(_trS))) continue;
         for (const i of C.idx) {
           const dx = P[i * 3] - c.x, dy = P[i * 3 + 1] - c.y, dz = P[i * 3 + 2] - c.z;
           const near = hm !== null && dx * dx + dy * dy + dz * dz < L.d2;
@@ -2055,6 +2118,7 @@ export class Terrain {
 // =====================================================================
 // Qualitätsstufen
 const TREE_CELL = 48; // V3-R2: Zellgröße für das Sichtkegel-Culling der Bäume
+const PERF_LEGACY = typeof location !== 'undefined' && /[?&]perf=legacy\b/.test(location.search || ''); // Vergleichsmessung ohne V3-R2
 const _trFr = new THREE.Frustum(), _trM = new THREE.Matrix4(), _trS = new THREE.Sphere();
 const QUALITY = {
   low: { seg: 2.5, tex: 1024, aniso: 2, cover: 0, bushes: 0, stones: 0, rocks: 50, bump: false, treeDetail: 0, treeLod: 0 },

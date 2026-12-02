@@ -1,6 +1,8 @@
 // Prozedurale 3D-Modelle für alle Einheiten und Gebäude
 import * as THREE from 'three';
 import { applyFow } from '../engine/fow.js';
+import { VK, vkSetQuality } from './models/vehicles_kit.js'; // V4-VEH-A: Fahrzeug-Baukasten (MODEL_KIT.vk)
+import { buildSoldier, setInfantryKit } from './models/infantry.js'; // V4-INF: Soldaten-Baukasten
 
 const M = {};
 let _matsReady = false;
@@ -263,7 +265,11 @@ function flushMerged(parent, merger, material, shadow = true) {
 // Putz, Dach …) wird nur auf den Teilen gezeigt, die sie ursprünglich hatten (Gewicht pro Vertex).
 // Ergebnis: 1–2 Draw Calls je Transform-Knoten statt einem pro Teil, bei gleicher Optik.
 const _uberMats = new Map();
-function isFowMat(m) { try { return m.customProgramCacheKey() === 'fow'; } catch { return false; } }
+// V3-R2: Schlüssel des einfachen Nebel-Materials aus fow.js ermitteln (statt fest 'fow' – fow.js nutzt inzwischen 'fow2');
+// sonst greift das Sammelmaterial nicht mehr und jedes Teil wird ein eigener Draw Call
+let _fowKey = null;
+function fowKey() { if (_fowKey === null) { try { const d = applyFow(new THREE.MeshStandardMaterial()); _fowKey = d.customProgramCacheKey(); d.dispose(); } catch { _fowKey = 'fow'; } } return _fowKey; }
+function isFowMat(m) { try { return m.customProgramCacheKey() === fowKey(); } catch { return false; } }
 function uberEligible(m) {
   return !!m && m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.transparent && !m.flatShading && m.visible &&
     m.side === THREE.FrontSide && m.opacity === 1 && !m.vertexColors && !m.normalMap && !m.bumpMap && !m.roughnessMap &&
@@ -287,13 +293,22 @@ function patchUber(s) {
       #endif
       diffuseColor.rgb *= vUbCol;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vUbRMT.x;')
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vUbRMT.y;');
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vUbRMT.y;')
+    .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP_TANGENTSPACE
+        vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+        mapN.xy *= normalScale * vUbRMT.z;
+        normal = normalize( tbn * mapN );
+      #else
+        #include <normal_fragment_maps>
+      #endif`);
 }
 function uberMat(map, fow) {
   const key = (map ? map.uuid : '-') + (fow ? 'f' : '');
   let m = _uberMats.get(key);
   if (m) return m;
   m = new THREE.MeshStandardMaterial({ map: map || null, roughness: 1, metalness: 0 });
+  // V4-VEH-A: Detail-Normal-Map des Fahrzeuglacks/der Kette (map.userData.vkNormal), nur auf texturierten Teilen (vUbRMT.z)
+  if (map && map.userData.vkNormal) { m.normalMap = map.userData.vkNormal; const ns = map.userData.vkNormalScale ?? 0.6; m.normalScale.set(ns, ns); }
   if (fow) applyFow(m);
   const fowCompile = fow ? m.onBeforeCompile : null;
   // Nebel-Patch zuerst (hängt sich hinter <map_fragment>), danach das Sammelmaterial (ersetzt <map_fragment>)
@@ -866,81 +881,27 @@ function recoveryVehicle(side) {
 }
 
 // ---------------- Infanterie ----------------
-function soldier(side, weapon = 'rifle') {
-  const g = new THREE.Group();
-  const uni = side === 'UA' ? M.uniformUA : M.uniformRU;
-  const vest = side === 'UA' ? M.vestUA : M.vest;
-  const body = new THREE.Group(); g.add(body);
-  // Beine: Hüftgelenk als Drehpunkt (unit.animate rotiert legs[i] um x)
-  const mkLeg = (x) => {
-    const l = new THREE.Group(); l.position.set(x, 0.92, 0); body.add(l);
-    box(l, 0.21, 0.46, 0.25, uni, 0, -0.23, 0);
-    box(l, 0.18, 0.42, 0.21, uni, 0, -0.63, 0.01);
-    box(l, 0.2, 0.15, 0.36, M.rubber, 0, -0.86, 0.06);
-    return l;
-  };
-  const legL = mkLeg(-0.15), legR = mkLeg(0.15);
-  box(body, 0.5, 0.62, 0.3, uni, 0, 1.28, 0); // Torso
-  box(body, 0.56, 0.44, 0.36, vest, 0, 1.34, 0.01); // Plattenträger
-  box(body, 0.38, 0.5, 0.22, M.pack, 0, 1.36, -0.28); // Rucksack
-  add(body, sphG(0.14, 10, 8), M.skin, 0, 1.72, 0.01); // Kopf
-  box(body, 0.25, 0.06, 0.05, M.optic, 0, 1.74, 0.13); // Schutzbrille
-  const helm = add(body, sphG(0.2, 10, 6), side === 'UA' ? M.uniformUA : M.helmet, 0, 1.8, 0); helm.scale.set(1, 0.72, 1.1); // Helm mit Bezug
-  // Arme: Schulter -> Ellbogen -> Hand, in Anschlag
-  const mkArm = (x, shoulderRx, elbowRx, ry) => {
-    const a = new THREE.Group(); a.position.set(x, 1.5, 0.02); a.rotation.set(shoulderRx, ry, 0); body.add(a);
-    box(a, 0.14, 0.34, 0.14, uni, 0, -0.17, 0);
-    const e = new THREE.Group(); e.position.y = -0.34; e.rotation.x = elbowRx; a.add(e);
-    box(e, 0.12, 0.3, 0.12, uni, 0, -0.15, 0);
-    box(e, 0.11, 0.1, 0.12, M.rubber, 0, -0.33, 0);
-    return a;
-  };
-  const armR = mkArm(0.33, -0.9, -0.9, 0);
-  mkArm(-0.33, -1.0, -0.5, 0.55);
-  if (side === 'UA') box(body, 0.16, 0.08, 0.16, M.iffUA, 0.38, 1.6, 0.02); // Armbinde
-  const gun = new THREE.Group(); gun.position.set(0.2, 1.38, 0.3); body.add(gun);
-  if (weapon === 'javelin') {
-    gun.position.set(0.18, 1.58, 0.0);
-    cyl(gun, 0.1, 0.1, 1.2, M.sand, 0, 0, 0.15, Math.PI / 2, 0, 0, 8);
-    box(gun, 0.3, 0.28, 0.4, M.darkMetal, -0.05, 0.2, 0.0); // Kommandostartgerät
-    box(gun, 0.12, 0.1, 0.12, M.optic, -0.05, 0.38, 0.1);
-    cyl(gun, 0.12, 0.12, 0.08, M.darkMetal, 0, 0, 0.78, Math.PI / 2, 0, 0, 8);
-  } else if (weapon === 'rpg') {
-    gun.position.set(0.18, 1.58, 0.0);
-    cyl(gun, 0.07, 0.07, 1.0, M.camoRU, 0, 0, 0.1, Math.PI / 2, 0, 0, 8);
-    cyl(gun, 0.13, 0.07, 0.3, M.darkMetal, 0, 0, -0.5, Math.PI / 2, 0, 0, 8); // Auspuffkonus
-    add(gun, sphG(0.13, 8, 6), M.sand, 0, 0, 0.72).scale.set(1, 1, 1.5); // Gefechtskopf
-    box(gun, 0.05, 0.15, 0.08, M.darkMetal, 0, -0.14, 0.1); // Griff
-  } else if (weapon === 'sniper') {
-    box(gun, 0.07, 0.1, 0.9, M.darkMetal, 0, 0, 0.1); // Schaft/Gehäuse
-    cyl(gun, 0.025, 0.03, 0.9, M.gunMetal, 0, 0.0, 0.9, Math.PI / 2, 0, 0, 6); // langer Lauf
-    cyl(gun, 0.05, 0.05, 0.4, M.darkMetal, 0, 0.1, 0.15, Math.PI / 2, 0, 0, 6); // Zielfernrohr
-    box(gun, 0.03, 0.2, 0.03, M.darkMetal, 0.04, -0.12, 0.7, 0.3, 0, 0); // Zweibein
-  } else if (weapon === 'tablet') {
-    box(gun, 0.4, 0.04, 0.3, M.darkMetal, 0, -0.05, 0.05, 0.4, 0, 0);
-    box(gun, 0.34, 0.01, 0.24, M.optic, 0, -0.03, 0.05, 0.4, 0, 0);
-    cyl(gun, 0.015, 0.015, 0.5, M.darkMetal, 0.2, 0.2, -0.1, 0, 0, 0, 4);
-    box(gun, 0.12, 0.08, 0.2, M.rubber, -0.3, -0.1, 0.0); // Fernsteuerung
-  } else { // Sturmgewehr
-    box(gun, 0.07, 0.12, 0.6, M.gunMetal, 0, 0, 0.2); // Gehäuse/Handschutz
-    cyl(gun, 0.018, 0.02, 0.4, M.gunMetal, 0, 0.02, 0.7, Math.PI / 2, 0, 0, 5); // Lauf
-    box(gun, 0.06, 0.1, 0.3, M.rubber, 0, -0.03, -0.25); // Schaft
-    box(gun, 0.05, 0.2, 0.08, M.rubber, 0, -0.14, 0.12, 0.2, 0, 0); // Magazin
-    box(gun, 0.05, 0.05, 0.14, M.optic, 0, 0.09, 0.2); // Visier
+// V4-INF: realistische Soldaten aus dem gemeinsamen Baukasten (js/game/models/infantry.js); Rückgabe-Schnittstelle unverändert
+// (root, muzzle, height, body, legs). type/quality optional (Epochen-Module rufen soldier(side, weapon) auf).
+function soldier(side, weapon = 'rifle', type = null, quality = 'high') {
+  const ru = side !== 'UA';
+  const ws = (type && type.weapons) || [];
+  const role = {};
+  let w = null, helmet;
+  switch (weapon) {
+    case 'javelin': w = ws.includes('stinger') ? 'stinger' : ws.includes('igla') ? 'igla' : ws.includes('kornet') ? 'kornet' : 'javelin'; break;
+    case 'rpg': w = 'rpg7'; break;
+    case 'sniper': w = 'sniper'; break;
+    case 'tablet': w = 'tablet'; role.slungRifle = true; break;
+    case 'engineer': role.engineer = true; break;
+    case 'medic': role.medic = true; break;
+    default:
+      if (/^mg/.test(ws[0] || '')) w = ru ? 'pkm' : 'mg4';
+      else if (ws[0] === 'pistol' && !(type && (type.observer || type.medic))) { w = 'pistol'; helmet = 'tanker'; }
   }
-  if (weapon === 'engineer') { // großer Werkzeug-/Baustoffrucksack, Spaten, gelbe Weste
-    box(body, 0.5, 0.45, 0.32, M.sand, 0, 1.28, -0.44);
-    box(body, 0.06, 0.7, 0.04, M.wood2, 0.18, 1.3, -0.64);
-    box(body, 0.22, 0.2, 0.03, M.darkMetal, 0.18, 0.9, -0.64);
-    box(body, 0.58, 0.14, 0.38, M.iffUA, 0, 1.52, 0.01);
-  } else if (weapon === 'medic') { // weißer Rucksack mit rotem Kreuz
-    box(body, 0.46, 0.5, 0.3, M.white, 0, 1.34, -0.42);
-    box(body, 0.34, 0.09, 0.02, M.redLight, 0, 1.4, -0.58); box(body, 0.09, 0.34, 0.02, M.redLight, 0, 1.4, -0.58);
-    box(body, 0.32, 0.12, 0.02, M.white, 0, 1.78, 0.0);
-  }
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 0.8); gun.add(muzzle);
-  g.scale.setScalar(1.45);
-  return { root: g, turret: null, barrel: null, muzzle, height: 2.9, body, legs: [legL, legR], arm: armR };
+  if (type && type.officer) { role.officer = true; role.binoc = true; helmet = 'patrol'; }
+  else if (type && type.observer) role.binoc = true;
+  return buildSoldier({ look: ru ? 'RU' : 'UA', weapon: w || undefined, helmet, role, quality });
 }
 
 // ---------------- Luftfahrzeuge ----------------
@@ -2599,13 +2560,16 @@ const TURRET_SKIP = new Set(['leopard', 't72', 't90', 'bradley', 'bmp', 'gepard'
 const MODEL_REGISTRY = {};
 export function registerModel(name, fn) { MODEL_REGISTRY[name] = fn; }
 /** Bau-Helfer für Epochen-Module (gleiche Funktionen wie intern verwendet). */
+setInfantryKit({ uberMat }); // V4-INF: Sammelmaterial für die Soldaten-Meshes
 export const MODEL_KIT = {
   THREE, get M() { initMats(); return M; }, add, box, cyl, boxG, cylG, sphG, hullGeo, wheel, antenna, headlights, trackSet,
   camoTexture, iff, addBlob, truckBase, soldier, tank, ifv, quad, fixedWing, helicopter,
+  get vk() { return VK; }, // V4-VEH-A: neuer Fahrzeug-Baukasten (js/game/models/vehicles_kit.js)
 };
 
 export function buildModel(type, side, season, quality) {
   initMats();
+  vkSetQuality(quality); // V4-VEH-A: Detailstufe des Fahrzeug-Baukastens
   let r;
   if (MODEL_REGISTRY[type.model]) {
     r = MODEL_REGISTRY[type.model](side, type, { ...MODEL_KIT, M, season, quality });
@@ -2628,7 +2592,7 @@ export function buildModel(type, side, season, quality) {
     case 'pickup': r = pickup(side); break;
     case 'truck': r = cargoTruck(side); break;
     case 'recovery': r = recoveryVehicle(side); break;
-    case 'soldier': r = soldier(side, type.weaponModel || 'rifle'); break;
+    case 'soldier': r = soldier(side, type.weaponModel || 'rifle', type, quality); break;
     case 'quad': r = quad(side, type.modelSize || 1, false); break;
     case 'reconquad': r = quad(side, type.modelSize || 1.6, true); break;
     case 'shahed': case 'lancet': case 'orlan': case 'recon_wing': r = fixedWing(side, type.model); break;
@@ -2642,14 +2606,19 @@ export function buildModel(type, side, season, quality) {
   }
   // Winter-Tarnung
   if (season === 'winter' && side === 'UA') r.root.traverse((o) => { if (o.material === M.camoUA) o.material = M.camoWinter; });
+  if (season === 'winter' && side === 'UA' && r.root.userData.vehicleKit) VK.winterize(r.root);
+  // V4-VEH-A: Fernform (LOD) für Baukasten-Fahrzeuge – gleiche Knoten (turret/barrel/muzzle …), ≤ ~600 Dreiecke
+  const vkq = r.root.userData.vehicleKit ? `|q${quality || 'high'}` : '';
+  if (r.root.userData.vehicleKit && quality !== 'lod') r.root.userData.lod = () => buildModel(type, side, season, 'lod');
   // Statische Teile je Transform-Knoten zusammenführen (Geometrie je Typ/Seite/Saison gecacht)
   // V3-R2: Infanterie auf „low“ (Handy): Beine/Arm werden mit dem Körper zusammengeführt (1–2 statt ~5 Draw Calls je Soldat,
   // ohne Schrittanimation; Haltungen/Fallen über den Körper bleiben)
-  const lowInf = quality === 'low' && (type.infantry || type.model === 'soldier');
+  const legacy = typeof location !== 'undefined' && /[?&]perf=legacy\b/.test(location.search || ''); // Vergleichsmessung ohne V3-R2
+  const lowInf = !legacy && quality === 'low' && (type.infantry || type.model === 'soldier');
   const keep = [r.turret, r.barrel, r.muzzle, r.body, lowInf ? null : r.arm, r.radar, r.radar2, r.hull, r.deck, r.sway, r.balloon, r.flag, ...(lowInf ? [] : r.legs || []), ...(r.rotors || [])];
-  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}`);
+  optimize(r.root, keep, `${type.model}|${side}|${season === 'winter' && side === 'UA' ? 'w' : ''}|${type.weaponModel || ''}|${type.modelSize || ''}|${type.spanLen || ''}${lowInf ? '|lo' : ''}${vkq}`);
   // Infanterie wirft auf low/medium keinen Echtzeit-Schatten (Kontaktschatten reicht) – V3-R2: alle Epochen (type.infantry)
-  if ((type.model === 'soldier' || type.infantry) && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  if ((type.model === 'soldier' || (type.infantry && !legacy)) && (quality === 'low' || quality === 'medium')) r.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   // Kontaktschatten für Boden-Einheiten und Strukturen
   if (!NO_BLOB.has(type.model) && !type.cp) {
     const bb = footprint(r.root, TURRET_SKIP.has(type.model) ? r.turret : null);
@@ -2691,3 +2660,5 @@ export const BUILDING_KIT = {
   fput, wput, glassFor, facade, door, gableRoof, roof, chimney, tvAnt, dish, baseWall, plinth, flatRoof, sub, ventPipe, acUnit,
   hallWalls, cross, dome, dormer, wmat, pm, rmat, pick, TRIM, wood2, sandbags, latticeMast,
 };
+// V3-R2: Sammelmaterial-Helfer für die Gebäude-Zusammenführung je Viertel (js/game/housebatch.js), additiv
+export const BATCH_KIT = { uberEligible, uberMat, isFowMat };

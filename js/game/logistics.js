@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { UNIT_TYPES } from './unitTypes.js';
 import { BLOCK_TRAP, BLOCK_WIRE } from './gamepath.js';
-import { rand, srandom } from '../engine/util.js';
+import { vrand as rand, vrandom, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 
 export const BUILD_KINDS = ['tanktrap', 'sandbag', 'trench', 'minefield']; // Basis-Bauarten (alle Epochen)
 // Registry für Epochen-Bauten: registerBuildKinds(['ww2_barbedwire', …], { era: 'ww2', factions: ['DE', …] })
@@ -412,7 +412,7 @@ export class Logistics {
         face(t);
         u.working = g.time;
         this.setProgress(t, t.build.progress + dt / t.build.time);
-        if (Math.random() < dt * 0.8) g.effects.smallHit(t.pos.x + rand(-1.5, 1.5), t.pos.y + 0.6, t.pos.z + rand(-1, 1));
+        if (vrandom() < dt * 0.8) g.effects.smallHit(t.pos.x + rand(-1.5, 1.5), t.pos.y + 0.6, t.pos.z + rand(-1, 1));
         if (t.build.progress >= 1) {
           if (t.type.build.blocksInfantry) this.rebuildTraps(); // Draht sperrt erst fertig
           g.emit('built', t); g.effects.marker(t.pos.x, t.pos.z, 0x5dff8a, 0.8, 3);
@@ -429,7 +429,7 @@ export class Logistics {
           if (u.order) { u.order = null; u.path = null; }
           face(t); u.working = g.time;
           job.t = (job.t || 0) + dt;
-          if (Math.random() < dt * 0.8) g.effects.smallHit(t.pos.x + rand(-1.5, 1.5), t.pos.y + 0.4, t.pos.z + rand(-0.5, 0.5));
+          if (vrandom() < dt * 0.8) g.effects.smallHit(t.pos.x + rand(-1.5, 1.5), t.pos.y + 0.4, t.pos.z + rand(-0.5, 0.5));
           if (job.t >= 5) { this.stats.cleared++; this.removeBuilding(t); g.emit('wireCleared', t); u.job = null; }
           return;
         }
@@ -445,7 +445,7 @@ export class Logistics {
           if (got > 0) { u.mineStock = Math.min(LOGI.mineCarry, (u.mineStock || 0) + got); this.stats.picked = (this.stats.picked || 0) + got; }
           if (u.mineStock >= LOGI.mineCarry && t.mines > 0.0001) { u.job = null; g.alertTo(u.owner, `${u.name}: Minenvorrat voll (${LOGI.mineCarry})`, 2); return; }
         } else t.mines -= dt / LOGI.clearTime;
-        if (Math.random() < dt * 0.6) g.effects.smallHit(t.pos.x + rand(-3, 3), t.pos.y + 0.3, t.pos.z + rand(-3, 3));
+        if (vrandom() < dt * 0.6) g.effects.smallHit(t.pos.x + rand(-3, 3), t.pos.y + 0.3, t.pos.z + rand(-3, 3));
         if (t.mines <= 0.0001) { this.stats.cleared++; this.removeBuilding(t); g.emit(job.pick ? 'minesPicked' : 'minesCleared', t, u); u.job = null; }
         return;
       }

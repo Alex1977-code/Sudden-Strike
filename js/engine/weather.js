@@ -17,7 +17,8 @@
 import * as THREE from 'three';
 import { icon } from '../game/icons.js';
 import { MODEL_KIT } from '../game/models.js';
-import { srandom } from './util.js'; // V3-R1: Spielwirkung (Abbruch Lufteinsatz, Leuchtraketen) im Sim-Strom; Blitze/Partikel nativ
+import { srandom } from './util.js';
+import { FogBanks } from './atmosphere.js'; // V4-FOG: Bodennebel-Schwaden // V3-R1: Spielwirkung (Abbruch Lufteinsatz, Leuchtraketen) im Sim-Strom; Blitze/Partikel nativ
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -181,7 +182,7 @@ const TERRAIN_PATCH = `
 // Himmel: Wolkendecke (Rauschen), Sterne, Blitz
 const SKY_PATCH = {
   decl: `
-    uniform float uOvercast, uNight, uFlash, uTimeS; uniform vec3 uCloudCol;
+    uniform float uOvercast, uNight, uFlash, uTimeS, uHorizon; uniform vec3 uCloudCol, uFogCol;
     float skH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float skN(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
       return mix(mix(skH(i), skH(i + vec2(1.0, 0.0)), u.x), mix(skH(i + vec2(0.0, 1.0)), skH(i + vec2(1.0, 1.0)), u.x), u.y); }
@@ -200,6 +201,9 @@ const SKY_PATCH = {
       vec2 sp = dr.xz / (abs(dr.y) + 0.35) * 160.0;
       float st = step(0.9972, skH(floor(sp))) * smoothstep(0.04, 0.3, dr.y) * uNight * (1.0 - clamp(uOvercast * 1.4, 0.0, 1.0));
       retColor += vec3(0.7, 0.75, 0.9) * st * 0.6;
+      // V4-FOG: Horizont/unterhalb des Horizonts in die Nebelfarbe (Dunst) – kein weißer Rand hinter dem Kartenrand
+      float hz = 1.0 - smoothstep(-0.03, 0.3, dr.y);
+      retColor = mix(retColor, uFogCol, max(uHorizon * hz * hz, step(dr.y, -0.03)));
     }`,
 };
 
@@ -251,6 +255,7 @@ export class Weather {
     this.mudOn = 0;
 
     this._captureBase(m);
+    this._buildFogBanks();
     this._buildParticles();
     this._patchTerrain();
     this._patchSky();
@@ -279,6 +284,22 @@ export class Weather {
       sky: { turbidity: gr.sky.material.uniforms.turbidity.value, rayleigh: gr.sky.material.uniforms.rayleigh.value, sunPos: gr.sky.material.uniforms.sunPosition.value.clone() },
     };
     this.grade = { ...this.base.grade, shadowTint: [0, 0, 0], highTint: [0, 0, 0] };
+  }
+
+  // ---------------- V4-FOG: Bodennebel (Bezugshöhe Talboden, Schwaden-Matte) ----------------
+  _buildFogBanks() {
+    const gr = this.gr, T = this.g.terrain;
+    if (!gr.atmo || !T) return;
+    // Bezugshöhe: 25-%-Quantil der Oberfläche (Wasser zählt mit) → Nebel sammelt sich in Senken und über Wasser
+    const n = 48, hs = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) hs[j * n + i] = T.surface(-T.half + (i + 0.5) * T.size / n, -T.half + (j + 0.5) * T.size / n);
+    hs.sort();
+    gr.atmo.y0 = hs[Math.floor(n * n * 0.25)];
+    try {
+      this.banks = new FogBanks(T, this.g.settings?.quality || 'high');
+      gr.scene.add(this.banks.mesh);
+      gr.atmo.banks = this.banks;
+    } catch (e) { this.banks = null; console.warn('[Wetter] Nebelschwaden nicht verfügbar', e); }
   }
 
   // ---------------- Partikel ----------------
@@ -335,7 +356,7 @@ export class Weather {
   _patchSky() {
     const mat = this.gr.sky.material;
     if (!mat.uniforms.uOvercast) {
-      Object.assign(mat.uniforms, { uOvercast: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 }, uTimeS: { value: 0 }, uCloudCol: { value: new THREE.Color(0.55, 0.58, 0.64) } });
+      Object.assign(mat.uniforms, { uOvercast: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 }, uTimeS: { value: 0 }, uCloudCol: { value: new THREE.Color(0.55, 0.58, 0.64) }, uFogCol: { value: new THREE.Color(0.12, 0.13, 0.15) }, uHorizon: { value: 0.7 } });
       mat.fragmentShader = mat.fragmentShader
         .replace('void main() {', SKY_PATCH.decl + '\nvoid main() {')
         .replace('gl_FragColor = vec4( retColor, 1.0 );', SKY_PATCH.main + '\n gl_FragColor = vec4( retColor, 1.0 );');
@@ -584,11 +605,12 @@ export class Weather {
     }
     // Wetter: Nebelfarbe/-dichte, Wolken im Himmel, Blitz
     const L = clamp(0.12 + 0.88 * day * (0.35 + 0.65 * smooth(0, 25, e)), 0.08, 1);
+    // V4-FOG: Nebelfarbe leitet der Renderer (atmosphere.js) pro Bild aus Sonne/Himmelslicht ab; hier nur Dunst-Dichte
+    // (Distanz) und Bodennebel (Höhennebel + Schwaden). Nebelwetter wirkt vor allem als Bodennebel statt als Flächenschleier.
     if (gr.scene.fog) {
-      _c2.copy(COL.grey).multiplyScalar(0.3 + 0.55 * L); _c2.lerp(_c, 1 - clamp(c.fog * 0.8 + cloud * 0.35, 0, 1));
-      gr.scene.fog.color.copy(_c2);
-      gr.scene.fog.density = B.fogD * (this.hasTime ? 1 + 0.15 * nightF : 1) * (1 + 0.85 * c.fog + 0.25 * c.rain + 0.18 * c.snow + 0.08 * cloud);
+      gr.scene.fog.density = B.fogD * (this.hasTime ? 1 + 0.15 * nightF : 1) * (1 + 0.3 * c.fog + 0.25 * c.rain + 0.18 * c.snow + 0.08 * cloud);
     }
+    if (gr.atmo) gr.atmo.ground = clamp(c.fog + 0.1 * c.rain + (this.hasTime ? 0.14 * twil * (this.hours < 12 ? 1 : 0.35) : 0), 0, 1.1);
     this.skyU.uOvercast.value = clamp(cloud * 0.95 + c.fog * 0.25, 0, 1);
     this.skyU.uFlash.value = flash;
     this.skyU.uTimeS.value = this.t % 5000;
@@ -721,6 +743,7 @@ export class Weather {
       if (b.dbl) this.flash = 0.7; else if (b.thunder) { try { g.audio?.thunder?.(300 + Math.random() * 1500); } catch (e) { /* */ } }
     }
     this._look(dt);
+    { const wd = g.effects?.wind; if (wd) { if (this.banks) this.banks.setWind(wd.x, wd.z); if (this.gr.atmo) this.gr.atmo.windAng = Math.atan2(wd.z, wd.x); } }
     this._particles(dt);
     this._markers(this.nightF);
     this._autoFlares(dt);
@@ -734,6 +757,7 @@ export class Weather {
   dispose() {
     try { this.g.audio?.setWeather?.({ rain: 0, wind: 0 }); } catch (e) { /* */ }
     if (this.hudEl) this.hudEl.classList.add('hidden');
+    if (this.gr.atmo) this.gr.atmo.ground = 0;
     const fx = this.g.effects; if (fx) fx.flashMul = 1;
     if (this._nk !== undefined) { this._nk = undefined; try { this._night(0); } catch (e) { /* */ } }
     if (this.skyU) { this.skyU.uOvercast.value = 0; this.skyU.uNight.value = 0; this.skyU.uFlash.value = 0; }

@@ -181,11 +181,14 @@ function applyEraMods(P, u) {
   let k = P.hp?.[u.type.key] || 1;
   if (th) k *= u.type.vehicle ? (th.veh || 1) : u.type.infantry ? (th.inf || 1) : 1;
   if (k !== 1 && !u.type.structure && !u.type.air) { u.maxHp = Math.round(u.maxHp * k); u.hp = u.maxHp; }
-  const dm = P.teamDmg?.[u.side];
-  if (dm && dm !== 1 && !u.type.structure) {
+  const dm = P.teamDmg?.[u.side] || 1, rm = P.teamRange?.[u.side] || 1; // teamRange: Reichweitenfaktor (Gelände-/Ortskenntnis)
+  if ((dm !== 1 || rm !== 1) && !u.type.structure) {
     u.type.weapons.forEach((wk, i) => {
-      const ws = u.weapons[i]; if (!ws || !W[wk] || ws.def !== W[wk]) return;
-      ws.def = skWeapon(wk, { dmg: Math.round((W[wk].dmg || 0) * dm) });
+      const ws = u.weapons[i], w = W[wk]; if (!ws || !w || ws.def !== w) return;
+      const over = {};
+      if (dm !== 1) over.dmg = Math.round((w.dmg || 0) * dm);
+      if (rm !== 1 && w.range && !w.indirect) over.range = Math.round(w.range * rm * 10) / 10;
+      ws.def = skWeapon(wk, over);
     });
   }
 }

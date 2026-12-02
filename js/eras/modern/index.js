@@ -4,5 +4,6 @@
 import './weapons.js';
 import './units.js';
 import './models.js';
+import './vehicles.js'; // V4-VEH-A: Fahrzeuge mit dem Fahrzeug-Baukasten (überschreibt die Registrierungen aus models.js)
 import './abilities.js';
 export { ROSTERS_MODERN, ABIL_MODERN, REQUIRES_MODERN } from './rosters.js';

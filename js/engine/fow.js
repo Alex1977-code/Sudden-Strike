@@ -83,14 +83,39 @@ export class FogOfWar {
     }
   }
   revealAll() { this.visible.fill(1); this.explored.fill(1); }
-  // weiche Überblendung, damit der Nebel nicht flackert
+  // weiche Überblendung, damit der Nebel nicht flackert; V4-FOG: zusätzlich räumlich weichgezeichnet (binomial 5×5,
+  // separierbar, zwei Durchgänge) → breite, weiche Übergänge statt harter Kreiskanten. Nur Optik – isVisible/isExplored bleiben exakt.
   upload(dt) {
-    const n = this.res * this.res, k = Math.min(1, dt * 6);
+    const res = this.res, n = res * res, k = Math.min(1, dt * 6);
+    let ch = this._dirty !== false ? 1 : 0;
     for (let i = 0; i < n; i++) {
       const target = this.visible[i] ? 1 : this.explored[i] ? 0.5 : 0;
-      const v = this.smooth[i] += (target - this.smooth[i]) * k;
-      const b = (v * 255) | 0;
-      this.data[i * 4] = b; this.data[i * 4 + 1] = b; this.data[i * 4 + 2] = b; this.data[i * 4 + 3] = 255;
+      const d = target - this.smooth[i];
+      if (d > 0.002 || d < -0.002) { this.smooth[i] += d * k; ch = 1; }
+      else if (d !== 0) { this.smooth[i] = target; ch = 1; }
+    }
+    if (!ch) return; // unverändert: weder Weichzeichnen noch Hochladen
+    this._dirty = false;
+    const t = this._tmp || (this._tmp = new Float32Array(n)), u = this._tmp2 || (this._tmp2 = new Float32Array(n)), last = res - 1;
+    const D = this.data;
+    for (let pass = 0; pass < 2; pass++) {
+    const a = pass === 0 ? this.smooth : u;
+    for (let j = 0; j < res; j++) {
+      const r = j * res;
+      for (let i = 0; i < res; i++) {
+        const i1 = i > 0 ? i - 1 : 0, i2 = i > 1 ? i - 2 : 0, i3 = i < last ? i + 1 : last, i4 = i < last - 1 ? i + 2 : last;
+        t[r + i] = (a[r + i2] + a[r + i4] + 4 * (a[r + i1] + a[r + i3]) + 6 * a[r + i]) * 0.0625;
+      }
+    }
+    for (let j = 0; j < res; j++) {
+      const j1 = (j > 0 ? j - 1 : 0) * res, j2 = (j > 1 ? j - 2 : 0) * res, j3 = (j < last ? j + 1 : last) * res, j4 = (j < last - 1 ? j + 2 : last) * res, r = j * res;
+      for (let i = 0; i < res; i++) {
+        const v = (t[j2 + i] + t[j4 + i] + 4 * (t[j1 + i] + t[j3 + i]) + 6 * t[r + i]) * 0.0625;
+        if (pass === 0) { u[r + i] = v; continue; }
+        const b = (v * 255) | 0, o = (r + i) * 4;
+        D[o] = b; D[o + 1] = b; D[o + 2] = b; D[o + 3] = 255;
+      }
+    }
     }
     this.tex.needsUpdate = true;
   }
@@ -110,15 +135,28 @@ export const FOW_NOISE_GLSL = `
   float fNoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.0-2.0*f);
     return mix(mix(fHash(i),fHash(i+vec2(1,0)),u.x), mix(fHash(i+vec2(0,1)),fHash(i+vec2(1,1)),u.x), u.y); }`;
 
-// Gemeinsamer Nebel-Block (Fragment): verdunkelt/entsättigt unerkundete Bereiche
+// Gemeinsamer Nebel-Block (Fragment). V4-FOG: liefert nur den (weichgezeichneten, leicht verrauschten) Aufklärungswert
+// fowK (0 unerkundet, 0.5 erkundet, 1 sichtbar); die Abdunklung erfolgt nach der Beleuchtung (FOW_GRADE_GLSL), damit
+// Glanzlichter/Reflexionen/Emission mitgedämpft werden und unerkundete Bereiche dezent statt schwarz wirken.
 const FOW_APPLY_GLSL = `
+  float fowK = 1.0;
   if (uFowEnabled > 0.5) {
     vec2 fuv = (vFowWorld.xz + uFowSize * 0.5) / uFowSize;
-    float fv = texture2D(uFowTex, fuv).r;
-    float outside = step(0.0, fuv.x) * step(fuv.x, 1.0) * step(0.0, fuv.y) * step(fuv.y, 1.0);
-    fv *= outside;
-    diffuseColor.rgb *= mix(0.16, 1.0, smoothstep(0.0, 1.0, fv));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), (1.0 - fv) * 0.5);
+    vec2 fj = vec2(fNoise(vFowWorld.xz * 0.06 + 3.1), fNoise(vFowWorld.xz * 0.06 + 17.7)) - 0.5;
+    fowK = texture2D(uFowTex, clamp(fuv + fj * 0.02, 0.0, 1.0)).r;
+    float od = max(max(-fuv.x, fuv.x - 1.0), max(-fuv.y, fuv.y - 1.0)) * uFowSize;
+    fowK *= 1.0 - smoothstep(0.0, 36.0, od);
+  }`;
+
+// Nebel des Krieges nach der Beleuchtung: unerkundet dezent abgedunkelt + entsättigt (kühl), erkundet leicht abgedunkelt.
+// Bewusst dunkel/kühl statt hell – klar unterscheidbar vom (hellen, hangabhängigen) Wetternebel.
+export const FOW_GRADE_GLSL = `
+  if (uFowEnabled > 0.5) {
+    float fwE = smoothstep(0.0, 0.5, fowK), fwV = smoothstep(0.5, 1.0, fowK);
+    float fwDim = mix(0.44, mix(0.84, 1.0, fwV), fwE);
+    float fwDs = mix(0.6, mix(0.2, 0.0, fwV), fwE);
+    float fwL = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(fwL) * vec3(0.9, 0.96, 1.1), fwDs) * fwDim;
   }`;
 
 // Patcht ein Standard-Material: Weltposition → Nebeltextur, verdunkelt verdeckte Bereiche.
@@ -176,7 +214,8 @@ export function applyFow(material, { detail = false, terrain = false, bump = fal
           vFowWorld = (modelMatrix * fwp).xyz;
           ${terrain ? 'vFowN = normalize(mat3(modelMatrix) * objectNormal);' : ''}
         }`);
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = '#define FOW_GRADE\n' + shader.fragmentShader
+      .replace('#include <fog_fragment>', FOW_GRADE_GLSL + '\n#include <fog_fragment>')
       .replace('#include <common>', `#include <common>
         varying vec3 vFowWorld;
         ${terrain ? 'varying vec3 vFowN;' : ''}
@@ -249,6 +288,6 @@ export function applyFow(material, { detail = false, terrain = false, bump = fal
         #endif`);
     };
   }
-  material.customProgramCacheKey = () => 'fow' + (terrain ? 't' : '') + (bump ? 'b' : '') + (detail ? 'd' : '') + (wind ? 'w' : '') + (tree ? 'T' + tree : '');
+  material.customProgramCacheKey = () => 'fow2' + (terrain ? 't' : '') + (bump ? 'b' : '') + (detail ? 'd' : '') + (wind ? 'w' : '') + (tree ? 'T' + tree : '');
   return material;
 }

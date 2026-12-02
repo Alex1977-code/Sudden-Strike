@@ -19,7 +19,7 @@
 //                       · {t:'dig', ids}
 import * as THREE from 'three';
 import { UNIT_TYPES } from './unitTypes.js';
-import { rand, srand, srandom, clamp, angleDiff } from '../engine/util.js';
+import { vrandom, srand, srandom, clamp, angleDiff } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 
 export const TAC = {
   tick: 0.25,
@@ -295,6 +295,7 @@ export class Tactics {
     const det = launcher || w.incendiary ? flight : Math.max(flight + 0.4, w.fuse || 3);
     const kind = w.incendiary ? 'molotov' : launcher ? 'launcher' : w.kind === 'charge' ? 'charge' : 'grenade';
     g.effects.throwable(from, _v.set(tx, ty, tz), flight, det, kind);
+    if (!launcher && s.type.infantry) s._throwT = g.time; // V4-INF: Wurfbewegung (nur Darstellung, models/infantry.js)
     if (s.garrison) s.garrison.revealT = g.time;
     this.stats.grenades++;
     const side = s.side, owner = s.owner;
@@ -397,6 +398,7 @@ export class Tactics {
     const g = this.g, from = u.muzzleWorld(new THREE.Vector3());
     const d = Math.hypot(x - from.x, z - from.z), flight = 0.45 + d / TAC.grenade.throwSpeed;
     g.effects.throwable(from, _v.set(x, g.terrain.surface(x, z), z), flight, flight + 2.5, 'smoke');
+    if (u.type.infantry) u._throwT = g.time; // V4-INF: Wurfbewegung
     g.audio.shot('grenade', u.pos.x, u.pos.z);
     g.later(flight, () => { if (g.active) this.addSmoke(x, z, TAC.smoke.r, TAC.smoke.dur); });
   }
@@ -660,8 +662,8 @@ export class Tactics {
   // ================= Darstellung (Host und Client): Haltung, Brand =================
   pose(u, dt) {
     const g = this.g;
-    if (u.burnT > 0 && Math.random() < dt * 10) g.effects.fireAndSmoke(u.pos.x, u.pos.y + 0.3, u.pos.z, 0.45);
-    if (u.mods?.eng === 2 && Math.random() < dt * 12) g.effects.fireAndSmoke(u.pos.x - Math.sin(u.heading) * u.radius * 0.6, u.pos.y + 1.2, u.pos.z - Math.cos(u.heading) * u.radius * 0.6, 0.8);
+    if (u.burnT > 0 && vrandom() < dt * 10) g.effects.fireAndSmoke(u.pos.x, u.pos.y + 0.3, u.pos.z, 0.45);
+    if (u.mods?.eng === 2 && vrandom() < dt * 12) g.effects.fireAndSmoke(u.pos.x - Math.sin(u.heading) * u.radius * 0.6, u.pos.y + 1.2, u.pos.z - Math.cos(u.heading) * u.radius * 0.6, 0.8);
     const b = u.model?.body;
     if (!b || !u.type.infantry || u.garrison) return;
     let tgt = 0;

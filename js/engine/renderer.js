@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { clamp } from './util.js';
+import { Atmosphere } from './atmosphere.js'; // V4-FOG: Höhen-/Distanznebel, Nebelfarbe aus Licht, Bodennebel
 
 export const UPSCALE_MODES = { native: 1, quality: 0.67, balanced: 0.58, performance: 0.5, ultraperf: 0.33 };
 
@@ -236,6 +237,7 @@ export class GameRenderer {
     this.sky.scale.setScalar(2500);
     this.scene.add(this.sky);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.atmo = new Atmosphere(this);
 
     // Post-Processing
     this.samples = -1;
@@ -278,6 +280,7 @@ export class GameRenderer {
 
   setEnvironment({ night = false, season = 'summer', fogDensity = 0.0032, sunElev = 38, sunAzim = 210 } = {}) {
     this.night = night;
+    this.atmo.reset();
     const P = night ? ENV_PRESETS.night : ENV_PRESETS[season] || ENV_PRESETS.summer;
     const u = this.sky.material.uniforms;
     const elev = night ? -4 : sunElev;
@@ -466,7 +469,8 @@ export class GameRenderer {
   render(dt) {
     this._updateDRS(dt);
     const r = this.renderer;
-    // 1. Szene (HDR, MSAA)
+    // 1. Szene (HDR, MSAA); vorher Nebelfarbe/-parameter aus dem aktuellen Licht ableiten (V4-FOG)
+    this.atmo.update(dt);
     r.setRenderTarget(this.sceneRT);
     r.render(this.scene, this.camera);
     // 2. Bloom-Mips

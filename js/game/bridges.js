@@ -13,7 +13,7 @@
 // Zustände: 'intact' | 'destroyed' (Mittelfeld eingestürzt: Optik Trümmer im Wasser, Raster Wasser) | 'repaired'
 //   (Notbrücke/Ponton im Mittelfeld). Ereignisse: 'bridgeDestroyed' (b, Ursache) · 'bridgeBuilt' (b).
 import * as THREE from 'three';
-import { rand } from '../engine/util.js';
+import { vrand as rand, vrandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 
 export const BR = {
   hp: { road: 2600, rail: 2200, wood: 1200, pontoon: 900, repaired: 1100 },
@@ -444,7 +444,7 @@ export class BridgeSystem {
       else B.box(st === 'stone_arch' ? M.stoneDark : M.steelLight, 0.4, 0.8, L * 0.8, cx + Math.cos(ry) * (b.width / 2), cy + 0.5, cz - Math.sin(ry) * (b.width / 2), ry, tilt);
     }
     for (let i = 0; i < 14; i++) {
-      const s = b.gA + Math.random() * (b.gB - b.gA), p = polyAt(b.pts, b.cum, s), ry = Math.atan2(p.dx, p.dz);
+      const s = b.gA + vrandom() * (b.gB - b.gA), p = polyAt(b.pts, b.cum, s), ry = Math.atan2(p.dx, p.dz);
       const [x, z] = this._off(p, ry, rand(-b.width / 2, b.width / 2));
       B.box(st === 'stone_arch' ? M.stone : M.rubble, rand(0.6, 2.2), rand(0.5, 1.2), rand(0.6, 2.4), x, sea - rand(0, 0.5), z, rand(0, 3), rand(-0.5, 0.5), rand(-0.5, 0.5));
     }
@@ -489,7 +489,7 @@ export class BridgeSystem {
     g.rail?.onBridgeChange(b);
     const sea = g.terrain.seaLevel, fx = g.effects;
     for (let i = 0; i < 6; i++) {
-      const p = polyAt(b.pts, b.cum, b.gA + Math.random() * (b.gB - b.gA));
+      const p = polyAt(b.pts, b.cum, b.gA + vrandom() * (b.gB - b.gA));
       g.later(i * 0.18, () => fx.explosion(p.x + rand(-2, 2), i < 2 ? b.deck + 0.5 : sea + 0.3, p.z + rand(-2, 2), i === 0 ? 2.6 : 1.4, { crater: false, water: i > 1 }));
     }
     fx.addEmitter?.(new THREE.Object3D().translateX(b.cx).translateY(b.deck).translateZ(b.cz), 0.3, 30, 1.4);
@@ -601,7 +601,7 @@ export class BridgeSystem {
       return;
     }
     b.build = Math.min(1, (b.build || 0) + dt / BR.buildTime);
-    if (Math.random() < dt * 1.2) g.effects.smallHit(q.x + rand(-1, 1), g.terrain.surface(q.x, q.z) + 0.4, q.z + rand(-1, 1));
+    if (vrandom() < dt * 1.2) g.effects.smallHit(q.x + rand(-1, 1), g.terrain.surface(q.x, q.z) + 0.4, q.z + rand(-1, 1));
     if (b.build >= 1) {
       for (const o of g.units) if (o.bridgeJob?.bridge === b.id) o.bridgeJob = null;
       this.repair(b);

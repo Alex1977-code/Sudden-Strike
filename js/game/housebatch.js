@@ -10,8 +10,11 @@
 // seine eigenen Meshes wieder sichtbar geschaltet. Die Prüfung läuft vor jedem Bild (scene.onBeforeRender),
 // kostet je Haus nur wenige Vergleiche und erfasst damit alle Wege (Beschuss, Missionsskripte, Netzwerk, Replays).
 import * as THREE from 'three';
+import { BATCH_KIT } from './models.js';
 
 const CHUNK = { low: 128, medium: 112, high: 96, ultra: 96 };
+const UB = ['position', 'normal', 'uv', 'ubCol', 'ubRMT', 'ubEm']; // Attribute des Sammelmaterials (models.js)
+const UB_SZ = { position: 3, normal: 3, uv: 2, ubCol: 3, ubRMT: 3, ubEm: 3 };
 
 let _current = null;
 function hookScene(scene) {
@@ -29,11 +32,13 @@ function eligible(o) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || !o.material || Array.isArray(o.material)) return false;
   if (o.userData.noBatch || o.userData.animated) return false; // Schnittstelle: bewegte/eigene Teile bleiben einzeln
   const g = o.geometry;
-  if (!g.attributes.position || g.morphAttributes.position || (g.groups && g.groups.length > 1)) return false;
+  if (!g.attributes.position || g.morphAttributes.position) return false; // Gruppen bei Einzelmaterial sind ohne Wirkung (three.js zeichnet die ganze Geometrie)
   if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   if (g.drawRange.start !== 0 || g.drawRange.count !== Infinity) return false;
   return true;
 }
+// gezeichnete Indexbereiche: bei Einzelmaterial ignoriert three.js die Gruppen und zeichnet alles
+function triRanges(g, tri) { return [[0, tri]]; }
 // sichtbar, wenn alle Vorfahren bis zur Hauswurzel sichtbar sind
 function visibleUnder(o, root) { let q = o; while (q && q !== root) { if (!q.visible) return false; q = q.parent; } return true; }
 
@@ -68,16 +73,22 @@ export class HouseBatch {
       const cx = Math.floor(u.pos.x / cs), cz = Math.floor(u.pos.z / cs);
       const e = { u, root, meshes: parts, ranges: [], px: root.position.x, py: root.position.y, pz: root.position.z, ry: root.rotation.y, released: false };
       for (const o of parts) {
-        const key = `${cx},${cz}|${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}|${attrSig(o.geometry)}`;
+        // Einfarbige Einzelteile (eigene Materialinstanz) wandern ins Sammelmaterial ihrer Textur (Farbe/Rauheit/Metall/Leuchten
+        // je Vertex, wie optimize() in models.js) → je Viertel nur ein Mesh je Textur statt eines je Farbe
+        let mat = o.material, ub = false;
+        const ga = o.geometry.attributes;
+        if (mat.userData.uber) ub = !!(ga.ubCol && ga.ubRMT && ga.ubEm && ga.normal);
+        else if (ga.normal && BATCH_KIT.uberEligible(mat)) { mat = BATCH_KIT.uberMat(mat.map || null, BATCH_KIT.isFowMat(mat)); ub = true; }
+        const key = `${cx},${cz}|${mat.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}|${ub ? 'UB' : attrSig(o.geometry)}`;
         let gr = groups.get(key);
-        if (!gr) groups.set(key, (gr = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, parts: [] }));
-        gr.parts.push({ geo: o.geometry, matrix: _m.clone().copy(o.matrixWorld), e });
+        if (!gr) groups.set(key, (gr = { mat, ub, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, parts: [] }));
+        gr.parts.push({ geo: o.geometry, src: o.material, matrix: _m.clone().copy(o.matrixWorld), e });
       }
       this.entries.push(e);
     }
     const chunks = new Set();
     for (const [key, gr] of groups) {
-      const geo = this._merge(gr.parts);
+      const geo = this._merge(gr.parts, gr.ub);
       const mesh = new THREE.Mesh(geo, gr.mat);
       mesh.castShadow = gr.cast; mesh.receiveShadow = gr.recv; mesh.renderOrder = gr.order;
       mesh.matrixAutoUpdate = false; mesh.raycast = () => {};
@@ -95,12 +106,12 @@ export class HouseBatch {
     return this;
   }
   // Teile (Matrix eingebacken) zu einer indizierten Geometrie; merkt sich je Haus den Indexbereich
-  _merge(parts) {
-    const g0 = parts[0].geo, names = Object.keys(g0.attributes);
+  _merge(parts, ub = false) {
+    const g0 = parts[0].geo, names = ub ? UB : Object.keys(g0.attributes);
     let nv = 0, ni = 0;
-    for (const p of parts) { const c = p.geo.attributes.position.count; nv += c; ni += p.geo.index ? p.geo.index.count : c; }
+    for (const p of parts) { const g = p.geo, c = g.attributes.position.count; nv += c; for (const [i0, i1] of triRanges(g, g.index ? g.index.count : c)) ni += Math.max(0, i1 - i0) - Math.max(0, i1 - i0) % 3; }
     const arrs = {};
-    for (const n of names) arrs[n] = new Float32Array(nv * g0.attributes[n].itemSize);
+    for (const n of names) arrs[n] = new Float32Array(nv * (ub ? UB_SZ[n] : g0.attributes[n].itemSize));
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     const nm = new THREE.Matrix3();
     let vo = 0, io = 0;
@@ -111,7 +122,17 @@ export class HouseBatch {
       nm.getNormalMatrix(p.matrix);
       const flip = p.matrix.determinant() < 0;
       for (const n of names) {
-        const A = g.attributes[n], dst = arrs[n], sz = A.itemSize;
+        const A = g.attributes[n], dst = arrs[n];
+        if (!A) { // Sammelattribut aus den Materialkonstanten des Teils
+          const m = p.src, sz = UB_SZ[n];
+          let a = 0, b = 0, c = 0;
+          if (n === 'ubCol') { a = m.color ? m.color.r : 1; b = m.color ? m.color.g : 1; c = m.color ? m.color.b : 1; }
+          else if (n === 'ubRMT') { a = m.roughness ?? 1; b = m.metalness ?? 0; c = m.map ? 1 : 0; }
+          else if (n === 'ubEm' && m.emissive) { const ei = m.emissiveIntensity ?? 1; a = m.emissive.r * ei; b = m.emissive.g * ei; c = m.emissive.b * ei; }
+          for (let i = 0; i < cnt; i++) { const k = (vo + i) * sz; dst[k] = a; dst[k + 1] = b; if (sz > 2) dst[k + 2] = c; }
+          continue;
+        }
+        const sz = A.itemSize;
         const plain = !A.isInterleavedBufferAttribute && !A.normalized && A.array instanceof Float32Array, src = plain ? A.array : null;
         if (n === 'position' || n === 'normal') {
           const e = n === 'position' ? p.matrix.elements : nm.elements, pos = n === 'position';
@@ -124,7 +145,7 @@ export class HouseBatch {
         else for (let i = 0; i < cnt; i++) for (let c = 0; c < sz; c++) dst[(vo + i) * sz + c] = A.getComponent(i, c);
       }
       const I = g.index, tri = I ? I.count : cnt, start = io;
-      for (let i = 0; i < tri; i += 3) {
+      for (const [i0, i1] of triRanges(g, tri)) for (let i = i0; i + 2 < i1; i += 3) {
         const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, c = I ? I.getX(i + 2) : i + 2;
         idx[io++] = vo + a;
         if (flip) { idx[io++] = vo + c; idx[io++] = vo + b; } else { idx[io++] = vo + b; idx[io++] = vo + c; }
@@ -134,7 +155,7 @@ export class HouseBatch {
     }
     for (const n of names) {
       const A0 = g0.attributes[n];
-      out.setAttribute(n, new THREE.BufferAttribute(arrs[n], A0.itemSize, A0.normalized));
+      out.setAttribute(n, new THREE.BufferAttribute(arrs[n], ub ? UB_SZ[n] : A0.itemSize, ub ? false : A0.normalized));
     }
     const ia = new THREE.BufferAttribute(idx, 1);
     ia.setUsage(THREE.DynamicDrawUsage);
@@ -169,6 +190,9 @@ export class HouseBatch {
   }
 }
 
+// Vergleichsschalter für Messungen: ?perf=legacy schaltet die V3-R2-Maßnahmen ab (Zusammenführung, Baum-Culling, Infanterie-Vereinfachung)
+export const PERF_LEGACY = typeof location !== 'undefined' && /[?&]perf=legacy\b/.test(location.search || '');
 export function batchHouses(game) {
+  if (PERF_LEGACY) return null;
   try { return new HouseBatch(game).build(); } catch (err) { console.warn('[HouseBatch]', err); return null; }
 }

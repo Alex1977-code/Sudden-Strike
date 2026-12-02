@@ -3,6 +3,8 @@
 // Pro Modell höchstens Rumpf + Turm + Rohr + einige Drehteile als eigene Knoten.
 // Kennzeichnung: UA = gelb/blaues Band (iff), RU = weißes Taktikzeichen (Raute) – keine „Z“-Symbole.
 import { MODEL_KIT, registerModel } from '../../game/models.js';
+import { buildSoldier } from '../../game/models/infantry.js'; // V4-INF
+import '../../game/models/vehicles_core.js'; // V4-VEH-A: Grundfahrzeuge (Leopard, T-72, …) mit dem Fahrzeug-Baukasten
 
 const K = MODEL_KIT;
 const { THREE, add, box, cyl, sphG, hullGeo, wheel, antenna, headlights, trackSet, iff, truckBase, soldier, quad, fixedWing } = K;
@@ -558,30 +560,10 @@ registerModel('m_ugv_log', (side) => {
 });
 
 // ============================================================ INFANTERIE
-registerModel('m_dronehunter', (side, type, ctx) => {
-  const M = K.M, x = X();
-  const r = soldier(side, 'rifle');
-  box(r.body, 0.32, 0.45, 0.2, M.darkMetal, 0, 1.4, -0.52);      // EloKa-Tornister
-  antenna(r.body, -0.1, 1.55, -0.55, 0.9, 0.1); antenna(r.body, 0.1, 1.55, -0.55, 0.7, -0.15);
-  box(r.body, 0.5, 0.12, 0.06, x.orange, 0.0, 1.75, 0.16);       // Schrotflinten-/EloKa-Kennung (Warnband)
-  if (side === 'RU') box(r.body, 0.16, 0.08, 0.16, M.iffRU, 0.38, 1.6, 0.02);
-  return noShadowInf(r, ctx);
-});
-registerModel('m_fibreop', (side, type, ctx) => {
-  const x = X(), M = K.M;
-  const r = soldier(side, 'tablet');
-  box(r.body, 0.5, 0.5, 0.3, M.pack, 0, 1.38, -0.5);
-  cyl(r.body, 0.2, 0.2, 0.3, x.orange, 0, 1.4, -0.7, Math.PI / 2, 0, 0, 10);    // Glasfaserspule im Tornister
-  if (side === 'RU') box(r.body, 0.16, 0.08, 0.16, M.iffRU, 0.38, 1.6, 0.02);
-  return noShadowInf(r, ctx);
-});
-registerModel('m_storm', (side, type, ctx) => {
-  const M = K.M;
-  const r = soldier(side, 'rifle');
-  if (side === 'RU') box(r.body, 0.16, 0.08, 0.16, M.iffRU, 0.38, 1.6, 0.02);
-  box(r.body, 0.4, 0.3, 0.1, M.pack, 0, 1.3, -0.4);
-  return noShadowInf(r, ctx);
-});
+// V4-INF: Figuren aus dem gemeinsamen Soldaten-Baukasten (js/game/models/infantry.js); RU-Kennung: weiße Armbinden
+registerModel('m_dronehunter', (side, type, ctx) => noShadowInf(buildSoldier({ look: side === 'UA' ? 'UA' : 'RU', weapon: 'ewgun', role: { ew: true }, iffRU: side !== 'UA', quality: ctx && ctx.quality }), ctx));
+registerModel('m_fibreop', (side, type, ctx) => noShadowInf(buildSoldier({ look: side === 'UA' ? 'UA' : 'RU', weapon: 'tablet', role: { spool: true, slungRifle: true }, iffRU: side !== 'UA', quality: ctx && ctx.quality }), ctx));
+registerModel('m_storm', (side, type, ctx) => noShadowInf(buildSoldier({ look: side === 'UA' ? 'UA' : 'RU', weapon: side === 'UA' ? undefined : 'ak74', iffRU: side !== 'UA', lookOver: { vest: 'chestrig', pack: 'none' }, quality: ctx && ctx.quality }), ctx));
 registerModel('m_moto', (side, type, ctx) => {
   const M = K.M, g = new THREE.Group(), cam = camOf(side);
   for (const z of [-0.85, 0.85]) { wheel(g, 0.42, 0.22, 0, 0.42, z); }

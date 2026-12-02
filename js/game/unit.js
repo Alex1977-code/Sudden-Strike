@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UNIT_TYPES } from './unitTypes.js';
 import { buildModel, house as houseModel, rubble, wreckify } from './models.js';
-import { angleDiff, clamp, rand, srand, srandom } from '../engine/util.js';
+import { angleDiff, clamp, vrand as rand, vrandom, srand, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 import { initTactical } from './tactics.js';
 
 let NEXT_ID = 1;
@@ -359,8 +359,8 @@ export class Unit {
     }
     if (this.model.turret) this.model.turret.rotation.y = this.turretYaw;
     this.animate(dt);
-    if (this.type.naval && this.moving && Math.random() < 0.5) { const bk = _v.set(Math.sin(this.heading), 0, Math.cos(this.heading)); this.game.effects.trail(this.pos.x - bk.x * 3, this.pos.y, this.pos.z - bk.z * 3, 'wake'); }
-    if (this.type.kamikaze && this.type.air && Math.random() < dt * 2) this.game.audio.drone(this.pos.x, this.pos.z);
+    if (this.type.naval && this.moving && vrandom() < 0.5) { const bk = _v.set(Math.sin(this.heading), 0, Math.cos(this.heading)); this.game.effects.trail(this.pos.x - bk.x * 3, this.pos.y, this.pos.z - bk.z * 3, 'wake'); }
+    if (this.type.kamikaze && this.type.air && vrandom() < dt * 2) this.game.audio.drone(this.pos.x, this.pos.z);
     if (!this.type.structure) this.place(dt);
   }
   // Fernglas: im Stand (nicht bewegt, nicht gefeuert) nach type.observer.delay s aktiv; bino.yaw = Blickrichtung
@@ -465,8 +465,8 @@ export class Unit {
     }
     this.stepForward(dt, spd / this.speed);
     if (this.maxFuel && this.moving) this.fuel = Math.max(0, this.fuel - dt * (type.vehicle && game.terrain.onRoad(this.pos.x, this.pos.z) ? 0.85 : 1));
-    if (type.naval && Math.random() < 0.5) { const b = _v.set(Math.sin(this.heading), 0, Math.cos(this.heading)); game.effects.trail(this.pos.x - b.x * 3, this.pos.y, this.pos.z - b.z * 3, 'wake'); }
-    if (type.kamikaze && type.air && Math.random() < dt * 2) game.audio.drone(this.pos.x, this.pos.z);
+    if (type.naval && vrandom() < 0.5) { const b = _v.set(Math.sin(this.heading), 0, Math.cos(this.heading)); game.effects.trail(this.pos.x - b.x * 3, this.pos.y, this.pos.z - b.z * 3, 'wake'); }
+    if (type.kamikaze && type.air && vrandom() < dt * 2) game.audio.drone(this.pos.x, this.pos.z);
   }
   stepForward(dt, mul = 1) {
     const s = this.speed * mul * dt;
@@ -829,7 +829,7 @@ export class Unit {
           root.position.x += Math.sin(this.heading) * this.speed * 0.5 * dt;
           root.position.z += Math.cos(this.heading) * this.speed * 0.5 * dt;
           root.rotation.y += v.spin * dt; root.rotation.z += dt * 2;
-          if (Math.random() < 0.5) fx.trail(root.position.x, root.position.y, root.position.z, 'missile');
+          if (vrandom() < 0.5) fx.trail(root.position.x, root.position.y, root.position.z, 'missile');
           const g = t.surface(root.position.x, root.position.z);
           if (root.position.y <= g + 0.3) {
             root.userData.crashed = true;
@@ -887,7 +887,7 @@ export class Unit {
     }
     wreckify(this.root);
     this.root.matrixAutoUpdate = true;
-    if (this.model.turret && type.armor === 'heavy' && Math.random() < 0.6) {
+    if (this.model.turret && type.armor === 'heavy' && vrandom() < 0.6) {
       // Turm fliegt weg ("Jack-in-the-box")
       const tur = this.model.turret;
       const vy = { v: rand(12, 18) }, spin = rand(-4, 4);

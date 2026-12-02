@@ -244,7 +244,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_us_rifle', 'ww2_us_rifle', 'ww2_us_bazooka'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_gmc', RU: 'ww2_opel' }, crew: { UA: 'ww2_us_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_us_rifle', 'ww2_uk_rifle', 'ww2_us_bar', 'ww2_uk_bren'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1, veh: 1 } },
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1.15, veh: 1.25 } }, // Ausgleich nach KI-gegen-KI-Läufen (Alliierte 4/4)
     map: { style: 'ww2_west' },
   },
   // ======================================================================== WK2 Ostfront
@@ -287,7 +287,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_su_rifle', 'ww2_su_rifle', 'ww2_su_ptrd'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_zis_truck', RU: 'ww2_opel' }, crew: { UA: 'ww2_su_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_su_rifle', 'ww2_su_dp28'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1, veh: 1 } },
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1.1, veh: 1.15 } }, // Ausgleich nach KI-gegen-KI-Läufen (Rote Armee 4/5)
     map: { style: 'ww2_east' },
   },
   // ======================================================================== WK2 Nordafrika
@@ -299,8 +299,8 @@ export const ERA_PAIRINGS = {
     },
     armies: {
       armor: {
-        UA: A(['ww2_cromwell', 2], ['ww2_churchill', 1], ['ww2_firefly', 1], ['ww2_carrier', 1], ['ww2_uk_rifle', 4], ['ww2_uk_piat', 1], ['ww2_uk_bren', 1], ['ww2_uk_engineer', 1], ['ww2_uk_officer', 1]),
-        RU: A(['ww2_pz4', 2], ['ww2_tiger', 1], ['ww2_stug3', 1], ['ww2_puma', 1], ['ww2_de_rifle', 4], ['ww2_de_panzer', 1], ['ww2_de_mg42', 1], ['ww2_de_engineer', 1], ['ww2_de_officer', 1]),
+        UA: A(['ww2_sherman', 2], ['ww2_churchill', 1], ['ww2_firefly', 1], ['ww2_carrier', 1], ['ww2_uk_rifle', 4], ['ww2_uk_piat', 1], ['ww2_uk_bren', 1], ['ww2_uk_engineer', 1], ['ww2_uk_officer', 1]),
+        RU: A(['ww2_pz4', 3], ['ww2_stug3', 1], ['ww2_puma', 1], ['ww2_de_rifle', 4], ['ww2_de_panzer', 1], ['ww2_de_mg42', 1], ['ww2_de_engineer', 1], ['ww2_de_officer', 1]),
       },
       infantry: {
         UA: A(['ww2_uk_rifle', 5], ['ww2_uk_bren', 2], ['ww2_uk_sten', 1], ['ww2_uk_piat', 2], ['ww2_uk_sniper', 1], ['ww2_uk_mortar', 1], ['ww2_uk_engineer', 1], ['ww2_uk_medic', 1], ['ww2_uk_officer', 1], ['ww2_carrier', 1]),
@@ -322,7 +322,7 @@ export const ERA_PAIRINGS = {
       logistics: { UA: ['ww2_recon_uk', { id: 'ww2_artillery', charges: 3 }], RU: ['ww2_recon_de', { id: 'ww2_artillery', charges: 3 }] },
     },
     reinf: {
-      armor: { UA: ['ww2_cromwell', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_churchill', 'ww2_uk_bren', 'ww2_firefly', 'ww2_cromwell'], RU: ['ww2_pz4', 'ww2_de_rifle', 'ww2_puma', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_stug3', 'ww2_de_mg42', 'ww2_pz4', 'ww2_sdkfz251'] },
+      armor: { UA: ['ww2_sherman', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_churchill', 'ww2_uk_bren', 'ww2_firefly', 'ww2_sherman'], RU: ['ww2_pz4', 'ww2_de_rifle', 'ww2_puma', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_stug3', 'ww2_de_mg42', 'ww2_pz4', 'ww2_sdkfz251'] },
       infantry: { UA: ['ww2_uk_rifle', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_uk_bren', 'ww2_uk_sniper', 'ww2_uk_rifle', 'ww2_uk_sten', 'ww2_uk_piat'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_de_mg42', 'ww2_de_sniper', 'ww2_de_rifle', 'ww2_de_mp40', 'ww2_de_panzer'] },
       support: { UA: ['ww2_uk_rifle', 'ww2_6pdr', 'ww2_uk_piat', 'ww2_uk_rifle', 'ww2_bofors_uk', 'ww2_carrier'], RU: ['ww2_de_rifle', 'ww2_pak40', 'ww2_de_panzer', 'ww2_de_rifle', 'ww2_flak37', 'ww2_kubel'] },
       logistics: { UA: ['ww2_bedford', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_engineer', 'ww2_uk_rifle', 'ww2_cromwell', 'ww2_uk_piat', 'ww2_uk_medic'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic'] },
@@ -330,7 +330,7 @@ export const ERA_PAIRINGS = {
     reserve: { UA: ['ww2_uk_rifle', 'ww2_uk_rifle', 'ww2_uk_piat'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_bedford', RU: 'ww2_opel' }, crew: { UA: 'ww2_uk_crew', RU: 'ww2_de_crew' },
     rifles: { UA: ['ww2_uk_rifle', 'ww2_uk_bren'], RU: ['ww2_de_rifle', 'ww2_de_mg42'] },
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 1 }, RU: { inf: 1, veh: 1 } },
+    para: null, hp: {}, teamHp: { UA: { inf: 1.15, veh: 1.25 }, RU: { inf: 1, veh: 1 } }, // Ausgleich nach KI-gegen-KI-Läufen (Afrikakorps 3/3)
     map: { style: 'ww2_africa' },
   },
   // ======================================================================== Afghanistan ISAF
@@ -374,7 +374,7 @@ export const ERA_PAIRINGS = {
     supply: { UA: 'af_bw_truck', RU: 'af_tal_ural' }, crew: { UA: 'af_bw_crew', RU: 'af_tal_crew' },
     rifles: { UA: ['af_bw_rifle', 'af_bw_mg'], RU: ['af_tal_fighter', 'af_tal_pkm'] },
     // Asymmetrie-Ausgleich (Gelände-/Ortskenntnis, Masse): Aufständische zäher, wirksamer und mit mehr Nachschub
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.85 }, RU: { inf: 1.9, veh: 1.6 } }, teamDmg: { RU: 1.5 }, reinfMul: { RU: 1.5 },
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.9 }, RU: { inf: 1.7, veh: 1.5 } }, teamDmg: { RU: 1.35 }, reinfMul: { RU: 1.4 },
     map: { style: 'afghan' },
   },
   // ======================================================================== Afghanistan 1980er
@@ -386,7 +386,7 @@ export const ERA_PAIRINGS = {
     },
     armies: {
       armor: {
-        UA: A(['af_sa_t62', 1], ['af_sa_t55', 1], ['af_sa_bmp2', 1], ['af_sa_bmp1', 1], ['af_sa_btr80', 1], ['af_sa_rifle', 4], ['af_sa_rpg', 1], ['af_sa_pk', 1], ['af_sa_engineer', 1], ['af_sa_officer', 1]),
+        UA: A(['af_sa_t62', 1], ['af_sa_bmp2', 1], ['af_sa_bmp1', 1], ['af_sa_btr80', 1], ['af_sa_rifle', 4], ['af_sa_rpg', 1], ['af_sa_pk', 1], ['af_sa_engineer', 1], ['af_sa_officer', 1]),
         RU: A(['af_muj_btr', 2], ['af_muj_zpu1', 1], ['af_muj_ak', 6], ['af_muj_rpg', 5], ['af_muj_rifle', 3], ['af_muj_commander', 1]),
       },
       infantry: {
@@ -409,7 +409,7 @@ export const ERA_PAIRINGS = {
       logistics: { UA: ['sk_sa_recon', { id: 'af_sa_hind', charges: 1 }], RU: ['sk_scout_muj', { id: 'af_muj_ambush', charges: 3 }] },
     },
     reinf: {
-      armor: { UA: ['af_sa_bmp2', 'af_sa_rifle', 'af_sa_t62', 'af_sa_rifle', 'af_sa_rpg', 'af_sa_btr80', 'af_sa_pk', 'af_sa_bmp1', 'af_sa_t55'], RU: ['af_muj_ak', 'af_muj_rpg', 'af_muj_ak', 'af_muj_btr', 'af_muj_rifle', 'af_muj_rpg', 'af_muj_ak', 'af_muj_zpu1', 'af_muj_ak'] },
+      armor: { UA: ['af_sa_bmp2', 'af_sa_rifle', 'af_sa_btr70', 'af_sa_rifle', 'af_sa_rpg', 'af_sa_btr80', 'af_sa_pk', 'af_sa_bmp1', 'af_sa_t62'], RU: ['af_muj_ak', 'af_muj_rpg', 'af_muj_ak', 'af_muj_btr', 'af_muj_rifle', 'af_muj_rpg', 'af_muj_ak', 'af_muj_zpu1', 'af_muj_ak'] },
       infantry: { UA: ['af_sa_rifle', 'af_sa_rifle', 'af_sa_rpg', 'af_sa_pk', 'af_sa_sniper', 'af_sa_vdv', 'af_sa_spg9', 'af_sa_vdv'], RU: ['af_muj_ak', 'af_muj_ak', 'af_muj_rpg', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rpg'] },
       support: { UA: ['af_sa_rifle', 'af_sa_btr70', 'af_sa_rpg', 'af_sa_rifle', 'af_sa_pk', 'af_sa_uaz'], RU: ['af_muj_ak', 'af_muj_mortar', 'af_muj_rpg', 'af_muj_ak', 'af_muj_stinger', 'af_muj_zpu1'] },
       logistics: { UA: ['af_sa_ural', 'af_sa_rifle', 'af_sa_btr70', 'af_sa_engineer', 'af_sa_rifle', 'af_sa_bmp1', 'af_sa_rpg', 'af_sa_medic'], RU: ['af_muj_caravan', 'af_muj_ak', 'af_muj_rpg', 'af_muj_ak', 'af_muj_btr', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rpg'] },
@@ -418,7 +418,7 @@ export const ERA_PAIRINGS = {
     supply: { UA: 'af_sa_ural', RU: 'af_muj_caravan' }, crew: { UA: 'af_sa_crew', RU: 'af_muj_crew' },
     rifles: { UA: ['af_sa_rifle', 'af_sa_pk'], RU: ['af_muj_ak', 'af_muj_rifle'] },
     // Asymmetrie-Ausgleich (Gelände-/Ortskenntnis, Masse): Mudschaheddin zäher, wirksamer und mit mehr Nachschub
-    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.85 }, RU: { inf: 1.9, veh: 1.6 } }, teamDmg: { RU: 1.5 }, reinfMul: { RU: 1.5 },
+    para: null, hp: {}, teamHp: { UA: { inf: 1, veh: 0.8 }, RU: { inf: 2.0, veh: 1.8 } }, teamDmg: { RU: 1.6 }, teamRange: { RU: 1.2 }, reinfMul: { RU: 1.6 },
     map: { style: 'afghan' },
   },
 };

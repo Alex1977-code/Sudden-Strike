@@ -3,6 +3,7 @@
 // Kennzeichen: BW = Eisernes-Kreuz-Signet (schwarz/weiß), SA = roter Stern; Taliban/Mudschaheddin ohne Flaggen.
 import * as THREE from 'three';
 import { registerModel } from '../../game/models.js';
+import { buildSoldier } from '../../game/models/infantry.js'; // V4-INF
 import { applyFow } from '../../engine/fow.js';
 
 const FACS = ['BW', 'TAL', 'SA', 'MUJ', 'ALL'];
@@ -59,11 +60,11 @@ function starG() {
   return _starG;
 }
 function face(m, nx) { if (nx === '+x') m.rotation.y = Math.PI / 2; else if (nx === '-x') m.rotation.y = -Math.PI / 2; else if (nx === '+y') m.rotation.x = -Math.PI / 2; else if (nx === '-z') m.rotation.y = Math.PI; }
-function star(ctx, p, x, y, z, nx, s = 0.6) {
+export function star(ctx, p, x, y, z, nx, s = 0.6) {
   const m = ctx.add(p, starG(), mats(ctx).star, x, y, z, 0, 0, 0, false); m.scale.set(s, s, 1); face(m, nx); return m;
 }
 // Bundeswehr-Signet: weißes Kreuz mit schwarzem Kern
-function bwCross(ctx, p, x, y, z, nx, s = 0.5) {
+export function bwCross(ctx, p, x, y, z, nx, s = 0.5) {
   const a = mats(ctx), t = 0.02;
   const mk = (w, h, mat, dz) => {
     if (nx === '+x' || nx === '-x') return ctx.box(p, t, h, w, mat, x + (nx === '+x' ? dz : -dz), y, z);
@@ -73,7 +74,7 @@ function bwCross(ctx, p, x, y, z, nx, s = 0.5) {
   mk(s, s * 0.34, a.cross, 0); mk(s * 0.34, s, a.cross, 0);
   mk(s * 0.78, s * 0.2, a.black, 0.012); mk(s * 0.2, s * 0.78, a.black, 0.012);
 }
-function emblem(ctx, fac, p, x, y, z, nx, s = 0.5) {
+export function emblem(ctx, fac, p, x, y, z, nx, s = 0.5) {
   if (fac === 'BW') bwCross(ctx, p, x, y, z, nx, s); else if (fac === 'SA') star(ctx, p, x, y, z, nx, s * 1.1);
 }
 // Luftfahrzeuge: kein Kontaktschatten-Blob (models.js hängt ihn sonst auf Flughöhe an die Wurzel)
@@ -87,125 +88,37 @@ const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0
 const facCam = (fac, a) => (fac === 'BW' ? a.bwCamo : fac === 'SA' ? a.saCamo : a.mujCamo);
 
 // ====================== Infanterie ======================
+// V4-INF: Figuren aus dem gemeinsamen Soldaten-Baukasten (js/game/models/infantry.js). Bundeswehr: Tropentarn, Helmbezug
+// Flecktarn; Sowjetarmee: „Afghanka“, SSh-68 mit rotem Stern; Taliban/Mudschaheddin: Zivilkleidung, Turban/Pakol (neutral).
 reg('af_soldier', (side, type, ctx) => {
-  const { add, box, cyl, sphG, M } = ctx; const a = mats(ctx);
   const fac = type.faction, wm = type.weaponModel || 'rifle';
-  const g = new THREE.Group();
-  const afg = fac === 'TAL' || fac === 'MUJ';
-  const h = hash(wm + fac);
-  let uni, vest, pack, glove = M.rubber;
-  if (fac === 'BW') { uni = wm === 'para' ? a.bwPara : a.bwUni; vest = a.bwVest; pack = a.bwPack; }
-  else if (fac === 'SA') { uni = a.saUni; vest = a.saVest; pack = a.saPack; }
-  else { uni = fac === 'TAL' ? a.shirts[h % a.shirts.length] : a.mujShirts[h % a.mujShirts.length]; vest = a.rig; pack = a.dirt; glove = M.skin; }
-  const body = new THREE.Group(); g.add(body);
-  const mkLeg = (x) => {
-    const l = new THREE.Group(); l.position.set(x, 0.92, 0); body.add(l);
-    box(l, 0.21, 0.46, 0.25, uni, 0, -0.23, 0);
-    box(l, 0.18, 0.42, 0.21, uni, 0, -0.63, 0.01);
-    box(l, 0.2, 0.15, 0.36, M.rubber, 0, -0.86, 0.06);
-    return l;
-  };
-  const legL = mkLeg(-0.15), legR = mkLeg(0.15);
-  box(body, 0.5, 0.62, 0.3, uni, 0, 1.28, 0);
-  if (afg) {
-    box(body, 0.54, 0.5, 0.36, uni, 0, 0.82, 0); // Perahan: langes Hemd über der Hose
-    if (fac === 'TAL' || wm === 'rifle') box(body, 0.5, 0.3, 0.34, vest, 0, 1.36, 0.01); // Brusttasche/Chest-Rig
-    if (fac === 'MUJ') { box(body, 0.07, 0.7, 0.34, M.rubber, 0.0, 1.32, 0.01, 0, 0, 0.7); box(body, 0.2, 0.08, 0.34, a.dirt, 0.1, 1.5, 0.0); } // Patronengurt + Patu
-  } else box(body, 0.56, 0.44, 0.36, vest, 0, 1.34, 0.01);
-  box(body, 0.38, 0.5, 0.22, pack, 0, 1.36, -0.28);
-  add(body, sphG(0.14, 10, 8), M.skin, 0, 1.72, 0.01);
-  // Kopfbedeckung
-  if (fac === 'BW') {
-    if (wm === 'para') { const b = cyl(body, 0.2, 0.19, 0.07, a.beret, 0.02, 1.85, 0, 0, 0, 0.12, 10); }
-    else { box(body, 0.25, 0.06, 0.05, M.optic, 0, 1.74, 0.13); const hm = add(body, sphG(0.2, 10, 6), uni, 0, 1.8, 0); hm.scale.set(1, 0.72, 1.1); }
-  } else if (fac === 'SA') {
-    if (wm === 'vdv') cyl(body, 0.2, 0.19, 0.07, a.vdv, 0.02, 1.85, 0, 0, 0, 0.12, 10);
-    else if (wm === 'jtac') { cyl(body, 0.19, 0.2, 0.09, a.saUni, 0, 1.87, 0, 0, 0, 0, 10); box(body, 0.22, 0.02, 0.12, a.black, 0, 1.83, 0.19); star(ctx, body, 0, 1.88, 0.2, '+z', 0.07); }
-    else { const hm = add(body, sphG(0.2, 10, 6), a.saHelm, 0, 1.8, 0); hm.scale.set(1, 0.72, 1.1); star(ctx, body, 0, 1.82, 0.225, '+z', 0.1); }
-  } else {
-    box(body, 0.17, 0.09, 0.08, a.beard, 0, 1.65, 0.1);
-    if (fac === 'MUJ' || h % 2) { cyl(body, 0.17, 0.16, 0.12, a.hats[h % a.hats.length], 0, 1.84, 0, 0, 0, 0, 10); cyl(body, 0.19, 0.19, 0.04, a.hats[h % a.hats.length], 0, 1.79, 0, 0, 0, 0, 10); }
-    else { const t = add(body, sphG(0.2, 10, 6), a.turban[h % a.turban.length], 0, 1.82, 0); t.scale.set(1, 0.75, 1.1); }
-  }
-  const mkArm = (x, sRx, eRx, ry) => {
-    const ar = new THREE.Group(); ar.position.set(x, 1.5, 0.02); ar.rotation.set(sRx, ry, 0); body.add(ar);
-    box(ar, 0.14, 0.34, 0.14, uni, 0, -0.17, 0);
-    const e = new THREE.Group(); e.position.y = -0.34; e.rotation.x = eRx; ar.add(e);
-    box(e, 0.12, 0.3, 0.12, uni, 0, -0.15, 0);
-    box(e, 0.11, 0.1, 0.12, glove, 0, -0.33, 0);
-    return ar;
-  };
-  const armR = mkArm(0.33, -0.9, -0.9, 0);
-  mkArm(-0.33, -1.0, -0.5, 0.55);
-  const gun = new THREE.Group(); gun.position.set(0.2, 1.38, 0.3); body.add(gun);
-  const metal = M.gunMetal, furn = afg || fac === 'SA' ? a.wood : M.rubber;
-  const rifle = () => {
-    box(gun, 0.07, 0.12, 0.6, metal, 0, 0, 0.2);
-    cyl(gun, 0.018, 0.02, 0.4, metal, 0, 0.02, 0.7, Math.PI / 2, 0, 0, 5);
-    box(gun, 0.06, 0.1, 0.3, furn, 0, -0.03, -0.25);
-    if (fac === 'BW') { box(gun, 0.05, 0.2, 0.08, M.rubber, 0, -0.14, 0.12, 0.2, 0, 0); box(gun, 0.05, 0.05, 0.14, M.optic, 0, 0.09, 0.2); }
-    else { box(gun, 0.05, 0.22, 0.07, M.rubber, 0, -0.15, 0.2, 0.45, 0, 0); box(gun, 0.075, 0.08, 0.3, a.wood, 0, -0.02, 0.5); }
-  };
-  const tube = (r, len, mat, z = 0.1) => cyl(gun, r, r, len, mat, 0, 0, z, Math.PI / 2, 0, 0, 8);
+  const civ = fac === 'TAL' || fac === 'MUJ';
+  let look = fac === 'BW' ? (wm === 'para' ? 'BWP' : 'BW') : fac === 'SA' ? (wm === 'vdv' ? 'SAV' : 'SA') : fac === 'MUJ' ? 'MUJ' : 'TAL';
+  const role = {};
+  let weapon, helmet;
   switch (wm) {
-    case 'enfield':
-      box(gun, 0.06, 0.1, 1.05, a.wood, 0, 0, 0.35); cyl(gun, 0.018, 0.02, 0.5, metal, 0, 0.03, 0.95, Math.PI / 2, 0, 0, 5); box(gun, 0.03, 0.06, 0.2, metal, 0, 0.07, 0.1);
-      break;
-    case 'mg':
-      box(gun, 0.09, 0.14, 0.8, metal, 0, 0, 0.2); cyl(gun, 0.025, 0.03, 0.5, metal, 0, 0.02, 0.85, Math.PI / 2, 0, 0, 6);
-      box(gun, 0.14, 0.14, 0.2, fac === 'BW' ? a.bwTanD : a.saGreen, -0.12, -0.12, 0.1); box(gun, 0.06, 0.1, 0.3, furn, 0, -0.03, -0.3);
-      box(gun, 0.03, 0.22, 0.03, metal, 0.05, -0.15, 0.7, 0.35, 0, 0); box(gun, 0.03, 0.22, 0.03, metal, -0.05, -0.15, 0.7, 0.35, 0, 0);
-      break;
-    case 'sniper':
-      box(gun, 0.07, 0.1, 0.9, fac === 'BW' ? M.darkMetal : a.wood, 0, 0, 0.1); cyl(gun, 0.025, 0.03, 0.9, metal, 0, 0, 0.9, Math.PI / 2, 0, 0, 6);
-      cyl(gun, 0.05, 0.05, 0.4, M.darkMetal, 0, 0.1, 0.15, Math.PI / 2, 0, 0, 6); box(gun, 0.03, 0.2, 0.03, M.darkMetal, 0.04, -0.12, 0.7, 0.3, 0, 0);
-      if (fac === 'BW') cyl(gun, 0.05, 0.05, 0.12, M.darkMetal, 0, 0, 1.4, Math.PI / 2, 0, 0, 6);
-      break;
-    case 'pzf': case 'milan': {
-      gun.position.set(0.18, 1.58, 0.0);
-      tube(wm === 'milan' ? 0.09 : 0.07, wm === 'milan' ? 0.95 : 1.1, fac === 'BW' ? a.bwOlive : a.saGreen, 0.15);
-      add(gun, sphG(0.12, 8, 6), fac === 'BW' ? a.bwTanD : a.dirt, 0, 0, wm === 'milan' ? 0.7 : 0.75).scale.set(1, 1, 1.4);
-      box(gun, 0.1, 0.12, 0.2, M.optic, -0.05, 0.12, 0.0); box(gun, 0.05, 0.15, 0.08, M.darkMetal, 0, -0.14, 0.1);
-      if (wm === 'milan') { box(gun, 0.28, 0.24, 0.3, M.darkMetal, -0.04, 0.2, -0.1); box(gun, 0.03, 0.4, 0.03, M.darkMetal, 0.1, -0.2, 0.2, 0.3, 0, 0.2); }
-      break; }
-    case 'rpg': case 'spg9': {
-      gun.position.set(0.18, 1.58, 0.0);
-      const L = wm === 'spg9' ? 1.6 : 1.0;
-      tube(wm === 'spg9' ? 0.06 : 0.065, L, a.wood, 0.1);
-      cyl(gun, 0.13, 0.07, 0.3, M.darkMetal, 0, 0, 0.1 - L / 2, Math.PI / 2, 0, 0, 8);
-      add(gun, sphG(0.13, 8, 6), fac === 'SA' ? a.saGreen : a.dirt, 0, 0, 0.1 + L / 2 + 0.2).scale.set(1, 1, 1.5);
-      if (wm === 'spg9') { box(gun, 0.03, 0.5, 0.03, M.darkMetal, 0.08, -0.3, 0.1, 0.2, 0, 0.1); box(gun, 0.03, 0.5, 0.03, M.darkMetal, -0.08, -0.3, 0.1, 0.2, 0, -0.1); }
-      else box(gun, 0.05, 0.15, 0.08, M.darkMetal, 0, -0.14, 0.1);
-      break; }
-    case 'stinger': {
-      gun.position.set(0.18, 1.58, 0.0);
-      tube(0.07, 1.4, a.dirt, 0.15); cyl(gun, 0.1, 0.07, 0.2, M.darkMetal, 0, 0, 0.9, Math.PI / 2, 0, 0, 8); box(gun, 0.08, 0.16, 0.2, M.darkMetal, 0, -0.14, 0.1); box(gun, 0.12, 0.1, 0.12, M.optic, 0.08, 0.12, 0.0);
-      break; }
-    case 'mortar': {
-      cyl(gun, 0.1, 0.09, 1.0, M.darkMetal, 0.0, 0.2, 0.2, 1.0, 0, 0, 8); // Rohr auf der Schulter
-      cyl(body, 0.3, 0.3, 0.05, M.darkMetal, 0, 1.4, -0.45, Math.PI / 2, 0, 0, 10); // Bodenplatte auf dem Rücken
-      box(body, 0.3, 0.2, 0.3, fac === 'SA' ? a.saGreen : a.dirt, -0.5, 0.1, 0.4); // Munitionskiste
-      break; }
-    case 'engineer': case 'ied':
-      rifle();
-      if (wm === 'ied') { box(body, 0.5, 0.45, 0.32, a.dirt, 0, 1.28, -0.44); cyl(body, 0.1, 0.1, 0.1, M.darkMetal, 0.2, 1.1, -0.64, Math.PI / 2, 0, 0, 8); }
-      else { box(body, 0.5, 0.45, 0.32, pack, 0, 1.28, -0.44); if (fac === 'BW') box(body, 0.58, 0.14, 0.38, a.cross, 0, 1.52, 0.01); }
-      box(body, 0.06, 0.7, 0.04, M.wood2, 0.18, 1.3, -0.64); box(body, 0.22, 0.2, 0.03, M.darkMetal, 0.18, 0.9, -0.64);
-      if (fac === 'BW') { box(body, 0.03, 1.5, 0.03, M.darkMetal, -0.2, 1.0, -0.66); cyl(body, 0.15, 0.15, 0.02, M.darkMetal, -0.2, 0.25, -0.66, 0, 0, 0, 10); } // Metalldetektor
-      break;
-    case 'medic':
-      box(gun, 0.08, 0.12, 0.2, M.darkMetal, 0, 0, 0.2);
-      box(body, 0.46, 0.5, 0.3, M.white, 0, 1.34, -0.42); box(body, 0.34, 0.09, 0.02, a.red, 0, 1.4, -0.58); box(body, 0.09, 0.34, 0.02, a.red, 0, 1.4, -0.58);
-      break;
-    case 'jtac':
-      box(gun, 0.14, 0.1, 0.1, M.darkMetal, -0.05, 0.25, 0.1); cyl(gun, 0.04, 0.04, 0.14, M.optic, 0.0, 0.25, 0.2, Math.PI / 2, 0, 0, 6); cyl(gun, 0.04, 0.04, 0.14, M.optic, -0.1, 0.25, 0.2, Math.PI / 2, 0, 0, 6);
-      box(body, 0.2, 0.3, 0.1, M.darkMetal, 0, 1.4, -0.45); box(body, 0.02, 1.3, 0.02, M.darkMetal, 0.12, 1.9, -0.45);
-      break;
-    default: rifle();
+    case 'enfield': weapon = 'enfield'; break;
+    case 'mg': weapon = fac === 'BW' ? 'mg4' : 'pkm'; break;
+    case 'sniper': weapon = fac === 'BW' ? 'g82' : 'svd'; if (fac === 'BW') helmet = 'boonie'; break;
+    case 'pzf': weapon = 'pzf3'; break;
+    case 'milan': weapon = 'milan'; break;
+    case 'rpg': weapon = 'rpg7'; break;
+    case 'spg9': weapon = 'spg9'; break;
+    case 'stinger': weapon = 'stinger'; break;
+    case 'mortar': weapon = 'mortar'; role.mortar = true; break;
+    case 'engineer': role.engineer = true; if (fac === 'BW') role.detector = true; break;
+    case 'ied': role.ied = true; break;
+    case 'medic': weapon = 'pistol'; role.medic = true; break;
+    case 'jtac': weapon = 'pistol'; role.radio = true; role.binoc = true; role.officer = true; helmet = fac === 'SA' ? 'panama' : 'boonie'; break;
+    default: break;
   }
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 0.8); gun.add(muzzle);
-  g.scale.setScalar(1.45);
-  return { root: g, turret: null, barrel: null, muzzle, height: 2.9, body, legs: [legL, legR], arm: armR };
+  if (type.officer && civ) { role.binoc = true; role.officer = true; }
+  const variant = civ ? hash(type.key || wm + fac) : undefined;
+  if (civ && fac === 'TAL' && variant % 3 === 0) helmet = 'pakol';
+  if (civ && fac === 'MUJ' && variant % 3 === 0) helmet = 'turban';
+  if (civ && type.officer) helmet = 'turban';
+  const r = buildSoldier({ look, weapon, helmet, role, variant: civ ? variant % 97 : undefined, quality: ctx.quality });
+  return { root: r.root, turret: null, barrel: null, muzzle: r.muzzle, height: 2.9, body: r.body, legs: r.legs, arm: null };
 });
 
 // ====================== Bundeswehr: Radfahrzeuge ======================

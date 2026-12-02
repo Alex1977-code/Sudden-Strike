@@ -45,10 +45,7 @@ registerModel('ww2_adler_stand', () => {
   return { root: g, height: 16 };
 });
 registerModel('ww2_adler_prisoner', (side, type, ctx) => {
-  const r = infModel('US', { weapon: 'none' })(side, type, ctx), m = mat(0x7a808a, 0.95, 0), cap = mat(0x4e535c, 0.95, 0);
-  const f = FAC.US;
-  r.root.traverse((o) => { if (!o.isMesh || !o.material || !o.material.color) return; const c = o.material.color.getHex(); if (c === f.uni || c === f.uniDark) o.material = m; else if (c === f.helm) o.material = cap; });
-  return r;
+  return infModel('US', { weapon: 'none', look: 'PRIS' })(side, type, ctx); // V4-INF: graue Häftlingskleidung, Mütze
 });
 registerUnitTypes({
   ww2_adler_radar: { era: 'ww2', name: 'Funkmessgerät (Radar)', icon: '📡', cls: 'struct', model: 'ww2_adler_radar', armor: 'struct', sight: 0, weapons: [], noAutoTarget: true, hp: 160, radius: 3.2, desc: 'Ortungsgerät der Festung: Ohne Radar bleibt der Alarm klein.' },

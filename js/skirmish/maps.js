@@ -37,28 +37,28 @@ export const MAP_STYLES = {
     terrainStyle: (season) => (season === 'winter' ? 'hills' : 'bocage'), palette: (season) => (season === 'summer' ? 'bocage' : season === 'autumn' ? 'mud' : 'winter'),
     buildings: (season, preset) => (season === 'winter' ? 'ardennes' : preset === 'city' ? 'german_town' : 'normandy'), place: (season) => (season === 'winter' ? 'Ardennen 1944' : 'Normandie 1944'),
     names: ['Saint-Lô', 'Carentan', 'Villers-Bocage', 'Tilly', 'Marigny', 'Vire', 'Bastogne', 'Houffalize', 'Foy', 'Noville', 'Mortain', 'Falaise'],
-    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'farmhouse_eu', railway: 'townhouse_eu' }, trees: 1,
+    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'farmhouse_eu', railway: 'townhouse_eu' }, trees: 1, forests: ['deciduous', 'mixed', 'oak'],
   },
   ww2_east: {
     presets: ['river', 'city', 'hills', 'railway', 'forest', 'steppe'], cp: CP_WW2,
     terrainStyle: () => 'steppe', palette: (season) => season,
     buildings: (season, preset) => (preset === 'city' ? 'stalingrad_1942' : 'east_ww2'), place: () => 'Ostfront 1943',
     names: ['Prochorowka', 'Ponyri', 'Olchowatka', 'Kalinowka', 'Beresowka', 'Krasnoje', 'Woronesch', 'Kotelnikowo', 'Rschew', 'Bjelgorod', 'Sossnowka', 'Lutschki'],
-    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'izba', railway: 'townhouse_eu' }, trees: 1,
+    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'izba', railway: 'townhouse_eu' }, trees: 1, forests: ['birch', 'mixed', 'pine'],
   },
   ww2_africa: {
     presets: ['steppe', 'hills', 'city', 'railway', 'coast'], cp: CP_WW2, seasons: ['summer'],
     terrainStyle: () => 'desert', palette: () => 'desert',
     buildings: () => 'north_africa', place: () => 'Nordafrika 1942',
     names: ['Tobruk', 'Bir Hakeim', 'Gazala', 'Sidi Rezegh', 'Mersa Matruh', 'El Agheila', 'Bardia', 'Sollum', 'Derna', 'Alam Halfa', 'Gambut', 'Acroma'],
-    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'mud_house', railway: 'colonial_white' }, trees: 0.12, fields: 0.25, crops: ['stubble', 'plowed'],
+    houseKinds: { depot: 'warehouse', airfield: 'warehouse', radio: 'mud_house', railway: 'colonial_white' }, trees: 0.12, fields: 0.25, crops: ['stubble', 'plowed'], forests: ['oasis', 'palm', 'oasis'],
   },
   afghan: {
     presets: ['hills', 'river', 'steppe', 'city'], cp: CP_AFG, noRail: true,
     terrainStyle: () => 'hills', palette: (season) => (season === 'winter' ? 'winter' : 'afghan'),
     buildings: () => 'afghan', place: () => 'Afghanistan',
     names: ['Char Darah', 'Isa Khel', 'Gul Tepa', 'Quatliam', 'Baghlan', 'Nahrin', 'Pul-e Khumri', 'Feyzabad', 'Talokan', 'Imam Sahib', 'Chahar Bolak', 'Aliabad'],
-    houseKinds: { depot: 'mud_house', airfield: 'mud_house', radio: 'mud_house', railway: 'qalat' }, trees: 0.45, fields: 0.6, crops: ['wheat', 'green', 'plowed', 'stubble'],
+    houseKinds: { depot: 'mud_house', airfield: 'mud_house', radio: 'mud_house', railway: 'qalat' }, trees: 0.45, fields: 0.6, crops: ['wheat', 'green', 'plowed', 'stubble'], forests: ['poplar', 'mulberry', 'fruit'],
   },
 };
 // Paarung → Kartenstil (Paarungen derselben Region teilen sich den Stil)
@@ -451,7 +451,7 @@ export function generateSkirmishMap({ size = 'medium', seed = 1, playersPerTeam 
   const addForest = (near) => {
     const r = rr(16, 26) * (preset === 'forest' ? 1.0 : 0.9);
     tryPlace(r, (x, z) => {
-      const f = { type: 'forest', x: round1(x), z: round1(z), r: round1(r), kind: pick(['mixed', 'pine', 'mixed']), density: round1(rr(0.05, 0.07) * 100) / 100 };
+      const f = { type: 'forest', x: round1(x), z: round1(z), r: round1(r), kind: pick(ST?.forests || ['mixed', 'pine', 'mixed']), density: round1(rr(0.05, 0.07) * 100) / 100 };
       deco.push([f, mirror(f)]);
     }, 50, near);
   };

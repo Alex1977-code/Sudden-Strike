@@ -1,7 +1,7 @@
 // Schüsse, Lenkflugkörper, Abfangjäger, Artillerie, Hyperschall- und Marschflugkörper
 import * as THREE from 'three';
 import { projectileModel } from './models.js';
-import { rand, srand, srandom } from '../engine/util.js';
+import { vrand as rand, vrandom, srand, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -147,7 +147,7 @@ export class Combat {
           if (!target.alive) return;
           game.applyDamage(target, w.dmg * hits, w, shooter);
           if (w.splash) game.splashDamage(target.pos.x, target.pos.z, w.splash, w.dmg * 0.3, w, shooter.side, target, false, shooter.owner);
-          if (!target.type.infantry && Math.random() < 0.5) fx.smallHit(tp.x, tp.y, tp.z);
+          if (!target.type.infantry && vrandom() < 0.5) fx.smallHit(tp.x, tp.y, tp.z);
         });
       }
       return;

@@ -15,7 +15,7 @@
 // Klang: fahrende Fahrzeuge/Luft-/Wasserfahrzeuge nahe der Kamera → audio.engine(id, kind, x, z, speed); Umgebung
 //   (Epoche, Jahreszeit, Nacht, Regen, Gefechtsintensität) → audio.setAmbience.
 import * as THREE from 'three';
-import { rand } from '../engine/util.js';
+import { vrand as rand } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
 import { CELL } from '../engine/terrain.js';
 
 import { BridgeSystem, BR, polyLen, polyAt, polyProject } from './bridges.js';
