@@ -81,7 +81,7 @@ export function smoothNormals(g) {
 // Unregelmäßiger Brocken (Stein, Erdklumpen): verrauschter Ikosaeder, gestaucht, glatte Normalen. Einheitsgröße ~1.
 export function lumpG(seed, detail = 1, flat = 0.75, rough = 0.32) {
   return cached(`lump${seed},${detail},${flat},${rough}`, () => {
-    const g = new THREE.IcosahedronGeometry(0.5, detail).toNonIndexed();
+    const g0 = new THREE.IcosahedronGeometry(0.5, detail), g = g0.index ? g0.toNonIndexed() : g0; // V5-END: Ikosaeder ist schon nicht indiziert (sonst three.js-Warnung je Aufruf)
     const p = g.attributes.position, v = new THREE.Vector3(), s = seed * 7.13;
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i); const d = v.clone().normalize();

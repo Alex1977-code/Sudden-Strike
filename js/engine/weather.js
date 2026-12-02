@@ -369,7 +369,14 @@ export class Weather {
 
   // ---------------- Nachtmarker (IFF-Ringe unter Einheiten), Leuchtrakete ----------------
   _buildMarkers() {
-    const geo = new THREE.RingGeometry(0.72, 1, 28); geo.rotateX(-Math.PI / 2);
+    // V5-END: statt dicker, geschlossener Ringe (wirkten neben den dünnen Auswahlklammern wie die alte Auswahl) vier kurze,
+    // dünne Bogenstücke vorn/hinten/links/rechts – Freund/Feind bleibt über die Farbe erkennbar, gleiche Draw Calls
+    const pos = [], idx = [];
+    for (let k = 0; k < 4; k++) {
+      const q = new THREE.RingGeometry(0.88, 1, 6, 1, k * Math.PI / 2 - Math.PI / 9, (2 * Math.PI) / 9); q.rotateX(-Math.PI / 2);
+      const b = pos.length / 3; pos.push(...q.attributes.position.array); for (const v of q.index.array) idx.push(b + v); q.dispose();
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false, toneMapped: false });
     this.maxMarks = 260;
     this.marks = new THREE.InstancedMesh(geo, mat, this.maxMarks);
@@ -612,7 +619,9 @@ export class Weather {
     if (gr.scene.fog) {
       gr.scene.fog.density = B.fogD * (this.hasTime ? 1 + 0.15 * nightF : 1) * (1 + 0.3 * c.fog + 0.25 * c.rain + 0.18 * c.snow + 0.08 * cloud);
     }
-    if (gr.atmo) gr.atmo.ground = clamp(c.fog + 0.1 * c.rain + (this.hasTime ? 0.14 * twil * (this.hours < 12 ? 1 : 0.35) : 0), 0, 1.1);
+    // V5-END: Bodennebel nur optisch gedämpft (Pokrowsk/Bagration/Brest wirkten wie ein grau-brauner Schleier über der ganzen Karte);
+    // Sichtweite/Spielwerte des Nebelwetters bleiben unverändert
+    if (gr.atmo) gr.atmo.ground = clamp(0.55 * c.fog + 0.08 * c.rain + (this.hasTime ? 0.08 * twil * (this.hours < 12 ? 1 : 0.35) : 0), 0, 0.85);
     this.skyU.uOvercast.value = clamp(cloud * 0.95 + c.fog * 0.25, 0, 1);
     this.skyU.uFlash.value = flash;
     this.skyU.uTimeS.value = this.t % 5000;
@@ -698,7 +707,7 @@ export class Weather {
     const on = nf > 0.35 && !g.demo;
     M.visible = on;
     if (!on) return;
-    M.material.opacity = clamp((nf - 0.35) * 1.6, 0, 0.8);
+    M.material.opacity = clamp((nf - 0.35) * 1.6, 0, 0.6); // V5-END: gedämpft (vorher 0,8)
     const ls = g.localSide, arr = M.instanceMatrix.array, col = M.instanceColor.array;
     let n = 0;
     for (const u of g.units) {

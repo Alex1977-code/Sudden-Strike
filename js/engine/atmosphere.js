@@ -291,7 +291,7 @@ export class FogBanks {
     const cell = S / this.G;
     const cx = cam.position.x + _v.x * t, cz = cam.position.z + _v.z * t;
     U.uC.value.set(Math.round(cx / cell) * cell, Math.round(cz / cell) * cell, S, 0);
-    U.uP.value.set(atmo.t, Math.min(0.38, 0.12 + 0.3 * g), 0, 0);
+    U.uP.value.set(atmo.t, Math.min(0.3, 0.05 + 0.3 * g), 0, 0); // V5-END: Schwaden dünner (vorher min(0,38; 0,12 + 0,3·g)) – kein Grau-/Braunschleier
     U.uCol.value.copy(atmo.color).multiplyScalar(1.25);
   }
 }

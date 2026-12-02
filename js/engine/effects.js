@@ -647,9 +647,9 @@ export class Effects {
     this.tracers.push(m);
   }
   marker(x, z, color = 0x46c46b, dur = 0.8, r = 1.5) {
-    const geo = new THREE.RingGeometry(r * 0.75, r, 24);
+    const geo = new THREE.RingGeometry(r * (r > 3 ? 0.93 : 0.82), r, 40); // V5-END: dünner Ring (vorher 0,75·r – Zielmarkierungen wirkten wie die alte dicke Auswahl)
     geo.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false }));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }));
     m.position.set(x, this.terrain.surface(x, z) + 0.2, z);
     m.renderOrder = 5;
     m.userData = { t: dur, dur, r };

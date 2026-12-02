@@ -253,7 +253,8 @@ export function landGlider(g, o) {
   g.later(tDone, () => {
     if (!g.active) return;
     const lx = -Math.cos(h), lz = Math.sin(h); // links der Flugrichtung
-    const ex = o.x + lx * (big ? 4.5 : 3.6), ez = o.z + lz * (big ? 4.5 : 3.6);
+    const back = big ? 3.5 : 3.0; // V5-END: hinter der Flügelhinterkante aussteigen (vorher mittig unter der Tragfläche – Figuren steckten im Flügel)
+    const ex = o.x + lx * (big ? 4.5 : 3.6) - dx * back, ez = o.z + lz * (big ? 4.5 : 3.6) - dz * back;
     const us = g.spawnGroup(o.units, o.side || 'UA', ex, ez, { spacing: 2.2, cols: 3, heading: h + PI / 2, ...(o.group || {}) });
     for (const u of us) { u.immobilized = true; u.holdFire = true; g.later(o.exit ?? 2.0, () => { u.immobilized = false; u.holdFire = false; }); }
     if (o.onLanded) o.onLanded(us);
