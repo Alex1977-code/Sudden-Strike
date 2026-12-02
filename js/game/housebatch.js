@@ -39,6 +39,7 @@ function eligible(o) {
   if (g.drawRange.start !== 0 || g.drawRange.count !== Infinity) return false;
   return true;
 }
+function freeArray() { this.array = null; }
 // gezeichnete Indexbereiche: bei Einzelmaterial ignoriert three.js die Gruppen und zeichnet alles
 function triRanges(g, tri) { return [[0, tri]]; }
 // sichtbar, wenn alle Vorfahren bis zur Hauswurzel sichtbar sind
@@ -170,7 +171,9 @@ export class HouseBatch {
     }
     for (const n of names) {
       const A0 = g0.attributes[n];
-      out.setAttribute(n, new THREE.BufferAttribute(arrs[n], ub ? UB_SZ[n] : A0.itemSize, ub ? false : A0.normalized));
+      const ba = new THREE.BufferAttribute(arrs[n], ub ? UB_SZ[n] : A0.itemSize, ub ? false : A0.normalized);
+      ba.onUpload(freeArray); // Vertexdaten nach dem Hochladen freigeben (Index bleibt für das Auslösen im Speicher)
+      out.setAttribute(n, ba);
     }
     const ia = new THREE.BufferAttribute(idx, 1);
     ia.setUsage(THREE.DynamicDrawUsage);

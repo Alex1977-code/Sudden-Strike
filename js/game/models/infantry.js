@@ -1018,7 +1018,7 @@ export function buildSoldier(o) {
   if (quality === 'low' || quality === 'lod') body.add(mk(pr.far));
   else {
     const lod = new THREE.LOD();
-    lod.addLevel(mk(pr.near), 0); lod.addLevel(mk(pr.far), (quality === 'medium' ? 55 : 85) / 1.45 * (pr.scale || 1.45) / 1.0 * 1.0);
+    lod.addLevel(mk(pr.near), 0); lod.addLevel(mk(pr.far), quality === 'medium' ? 55 : 85); // Kameraabstand (m) für die Fernform
     body.add(lod);
   }
   // Mündung (Anschlag im Stand)
