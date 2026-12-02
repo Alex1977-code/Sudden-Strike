@@ -7,6 +7,7 @@
 // Tasten: Strg+Z / Strg+Y, Entf = Löschen, Enter = Fertig, Esc = Abbrechen, R = drehen.
 // Touch: Werkzeug wählen, Tippen setzt Punkte/platziert, ein Finger ziehen = Kamera (oder Ziehen des gewählten
 // Elements), zwei Finger = Zoom/Drehen, „Fertig" schließt Linien/Flächen.
+import { saveFile, saveErrorText } from '../engine/filesave.js';
 import * as THREE from 'three';
 import { icon, iconForUnitType } from '../game/icons.js';
 import { UNIT_TYPES } from '../game/unitTypes.js';
@@ -1061,7 +1062,7 @@ export function createEditor(ctx) {
         const r = deleteSlot(b.dataset.del); if (r.ok) openFileDialog('save'); else msg(r.error, false);
       }));
       p.querySelector('#edf-copy').onclick = async () => { const ok = await copyText(json, p.querySelector('#edf-json')); msg(ok ? 'In die Zwischenablage kopiert.' : 'Kopieren nicht möglich – Text ist markiert, bitte mit Strg+C / „Kopieren" übernehmen.', ok); };
-      p.querySelector('#edf-dl').onclick = () => { const ok = downloadText(json, fileName(E.doc.meta.title) + '.json'); msg(ok ? 'Download gestartet.' : 'Download nicht möglich – bitte „Kopieren" nutzen.', ok); };
+      p.querySelector('#edf-dl').onclick = async () => { const r = await saveFile(fileName(E.doc.meta.title) + '.json', json); msg(r.ok ? 'Datei gespeichert.' : saveErrorText(r.code), r.ok); };
       p.querySelector('#edf-file').onchange = (e) => {
         const f = e.target.files?.[0]; if (!f) return;
         if (f.size > 2 * 1024 * 1024) { msg('Datei zu groß (max. 2 MB).', false); return; }

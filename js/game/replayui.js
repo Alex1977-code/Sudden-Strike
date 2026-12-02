@@ -1,6 +1,7 @@
 // Wiederholungen – Oberfläche (V3-RS): Bildschirm „Wiederholungen“, Steuerleiste der Wiedergabe, Knöpfe im Endbildschirm,
 // Datei-Export/-Import (.ssreplay) und – online – Anfrage der Wiederholung beim Host.
 // Die DOM-Elemente werden hier erzeugt (keine Änderung an index.html nötig); Texte über t() (Schlüssel rs.*).
+import { saveFile, saveErrorText } from '../engine/filesave.js';
 import { icon } from './icons.js';
 import { t, registerStrings } from '../i18n.js';
 import { fmtTime } from '../engine/util.js';
@@ -39,7 +40,7 @@ export function createReplayUI(d) {
     <div class="scr-body"><div id="rs-list" class="saves-list"></div></div>
     <footer class="scr-foot"><button id="btn-rs-back">${icon('back')}<span>${esc(t('common.back', 'Zurück'))}</span></button><span class="grow"></span>
       <button id="btn-rs-import">${icon('upload', { cls: 'ic-in' })}<span>${esc(t('rs.import', 'Importieren'))}</span></button>
-      <input id="rs-file" type="file" accept=".ssreplay,application/json,application/gzip" hidden></footer></div>`;
+      <input id="rs-file" type="file" accept=".ssreplay,.json,application/json,application/gzip" hidden></footer></div>`;
   document.body.appendChild(scr);
   $('btn-rs-back').onclick = () => d.show(from === 'replays' ? 'title' : from);
   $('btn-rs-import').onclick = () => $('rs-file').click();
@@ -91,11 +92,10 @@ export function createReplayUI(d) {
   // ---------------- Datei-Export ----------------
   async function exportFile(data) {
     try {
-      const blob = await encodeReplayFile(data);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = replayFileName(data);
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      // Im Claude-Artifact: unkomprimiertes JSON (.ssreplay.json), da dort nur bestimmte Dateitypen gespeichert werden dürfen
+      const blob = window.__ARTIFACT ? new Blob([JSON.stringify(data)], { type: 'application/json' }) : await encodeReplayFile(data);
+      const r = await saveFile(replayFileName(data) + (window.__ARTIFACT ? '.json' : ''), blob);
+      if (!r.ok) { d.toast(saveErrorText(r.code)); return null; }
       return blob;
     } catch (e) { d.toast('Export: ' + e.message); return null; }
   }
