@@ -102,8 +102,8 @@ const HF_UNIFORMS = { uHF0: { value: HF.p0 }, uHF1: { value: HF.p1 }, uHF2: { va
 })();
 
 const _a = new THREE.Color(), _b = new THREE.Color(), _v = new THREE.Vector3();
-const AIR_TINT = new THREE.Color(1.0, 0.99, 0.955); // V5-T9: Tagesdunst warm-graubeige (Sudden Strike) statt bläulich
-const AIR_TINT_WINTER = new THREE.Color(0.975, 0.99, 1.01); // V5-T9: Winterdunst neutral-graublau (Schnee grau-weiß, Schatten blaugrau)
+const AIR_TINT = new THREE.Color(1.0, 0.995, 0.975); // V5-T9: Tagesdunst neutral-leicht warm (Sudden Strike) statt bläulich
+const AIR_TINT_WINTER = new THREE.Color(0.97, 0.99, 1.02); // V5-T9: Winterdunst neutral-graublau (Schnee grau-weiß, Schatten blaugrau)
 
 export class Atmosphere {
   constructor(gr) {

@@ -215,7 +215,7 @@ const COL = {
   nightGnd: new THREE.Color(0x26282e), duskFog: new THREE.Color(0x9c8c7c), nightFog: new THREE.Color(0x14181e), grey: new THREE.Color(0xc6c4bc),
   flare: new THREE.Color(0xffe6b0),
 };
-const NIGHT_GRADE = { contrast: 0.06, sat: 0.8, shadowTint: [-0.002, 0.002, 0.012], highTint: [0.012, 0.008, 0.0], vignette: 0.26 };
+const NIGHT_GRADE = { contrast: 0.08, sat: 0.86, shadowTint: [-0.002, 0.002, 0.012], highTint: [0.012, 0.008, 0.0], vignette: 0.24 };
 const AIR_ICONS = new Set(['✈️', '🛩️', '🚁', '🐝', '🧵', '🛸']);
 const AIR_ID = /fpv|lancet|drone|cas|air|f16|mirage|su\d|mig|medevac|kab|molniya|gleit|shahed|orlan|heli|mi24/i;
 const WHEELED = /truck|pickup|btr|himars|radartruck|patriot|s400|pantsir|irist|jeep|wheel|kamaz|ural|hmmwv|iskander|tornado|neptun|supply|stryker|lkw|bm21|grad|tel$/i;

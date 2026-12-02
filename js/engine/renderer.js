@@ -23,42 +23,42 @@ const QUALITY = {
 };
 
 // Licht-/Grading-Voreinstellungen je Umgebung
-// V5-T9: Leitbild Original Sudden Strike – warmes, weiches Licht (Himmelslicht warmgrau statt blau, höherer Umgebungsanteil
-// → hellere, weichere Schatten), geringer Kontrast, gedeckte Sättigung. `look` = Farb-Look im Grade-Pass (siehe GRADE_SHADER):
-//   wb: Weißabgleich (Multiplikator, sRGB) · lift: angehobenes Schwarz (sRGB) · knee/white: weiche Schulter der Lichter
-//   (ab knee wird zu white hin komprimiert → Schnee/Sand brennen nicht aus) · olive: Grün → Oliv (Farbton + Sättigung)
-//   · blue: Blau/Cyan entsättigen (Himmel-/Wasserreflexe, kalte Schatten) · ochre: Gelb → Ocker
+// V5-T9: Leitbild Original Sudden Strike – hell, klar, sonnig (Tageslicht), erdige aber kräftige Farben (sattes Oliv, warmes
+// Ocker), weiche aber nicht schwarze Schatten (hoher Himmelslicht-Anteil, Mitteltöne angehoben), kein Dunstschleier/Lift.
+// `look` = Farb-Look im Grade-Pass (siehe GRADE_SHADER):
+//   wb: Weißabgleich (Multiplikator, sRGB) · lift: Schwarzwert (bewusst 0 – kein Milchschleier) · mid: Mitteltöne
+//   (Gamma < 1 hellt Mitteltöne/Baumkronen auf, Schwarz bleibt schwarz) · knee/white: weiche Schulter nur für Spitzlichter
+//   · olive: Grün leicht Richtung Oliv · blue: grelles Blau/Cyan dämpfen · ochre: grelles Gelb → Ocker
 const ENV_PRESETS = {
   summer: {
-    sun: 0xffe4bc, sunI: 2.65, hemiSky: 0xc8c8b8, hemiGround: 0x5e5038, hemiI: 0.8, exposure: 1.06, envI: 0.38,
-    fog: 0xbcb8a8, turbidity: 10, rayleigh: 1.0,
-    grade: { contrast: 0.04, sat: 0.86, shadowTint: [0.006, 0.004, -0.008], highTint: [0.014, 0.006, -0.016], vignette: 0.2 },
-    look: { wb: [1.035, 1.0, 0.915], lift: [0.034, 0.03, 0.02], knee: 0.7, white: 0.93, olive: 0.62, blue: 0.62, ochre: 0.55 },
+    sun: 0xffe8c6, sunI: 2.95, hemiSky: 0xcdd0c6, hemiGround: 0x6a5a40, hemiI: 0.85, exposure: 1.14, envI: 0.42,
+    fog: 0xbcc0b8, turbidity: 9, rayleigh: 1.2,
+    grade: { contrast: 0.12, sat: 1.12, shadowTint: [-0.002, 0.002, 0.008], highTint: [0.016, 0.006, -0.016], vignette: 0.14 },
+    look: { wb: [1.025, 1.0, 0.95], lift: [0, 0, 0], mid: 0.88, knee: 0.82, white: 0.97, olive: 0.5, blue: 0.6, ochre: 0.5 },
   },
   autumn: {
-    sun: 0xffdcb2, sunI: 2.55, hemiSky: 0xc6c2b2, hemiGround: 0x5a4a32, hemiI: 0.8, exposure: 1.06, envI: 0.38,
-    fog: 0xbab4a6, turbidity: 10, rayleigh: 1.0,
-    grade: { contrast: 0.04, sat: 0.85, shadowTint: [0.006, 0.004, -0.006], highTint: [0.016, 0.006, -0.014], vignette: 0.2 },
-    look: { wb: [1.04, 1.0, 0.91], lift: [0.036, 0.031, 0.021], knee: 0.7, white: 0.93, olive: 0.55, blue: 0.62, ochre: 0.5 },
+    sun: 0xffe2bc, sunI: 2.85, hemiSky: 0xccccc0, hemiGround: 0x66543a, hemiI: 0.85, exposure: 1.14, envI: 0.42,
+    fog: 0xbcbcb2, turbidity: 9, rayleigh: 1.2,
+    grade: { contrast: 0.12, sat: 1.1, shadowTint: [-0.002, 0.002, 0.008], highTint: [0.018, 0.006, -0.014], vignette: 0.14 },
+    look: { wb: [1.03, 1.0, 0.94], lift: [0, 0, 0], mid: 0.88, knee: 0.82, white: 0.97, olive: 0.45, blue: 0.6, ochre: 0.45 },
   },
   winter: {
-    // Schnee: grau-weiß (nicht grell, Schulter ab 0,66), Schatten blaugrau (Himmelslicht leicht kühl, aber entsättigt)
-    sun: 0xfff0e0, sunI: 2.6, hemiSky: 0xc0c6cc, hemiGround: 0x78786e, hemiI: 0.62, exposure: 0.93, envI: 0.32,
-    fog: 0xb8bab4, turbidity: 8, rayleigh: 1.0,
-    grade: { contrast: 0.05, sat: 0.88, shadowTint: [-0.012, -0.003, 0.022], highTint: [0.01, 0.006, -0.008], vignette: 0.2 },
-    look: { wb: [1.008, 1.0, 0.985], lift: [0.033, 0.035, 0.038], knee: 0.66, white: 0.9, olive: 0.5, blue: 0.24, ochre: 0.4 },
+    // Schnee: hell, klares Weißgrau, kühle (blaugraue) Schatten; Schulter nur für Spitzlichter → nicht grell, kein Grauschleier
+    sun: 0xfff4e8, sunI: 2.85, hemiSky: 0xc6d0de, hemiGround: 0x80828a, hemiI: 0.68, exposure: 1.04, envI: 0.36,
+    fog: 0xc0c6cc, turbidity: 6, rayleigh: 1.3,
+    grade: { contrast: 0.12, sat: 1.05, shadowTint: [-0.014, -0.002, 0.026], highTint: [0.008, 0.004, -0.004], vignette: 0.14 },
+    look: { wb: [1.0, 1.0, 1.0], lift: [0, 0, 0], mid: 0.92, knee: 0.84, white: 0.97, olive: 0.4, blue: 0.2, ochre: 0.3 },
   },
   night: {
     sun: 0xaeb6c8, sunI: 1.3, hemiSky: 0x606a80, hemiGround: 0x26262a, hemiI: 1.0, exposure: 1.55, envI: 0.26,
     fog: 0x0c0e14, turbidity: 8, rayleigh: 0.4,
-    grade: { contrast: 0.06, sat: 0.8, shadowTint: [-0.002, 0.002, 0.012], highTint: [0.012, 0.008, 0.0], vignette: 0.26 },
-    look: { wb: [1.0, 1.0, 1.0], lift: [0.026, 0.028, 0.032], knee: 0.62, white: 0.88, olive: 0.4, blue: 0.4, ochre: 0.3 },
+    grade: { contrast: 0.08, sat: 0.86, shadowTint: [-0.002, 0.002, 0.012], highTint: [0.012, 0.008, 0.0], vignette: 0.24 },
+    look: { wb: [1.0, 1.0, 1.0], lift: [0, 0, 0], mid: 0.94, knee: 0.78, white: 0.95, olive: 0.35, blue: 0.4, ochre: 0.3 },
   },
 };
 const NIGHT_LOOK = ENV_PRESETS.night.look;
-// V5-T9: Wüste/Afghanistan (Bodenpalette desert/afghan) – heller Sand: etwas weniger Belichtung, frühere Lichter-Schulter,
-// Gelb stärker zu Ocker/Sandbraun (statt Zitronengelb)
-const ARID = { exposure: 0.86, look: { wb: [1.03, 0.985, 0.9], lift: [0.034, 0.03, 0.022], knee: 0.6, white: 0.87, olive: 0.62, blue: 0.62, ochre: 0.7 } };
+// V5-T9: Wüste/Afghanistan (Bodenpalette desert/afghan) – heller Sand: etwas weniger Belichtung, Gelb → warmes Ocker
+const ARID = { exposure: 0.95, look: { wb: [1.03, 0.99, 0.92], lift: [0, 0, 0], mid: 0.94, knee: 0.78, white: 0.95, olive: 0.5, blue: 0.6, ochre: 0.6 } };
 
 const FS_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -79,12 +79,13 @@ const GRADE_SHADER = {
     uLift: { value: new THREE.Vector3() },
     uLook: { value: new THREE.Vector4(0.7, 0.93, 0, 0) },  // knee, white, olive, blue
     uOchre: { value: 0 },
+    uMid: { value: 1 },
   },
   vertexShader: FS_VERT,
   fragmentShader: `
     precision highp float;
     uniform sampler2D tScene; uniform sampler2D tBloom;
-    uniform float uBloomOn, uExposure, uContrast, uSat, uVignette, uOchre;
+    uniform float uBloomOn, uExposure, uContrast, uSat, uVignette, uOchre, uMid;
     uniform vec3 uShadowTint, uHighTint, uWB, uLift;
     uniform vec4 uLook;
     varying vec2 vUv;
@@ -124,22 +125,23 @@ const GRADE_SHADER = {
       vec3 c = toSRGB(acesFilmic(max(hdr, 0.0)));
       // V5-T9 Sudden-Strike-Look: 1. Weißabgleich warm/erdig
       c *= uWB;
-      // 2. Farbtonselektiv: Grün → Oliv, Blau/Cyan entsättigt (graublau/-grün), Gelb → Ocker
+      // 2. Farbtonselektiv: Grün leicht → Oliv (Sättigung bleibt), grelles Blau/Cyan gedämpft, grelles Gelb → Ocker
       vec3 hsv = rgb2hsv(clamp(c, 0.0, 1.0));
       float sw = smoothstep(0.04, 0.22, hsv.y);          // nur deutlich farbige Pixel
       float wG = hueW(hsv.x, 0.30, 0.13) * sw * uLook.z;
       float wB = hueW(hsv.x, 0.58, 0.14) * sw * uLook.w;
       float wY = hueW(hsv.x, 0.145, 0.075) * sw * uOchre;
-      hsv.x = mix(hsv.x, 0.2, wG * 0.7);
+      hsv.x = mix(hsv.x, 0.21, wG * 0.4);
       hsv.x = mix(hsv.x, 0.105, wY * 0.6);
-      hsv.y *= (1.0 - wG * 0.5) * (1.0 - wB * 0.72) * (1.0 - wY * 0.42);
-      hsv.y = hsv.y > 0.42 ? 0.42 + (hsv.y - 0.42) * 0.55 : hsv.y;   // keine knalligen Farben: hohe Sättigung weich begrenzt
+      hsv.y *= (1.0 - wG * 0.12) * (1.0 - wB * 0.6) * (1.0 - wY * 0.35);
+      hsv.y = hsv.y > 0.62 ? 0.62 + (hsv.y - 0.62) * 0.6 : hsv.y;   // nur Neon/Grell weich begrenzt
       hsv.z *= 1.0 - wY * 0.12 * hsv.y;
       c = hsv2rgb(hsv);
-      // 3. Weiche Schulter in den Lichtern (Schnee/Sand nicht grell) und angehobenes Schwarz (weiche Schatten)
+      // 3. Weiche Schulter nur für Spitzlichter (Schnee/Sand nicht grell), Schwarzwert (Lift, Standard 0), Mitteltöne (Gamma)
       vec3 hx = max(c - uLook.x, 0.0);
       c = min(c, vec3(uLook.x)) + hx / (1.0 + hx / max(uLook.y - uLook.x, 1e-3));
       c = uLift + c * (1.0 - uLift);
+      c = pow(max(c, 0.0), vec3(uMid));   // Mitteltöne anheben (Baumkronen/Schatten lesbar), Schwarzpunkt bleibt
       // Kontrast: sanfte S-Kurve um Mittelgrau
       vec3 sc = c * c * (3.0 - 2.0 * c);
       c = mix(c, sc, uContrast);
@@ -341,6 +343,7 @@ export class GameRenderer {
     u.uLift.value.set(m(a.lift[0], b.lift[0]), m(a.lift[1], b.lift[1]), m(a.lift[2], b.lift[2]));
     u.uLook.value.set(m(a.knee, b.knee), m(a.white, b.white), m(a.olive, b.olive), m(a.blue, b.blue));
     u.uOchre.value = m(a.ochre, b.ochre);
+    u.uMid.value = m(a.mid ?? 1, b.mid ?? 1);
   }
 
   setEnvironment({ night = false, season = 'summer', fogDensity = 0.0032, sunElev = 38, sunAzim = 210, palette } = {}) {
