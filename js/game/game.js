@@ -628,6 +628,7 @@ export class Game {
       u.ring.material = this.ringMatFor(u);
       u.ring.visible = true;
       const s = u.radius * 0.95 + 0.3; // V5-T9: eng an der Einheit
+      u.ring.userData.s = s;
       u.ring.scale.set(s, 1, s);
     }
     this.emit('selection');
@@ -1157,11 +1158,14 @@ export class Game {
     }
   }
   updateRings() {
+    // V5-T9: weit herausgezoomt Klammern etwas größer (bleiben auf dem Handy erkennbar), nah eng an der Einheit
+    const zk = Math.min(1.7, Math.max(1, (this.camera?.dist || 60) / 48));
     for (const u of this.selected) {
       if (!u.ring) continue;
       const y = u.type.air ? this.terrain.surface(u.pos.x, u.pos.z) : u.type.naval ? this.terrain.seaLevel : u.pos.y;
       u.ring.position.set(u.pos.x, y + 0.25, u.pos.z);
       u.ring.rotation.y = u.heading || 0; // V5-T9: Klammern folgen der Ausrichtung
+      const s = (u.ring.userData.s || 1) * zk; u.ring.scale.set(s, 1, s);
     }
   }
 

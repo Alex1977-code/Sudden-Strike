@@ -1,7 +1,7 @@
 // A3 – Pegasus Bridge (6. Juni 1944, 00:16 Uhr): Kommandounternehmen. Lastensegler landen am Kanal, Brücken über Kanal und Orne
 // unversehrt nehmen (Sprengladungen entfernen) und bis zur Ablösung halten.
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
-import { airMission } from '../../engine/aircraft.js';
+import { landGlider } from '../../game/gliders.js'; // V5-EMAEL
 import { uk, setText, mmss, alive, fort } from './_h.js';
 
 const PLACE = PLACE_BY_ID.pegasus;
@@ -40,27 +40,33 @@ const mission = placeMission(PLACE, {
     fort(g, 'ww2_foxhole', 'RU', 120, 18, {});
     g.spawnGroup([['ww2_de_rifle', 4], ['ww2_de_mg42', 1]], 'RU', 150, 8, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['gar_o'] });
     g.spawn('ww2_pak40', 'RU', -86, 22, { heading: Math.PI / 2, ai: { mode: 'hold' }, tags: ['gar_c'] });
-    // Lastensegler-Landung: Schleppflugzeuge (Optik) überfliegen die Zone, die Segler setzen hart auf
-    const p = g.playerById(0);
-    const land = (i, units, opts = {}) => g.later(1.2 + i * 1.1, () => {
-      const [x, z] = LZ[i];
-      g.effects.explosion(x, g.terrain.surface(x, z) + 0.4, z, 0.7, { crater: false });
-      const us = g.spawnGroup(units, 'UA', x, z, { spacing: 2.6, cols: 4, heading: Math.PI / 2, ...opts });
-      for (const u of us) { u.immobilized = true; u.holdFire = true; g.later(3.5, () => { u.immobilized = false; u.holdFire = false; }); }
-    });
+    // V5-EMAEL: Horsa-Lastensegler gleiten ein, rutschen aus und bleiben liegen; erst dann steigt der Trupp aus
+    // (vorher: Explosion, danach standen die Einheiten plötzlich da). Anflug aus Nordosten, Nase Richtung Kanalbrücke.
+    const HEAD = -0.8, GL = [{ i: 0, delay: 0.4 }, { i: 1, delay: 1.3 }, { i: 2, delay: 2.4 }];
+    const TR = [
+      [[uk.smg, 5], [uk.rifle, 3], [uk.at, 2], [uk.officer, 1], [uk.engineer, 2], [uk.medic, 1]],
+      [[uk.smg, 5], [uk.rifle, 3], [uk.lmg, 1], [uk.mortar, 1]],
+      [[uk.smg, 5], [uk.rifle, 5], [uk.lmg, 2], [uk.at, 1], [uk.officer, 1], [uk.engineer, 2]],
+    ];
+    const TAGS = ['grpA', 'grpA', 'grpB'];
+    let first = Infinity, second = 0;
+    for (const gl of GL) {
+      const [x, z] = LZ[gl.i];
+      const t = landGlider(g, { x, z, heading: HEAD + (gl.i - 1) * 0.08, delay: gl.delay, approach: 4.4, kind: 'horsa', side: 'UA', units: TR[gl.i], group: { tags: [TAGS[gl.i]] } });
+      first = Math.min(first, t); if (gl.i === 1) second = t;
+    }
+    this.noDefaultDefeat = true;
+    g.later(first + 1, () => { this.noDefaultDefeat = false; });
     g.say('Howard', 'Segler aus! Landung in fünf, vier …', 3);
-    try { airMission(g, p, 0, -40, { model: 'dakota', count: 3, formation: 'vic', radio: 'Howard', heading: Math.PI / 2, onOverTarget() {} }); } catch (e) { /* ohne Flugzeugmodell nur Landung */ }
-    land(0, [[uk.smg, 5], [uk.rifle, 3], [uk.at, 2], [uk.officer, 1], [uk.engineer, 2], [uk.medic, 1]], { tags: ['grpA'] });
-    land(1, [[uk.smg, 5], [uk.rifle, 3], [uk.lmg, 1], [uk.mortar, 1]], { tags: ['grpA'] });
-    land(2, [[uk.smg, 5], [uk.rifle, 5], [uk.lmg, 2], [uk.at, 1], [uk.officer, 1], [uk.engineer, 2]], { tags: ['grpB'] });
-    g.later(2.5, () => g.spawn('ww2_6pdr', 'UA', 24, -30, { heading: Math.PI / 2 }));
+    // 6-pdr kam im zweiten Segler mit: wird nach dessen Landung ausgeladen
+    g.later(second + 1.5, () => g.spawn('ww2_6pdr', 'UA', LZ[1][0] + 5, LZ[1][1] + 4, { heading: Math.PI / 2 }));
 
     g.addObjective('canal', 'Pegasus-Brücke (Kanal) einnehmen und Sprengladung entfernen');
     g.addObjective('orne', 'Horsa-Brücke (Orne) einnehmen und Sprengladung entfernen');
     g.addObjective('hold', `Beide Brücken halten – Ablösung in ${mmss(HOLD)}`);
     g.addObjective('tank', 'Gegnerischen Panzer zerstören', { optional: true });
     g.addObjective('men', 'Mindestens 14 Mann am Leben behalten', { optional: true });
-    g.later(8, () => g.say('Howard', 'Gelandet! Posten an der Brücke ausschalten – Sapper zu den Pfeilern, sobald es frei ist!', 6));
+    g.later(first + 0.5, () => g.say('Howard', 'Gelandet! Posten an der Brücke ausschalten – Sapper zu den Pfeilern, sobald es frei ist!', 6));
     g.later(60, () => g.say('Wood', 'Die Sprengladungen sind markiert. Ein Sapper in der Nähe, kein Feind in Reichweite – dann entschärfen wir.', 6));
     // Gegenangriffe
     g.later(300, () => {

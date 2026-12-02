@@ -89,8 +89,28 @@ export function gliderMesh(kind = 'dfs230') {
   if (!g) _cache.set(kind, (g = kind === 'horsa' ? horsa() : dfs230()));
   if (!_mat) _mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 });
   const m = new THREE.Mesh(g, _mat); m.castShadow = true; m.receiveShadow = true;
-  const root = new THREE.Group(); root.add(m);
+  const root = new THREE.Group(); root.add(m); root.userData.glider = kind;
   return root;
+}
+
+// Alle Segler einer Art teilen sich ein InstancedMesh (1 Draw Call + Schatten für alle, auch nach der Landung)
+const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1);
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+function gliderSlot(g, kind) {
+  const pools = g._gliderPools || (g._gliderPools = {});
+  let P = pools[kind];
+  if (!P || P.mesh.parent !== g.scene) {
+    gliderMesh(kind); // Geometrie/Material anlegen
+    const mesh = new THREE.InstancedMesh(_cache.get(kind), _mat, 12);
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.glider = kind;
+    for (let i = 0; i < 12; i++) mesh.setMatrixAt(i, ZERO);
+    mesh.count = 0;
+    g.scene.add(mesh);
+    P = pools[kind] = { mesh, n: 0 };
+  }
+  const i = P.n++ % 12;
+  P.mesh.count = Math.min(12, P.n);
+  return { set(m) { P.mesh.setMatrixAt(i, m); P.mesh.instanceMatrix.needsUpdate = true; } };
 }
 
 /**
@@ -108,12 +128,10 @@ export function landGlider(g, o) {
   const roll = (r() - 0.5) * 0.12, yaw = (r() - 0.5) * 0.25;
   g.later(o.delay || 0, () => {
     if (!g.active) return;
-    const root = gliderMesh(kind);
+    const slot = gliderSlot(g, kind);
     const ter = g.terrain, fx = g.effects;
-    root.rotation.order = 'YXZ';
-    g.scene.add(root);
     let dustT = 0;
-    const place = (x, z, y, pitch, rl, yw) => { root.position.set(x, y, z); root.rotation.set(pitch, h + yw, rl); };
+    const place = (x, z, y, pitch, rl, yw) => { _e.set(pitch, h + yw, rl, 'YXZ'); _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s); slot.set(_m); };
     place(Sx, Sz, ter.surface(Sx, Sz) + alt, 0.08, 0, 0);
     g.animations.push({
       t: 0, dur: tA + tS, fn: (k, dt) => {
@@ -137,7 +155,7 @@ export function landGlider(g, o) {
               (big ? 3.2 : 2.4) + Math.random() * 1.5, 2.2 + Math.random() * 1.6, 0.46, 0.4, 0.31, 0.55, { grow: 1.6, drag: 1.2, fadeIn: 0.06 });
           }
         }
-        if (k >= 1) { place(o.x, o.z, ter.surface(o.x, o.z) + 0.05, 0, roll, yaw); root.updateMatrixWorld(true); }
+        if (k >= 1) place(o.x, o.z, ter.surface(o.x, o.z) + 0.05, 0, roll, yaw);
       },
     });
   });

@@ -132,7 +132,8 @@ const GRADE_SHADER = {
       float wY = hueW(hsv.x, 0.145, 0.075) * sw * uOchre;
       hsv.x = mix(hsv.x, 0.2, wG * 0.7);
       hsv.x = mix(hsv.x, 0.105, wY * 0.6);
-      hsv.y *= (1.0 - wG * 0.4) * (1.0 - wB * 0.72) * (1.0 - wY * 0.42);
+      hsv.y *= (1.0 - wG * 0.5) * (1.0 - wB * 0.72) * (1.0 - wY * 0.42);
+      hsv.y = hsv.y > 0.42 ? 0.42 + (hsv.y - 0.42) * 0.55 : hsv.y;   // keine knalligen Farben: hohe Sättigung weich begrenzt
       hsv.z *= 1.0 - wY * 0.12 * hsv.y;
       c = hsv2rgb(hsv);
       // 3. Weiche Schulter in den Lichtern (Schnee/Sand nicht grell) und angehobenes Schwarz (weiche Schatten)

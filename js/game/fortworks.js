@@ -140,8 +140,6 @@ function concreteCanvas() {
   for (let y = 0; y < S; y += 26 + Math.floor(r() * 10)) {
     x.strokeStyle = `rgba(70,62,50,${0.05 + r() * 0.06})`; x.lineWidth = 0.8 + r() * 0.6;
     x.beginPath(); x.moveTo(0, y + r() * 2); for (let k = 1; k <= 8; k++) x.lineTo(k * S / 8, y + (r() - 0.5) * 2.5); x.stroke();
-    const g = x.createLinearGradient(0, y, 0, y + 16); g.addColorStop(0, 'rgba(255,250,235,0.03)'); g.addColorStop(1, 'rgba(60,52,40,0.035)');
-    x.fillStyle = g; x.fillRect(0, y, S, 16);
   }
   // Flecken, Poren, Abplatzer
   for (let i = 0; i < 900; i++) { const v = r(); x.fillStyle = v < 0.5 ? `rgba(60,55,45,${r() * 0.18})` : `rgba(235,228,210,${r() * 0.14})`; const s = 0.6 + r() * 2.2; x.fillRect(r() * S, r() * S, s, s); }
@@ -191,7 +189,7 @@ export function fortMats(quality = 'high') {
 }
 
 // ---------- Farbfunktionen (gedeckt, erdig) ----------
-const CONC = [0.66, 0.63, 0.57], MOSS = [0.42, 0.43, 0.28], SOOT = [0.2, 0.19, 0.17];
+const CONC = [0.66, 0.63, 0.57], MOSS = [0.42, 0.43, 0.28], SOOT = [0.1, 0.095, 0.085];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 function concColor(seed, streaks = [], burnt = 0) {
   return (x, y, z, nx, ny, nz) => {
@@ -209,9 +207,9 @@ function earthColor(seed, burnt = 0) {
     // Grasnarbe (Farbe nahe am Geländegras, damit die Anschüttung in die Wiese übergeht), Erdflecken auf steilen Stellen
     const patch = vnoise(x * 0.45, 1, z * 0.45, seed) * 0.5 + 0.5;
     const grass = Math.min(1, smooth(0.05, 0.5, ny) * (0.65 + 0.5 * patch));
-    let c = mix([0.5, 0.42, 0.34], [0.44, 0.56, 0.3], grass);
+    let c = mix([0.62, 0.52, 0.42], [0.58, 0.72, 0.38], grass);
     c = mix(c, [0.42, 0.36, 0.3], (1 - smooth(0.0, 0.7, y)) * 0.2);
-    if (burnt) c = mix(c, [0.22, 0.2, 0.17], burnt * (0.5 + 0.5 * (vnoise(x * 0.8, 0, z * 0.8, seed + 3) * 0.5 + 0.5)));
+    if (burnt) c = mix(c, [0.16, 0.14, 0.12], burnt * (0.5 + 0.5 * (vnoise(x * 0.8, 0, z * 0.8, seed + 3) * 0.5 + 0.5)));
     return c;
   };
 }
@@ -268,17 +266,34 @@ function meshes(root, geos, M) {
   for (const [k, g] of Object.entries(geos)) {
     if (!g) continue;
     const m = new THREE.Mesh(g, M[k]);
-    m.castShadow = k !== 'dark'; m.receiveShadow = true;
+    m.castShadow = k === 'conc' || k === 'steel'; m.receiveShadow = true; // Erdanschüttung wirft keinen eigenen Schatten (Draw Calls)
     root.add(m);
   }
 }
 function newG() { return { conc: new GB(), earth: new GB(), steel: new GB(), dark: new GB() }; }
+// Geometrien gleicher Attribute aneinanderhängen (Draw Calls sparen: Stahl/Dunkles laufen im Betonmaterial mit)
+function concat(list) {
+  list = list.filter(Boolean);
+  if (list.length < 2) return list[0] || null;
+  const g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'uv', 'color']) {
+    const n = list.reduce((a, q) => a + q.attributes[k].array.length, 0), arr = new Float32Array(n);
+    let o = 0; for (const q of list) { arr.set(q.attributes[k].array, o); o += q.attributes[k].array.length; }
+    g.setAttribute(k, new THREE.BufferAttribute(arr, list[0].attributes[k].itemSize));
+  }
+  for (const q of list) q.dispose();
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  return g;
+}
+const DARKC = () => [0.035, 0.032, 0.028];
 function finish(G, seed, { streaks = [], burnt = 0, jit = 0.07 } = {}) {
+  const conc = G.conc.p.length ? G.conc.build({ jit, freq: 0.9, seed, uv: 3, color: concColor(seed, streaks, burnt), ground: true }) : null;
+  // Stahl: dunkles Grau × Betontextur (wirkt wie verwitterter Stahl), Dunkles: fast schwarz
+  const steel = G.steel.p.length ? G.steel.build({ jit: 0.01, seed: seed + 2, uv: 1.5, color: (x, y, z) => steelColor(seed, burnt)(x, y, z).map((v) => v * 0.8) }) : null;
+  const dark = G.dark.p.length ? G.dark.build({ seed, color: DARKC }) : null;
   return {
-    conc: G.conc.p.length ? G.conc.build({ jit, freq: 0.9, seed, uv: 3, color: concColor(seed, streaks, burnt), ground: true }) : null,
+    conc: concat([conc, steel, dark]),
     earth: G.earth.p.length ? G.earth.build({ jit: 0.12, freq: 0.5, seed: seed + 1, uv: 3, color: earthColor(seed, burnt), smooth: 0.2 }) : null,
-    steel: G.steel.p.length ? G.steel.build({ jit: 0.01, seed: seed + 2, uv: 1.5, color: steelColor(seed, burnt) }) : null,
-    dark: G.dark.p.length ? G.dark.build({ seed }) : null,
   };
 }
 
@@ -315,12 +330,12 @@ export function fortModel(kind, quality = 'high') {
       const D = new GB();
       if (!big) for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4 * 0; D.addGeo(new THREE.BoxGeometry(0.42, 0.12, 0.08), new THREE.Matrix4().makeRotationY(a).premultiply(new THREE.Matrix4().makeTranslation(Math.sin(a) * R * 0.93, 0.6 + R * 0.38, Math.cos(a) * R * 0.93))); }
       else D.addGeo(new THREE.BoxGeometry(0.5, 0.14, 0.06), new THREE.Matrix4().makeTranslation(1.6, 0.6 + R * 0.3, R * 0.68));
-      geos.turret = tg; geos.turretDark = D.build({ seed });
+      geos.turret = concat([tg, D.p.length ? D.build({ seed, color: DARKC }) : null]);
       _geo.set(key, geos);
     }
-    meshes(root, { conc: geos.conc, earth: geos.earth, dark: geos.dark }, M);
+    meshes(root, { conc: geos.conc, earth: geos.earth }, M);
     tur = new THREE.Group(); root.add(tur);
-    meshes(tur, { steel: geos.turret, dark: geos.turretDark }, M);
+    meshes(tur, { steel: geos.turret }, M);
     const mz = new THREE.Object3D(); mz.position.set(0, big ? 0.95 : 0.6 + R * 0.38, big ? R + 3.0 : R + 0.1); tur.add(mz);
     out.turret = tur; out.muzzle = mz; out.height = big ? 1.9 : 0.6 + R;
     return out;
@@ -342,7 +357,7 @@ export function fortModel(kind, quality = 'high') {
     // Erdanschüttung: Flanken, Rückseite und Decke (Grasnarbe), Stirnwand bleibt frei
     mound(G.earth, 0, -0.9, w / 2 + 3.6, hz + 3.4, h + 0.95, C.seed, { n: 22, rings: 5, flat: 0.5, cut: zf - 0.05, fh: w / 2 + 0.4 });
     // Erdkeil vor der Stirnwand (Fuß), unregelmäßig
-    mound(G.earth, 0, zf + 1.4, w / 2 + 1.5, 1.7, 0.45, C.seed + 3, { n: 16, rings: 2, flat: 0.5 });
+    mound(G.earth, 0, zf + 1.2, w / 2 + 1.2, 1.4, 0.55, C.seed + 3, { n: 16, rings: 2, flat: 0.35 });
     const streaks = C.emb.map((x) => ({ x, w: 0.9, y: h * 0.5 - 0.3 }));
     geos = finish(G, C.seed, { streaks, jit: 0.08 });
     _geo.set(key, geos);
@@ -395,7 +410,7 @@ export function fortRuin(kind, seed = 1, quality = 'high') {
   }
   // aufgerissene, verbrannte Erde ringsum
   mound(G.earth, 0, cup ? 0 : -0.5, w / 2 + 3.4, d / 2 + 3.2, cup ? 0.35 : h * 0.55, seed, { n: 18, rings: 3, flat: 0.5, cut: cup ? null : d / 2 - 0.3, fh: w / 2 });
-  const geos = finish(G, (seed % 997) + 3, { burnt: 0.75, jit: 0.12 });
+  const geos = finish(G, (seed % 997) + 3, { burnt: 0.9, jit: 0.12 });
   meshes(root, geos, M);
   root.userData.ruin = true;
   return root;
