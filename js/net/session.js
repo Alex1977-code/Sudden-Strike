@@ -472,7 +472,7 @@ export class ClientSession {
     if (!cmd || typeof cmd !== 'object') return false;
     this.lobby.sendCmd(cmd);
     // Sofortige Rückmeldung (Ton, Marker) – ausgeführt wird auf dem Host
-    if (cmd.t === 'move') { g.audio.ui('ack'); g.effects?.marker(cmd.x, cmd.z, cmd.attackMove ? 0xffa030 : 0x5dff8a, 0.8, 2); }
+    if (cmd.t === 'move') { g.audio.ui('ack'); g.effects?.marker(cmd.x, cmd.z, cmd.attackMove ? 0xe0a050 : 0xc8dc96, 0.8, 2); } // V5-T9: gedämpfte Befehlsmarker
     else if (cmd.t === 'attack') { const t = g.unitById(cmd.target); g.audio.ui('ack'); if (t) g.effects?.marker(t.pos.x, t.pos.z, 0xff4040, 0.8, Math.max(2, t.radius + 1)); }
     else if (/^(stop|hold|ambush|dig|smoke|grenade|stance|retreat|formation|embark|unload|hitch|unhitch|pickmines|blowbridge|buildbridge)$/.test(cmd.t)) g.audio.ui('ack');
     if (cmd.queue && Number.isFinite(cmd.x)) g.effects?.marker(cmd.x, cmd.z, 0xc8ff5d, 0.8, 1.6);

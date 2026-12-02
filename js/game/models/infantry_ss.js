@@ -281,7 +281,7 @@ export function makeSS(H) {
       s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{
           float ssNV = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
           float ssRim = pow(1.0 - ssNV, 2.2);
-          outgoingLight *= 1.0 - 0.62 * ssRim;
+          outgoingLight *= 1.0 - 0.55 * ssRim;
         }
         #include <opaque_fragment>`);
     };
@@ -560,6 +560,15 @@ export function makeSS(H) {
       iffRU: !!o.iffRU,
     };
     const wd = weaponDef(o.weapon || lk.rifle, s);
+    // Trageweise wie im Original: Gewehr/MPi schräg vor dem Körper (rechte Hand an der Hüfte, Mündung vor der linken Schulter)
+    if (wd.style === 'rifle') {
+      const dir = new THREE.Vector3(-0.45, 0.78, 0.22).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), want = new THREE.Vector3(0, 0, 1).addScaledVector(dir, -dir.z).normalize();
+      const roll = Math.atan2(new THREE.Vector3().crossVectors(up, want).dot(dir), up.dot(want));
+      q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll));
+      wd.ready = { q, p: new THREE.Vector3(0.12, 1.02, 0.17) };
+    }
     const build = (lo) => {
       const b = new SB();
       const jit = mkRand((h % 100000) + 17);

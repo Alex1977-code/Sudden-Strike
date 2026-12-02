@@ -19,9 +19,9 @@ const KIND = [
   { c: [0.095, 0.085, 0.045], a: 0.34 },  // Gras: plattgedrückt, olivbraun, dezent
   { c: [0.11, 0.075, 0.045], a: 0.5 },    // Acker: erdbraun
   { c: [0.12, 0.09, 0.06], a: 0.5 },      // Feldweg: staubig braun
-  { c: [0.3, 0.215, 0.125], a: 0.58 },    // Sand: warmes Ockerbraun
-  { c: [0.3, 0.29, 0.29], a: 0.72 },      // Schnee: eingedrückt, warmgrau (nicht schwarz)
-  { c: [0.075, 0.052, 0.034], a: 0.82 },  // Matsch: nasses, dunkles Erdbraun
+  { c: [0.2, 0.14, 0.08], a: 0.72 },    // Sand: warmes Ockerbraun
+  { c: [0.28, 0.27, 0.27], a: 0.8 },      // Schnee: eingedrückt, warmgrau (nicht schwarz)
+  { c: [0.03, 0.022, 0.015], a: 0.94 },  // Matsch: nasses, dunkles Erdbraun
   { c: [0.09, 0.075, 0.045], a: 0.24 },   // Waldboden
 ];
 const ATLAS_W = 256, ATLAS_H = 128;
@@ -92,6 +92,7 @@ export class Tracks {
     for (const k in this.attrs) { this.attrs[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, this.attrs[k]); }
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e5, -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5));
+    g.setDrawRange(0, 0);
     this.geo = g;
     this.atlas = makeAtlas();
     const mat = new THREE.MeshLambertMaterial({ map: this.atlas, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -240,7 +241,7 @@ export class Tracks {
   // Seitenpunkte (links/rechts je Spur) am aktuellen Stempel
   _edge(s, u, h, sgn, init) {
     const p = u.pos, rx = Math.cos(h) * sgn, rz = -Math.sin(h) * sgn;
-    const half = s.dim.half, w = s.dim.w * 1.18 * 0.5;
+    const half = s.dim.half, w = s.dim.w * 1.3 * 0.5;
     const e = { x: p.x, z: p.z, rx, rz, half, w };
     if (init) s.pe = e;
     return e;
@@ -255,7 +256,7 @@ export class Tracks {
     // leichte, deterministische Variation entlang der Strecke
     const hv = (Math.sin(e1.x * 12.9898 + e1.z * 78.233) * 43758.5453) % 1;
     a *= 0.88 + 0.24 * Math.abs(hv);
-    const period = dim.w * (dim.tracked ? 1.3 : 2.2) * 1.18;
+    const period = dim.w * (dim.tracked ? 1.3 : 2.2) * 1.3;
     const v0 = s.v / period, v1 = (s.v + d) / period;
     const u0 = dim.tracked ? 0 : 0.5, u1 = u0 + 0.5;
     for (const side of [-1, 1]) {
@@ -300,6 +301,7 @@ export class Tracks {
     for (const [s0, cnt] of ranges) for (const k in A) { const is = A[k].itemSize; A[k].addUpdateRange(s0 * 4 * is, cnt * 4 * is); }
     for (const k in A) A[k].needsUpdate = true;
     this.flushed = this.ptr;
+    this.geo.setDrawRange(0, Math.min(this.ptr, this.cap) * 6); // nur beschriebene Quads zeichnen
   }
 
   stats() { return { segments: Math.min(this.ptr, this.cap), written: this.ptr, cap: this.cap, drawCalls: 1 }; }

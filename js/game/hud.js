@@ -321,12 +321,12 @@ export class HUD {
       v.project(cam);
       if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) continue;
       const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
-      const bw = (u.type.structure ? 46 : u.type.vehicle ? 30 : 18) * zoomK, bh = 4;
+      const bw = (u.type.structure ? 40 : u.type.vehicle ? 24 : 14) * zoomK, bh = 3; // V5-T9: kleiner Lebensbalken (Sudden Strike)
       const hp = Math.max(0, u.hp / u.maxHp);
       if (tacMark || (sel && (u.supp > 0 || u.vet))) this._tacMarks(u, x, y, bw, sel, ls);
       if (plain) continue;
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - bw / 2 - 1, y - 1, bw + 2, bh + 2);
-      ctx.fillStyle = g.isOwn(u) ? (hp > 0.5 ? '#46c46b' : hp > 0.25 ? '#e5b93e' : '#e5484d') : u.side === ls ? (hp > 0.25 ? '#5db8ff' : '#e5484d') : u.side === 'N' ? '#aaa' : '#e5484d';
+      ctx.fillStyle = g.isOwn(u) ? (hp > 0.5 ? '#8cc06a' : hp > 0.25 ? '#d8b45a' : '#d8574c') : u.side === ls ? (hp > 0.25 ? '#92b8de' : '#d8574c') : u.side === 'N' ? '#aaa' : '#d8574c'; // V5-T9: gedämpfte Farben
       ctx.fillRect(x - bw / 2, y, bw * hp, bh);
       if (target) {
         ctx.fillStyle = u.tags.has('protect') ? '#5db8ff' : '#ffd500';
@@ -354,9 +354,12 @@ export class HUD {
       // Munition (Flugabwehr)
       if (sel && u.side === ls) {
         const w = u.weapons.find((w) => w.def.ammo);
-        if (w) {
-          ctx.fillStyle = '#9ec5ff'; ctx.font = '10px system-ui'; ctx.textAlign = 'center';
-          ctx.fillText(w.ammo > 0 ? `${w.ammo}/${w.def.ammo}` : `Nachladen ${Math.ceil(w.reloadT)}s`, x, yy + 9);
+        const mo = this.input?.mouse, hov = mo?.inside && Math.abs(mo.x - x) < 30 && Math.abs(mo.y - y - 14) < 34;
+        if (w && (g.selected.length <= 2 || hov)) { // V5-T9: Munitions-/Nachladetext klein und dezent – bei 1–2 ausgewählten Einheiten oder beim Überfahren mit der Maus
+          const txt = w.ammo > 0 ? `${w.ammo}/${w.def.ammo}` : `${Math.ceil(w.reloadT)}s`;
+          ctx.font = '9px system-ui'; ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(txt, x + 1, yy + 8);
+          ctx.fillStyle = 'rgba(222, 214, 186, 0.85)'; ctx.fillText(txt, x, yy + 7);
         }
         if (u.lifetime) { ctx.fillStyle = '#ffd500'; ctx.font = '10px system-ui'; ctx.textAlign = 'center'; drawIcon(ctx, 'battery', x - 10, yy + 5, 10, '#ffd500'); ctx.textAlign = 'left'; ctx.fillText(`${Math.ceil(u.lifetime)}s`, x - 3, yy + 9); ctx.textAlign = 'center'; }
       }

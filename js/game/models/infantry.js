@@ -767,6 +767,7 @@ const SHOULDER_POCKET = V(0.115, 1.405, 0.1);
 function weaponPlacement(style, state, wd, out) {
   // out: { p: Vector3 (Griffposition), q: Quaternion }
   const q = out.q, p = out.p;
+  if (state === 'ready' && wd.ready) { q.copy(wd.ready.q); p.copy(wd.ready.p); return; } // V5-T5: eigene Trageweise (SS-Stil: Gewehr schräg vor dem Körper)
   if (style === 'rifle' || style === 'mg') {
     if (state === 'aim') { qy(q, 0.04); p.copy(SHOULDER_POCKET).sub(_va.fromArray(wd.butt).applyQuaternion(q)); }
     else if (style === 'mg') { qeul(q, 0.18, -0.22, 0.1); p.set(0.17, 1.03, 0.2); }
@@ -1013,8 +1014,8 @@ function ik2(S, T, a, b, pole) {
 // o: { look: 'UA'|'RU'|'BW'|'BWP'|'SA'|'SAV'|'TAL'|'MUJ'|'US'|'UK'|'SU'|'DE'|'PRIS', weapon, helmet, role: {medic, officer, engineer,
 //      binoc, radio, ew, spool, mortar, ied, detector, slungRifle}, iffRU, variant, lookOver, scale, height, quality }
 // Rückgabe wie bisher soldier(): { root, turret:null, barrel:null, muzzle, height, body, legs:[L,R], arm, inner }
-// V5-T5: Stilwahl. URL ?inf=v4 → bisheriger V4-Stil, ?inf=ss → neuer Stil; ohne Parameter: INF_DEFAULT.
-const INF_DEFAULT = 'v4';
+// V5-T5: Stilwahl. URL ?inf=v4 → bisheriger V4-Stil, ?inf=ss → neuer Stil „Sudden Strike“ (infantry_ss.js); ohne Parameter: INF_DEFAULT.
+const INF_DEFAULT = 'ss'; // V5-T5 Stufe 2: neuer Stil ist Standard
 const INF_URL = (() => { try { const v = new URLSearchParams(globalThis.location ? globalThis.location.search : '').get('inf'); return v === 'v4' || v === 'ss' ? v : null; } catch { return null; } })();
 export function infantryStyle() { return INF_URL || INF_DEFAULT; }
 let _ss = null;

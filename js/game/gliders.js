@@ -28,6 +28,7 @@ function mergeParts(parts) {
   g.computeBoundingSphere();
   return g;
 }
+const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // sRGB → linear (Vertexfarben)
 const T = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 
 // Tarnanstrich oben (Splitter-/Fleckmuster aus Positionsrauschen), unten heller; leicht verschmutzt
@@ -41,8 +42,8 @@ function camo(top, top2, belly, seed) {
   };
 }
 function dfs230() {
-  const parts = [], top = [0.24, 0.27, 0.2], top2 = [0.2, 0.22, 0.17], belly = [0.42, 0.46, 0.46];
-  const cm = camo(top, top2, belly, 230), dark = [0.1, 0.1, 0.1], glass = [0.22, 0.26, 0.28];
+  const parts = [], top = lin(0x4f5641), top2 = lin(0x3f4535), belly = lin(0x7f8885);
+  const cm = camo(top, top2, belly, 230), dark = lin(0x2a2a26), glass = lin(0x3a4446);
   // Rumpf: schlanker Kastenrumpf (Stahlrohr, Stoff), zum Heck verjüngt
   parts.push([new THREE.CylinderGeometry(0.5, 0.75, 6.0, 6, 1), T(0, 1.05, 0.6, PI / 2, 0, 0, 1, 1, 1.3), cm]);
   parts.push([new THREE.CylinderGeometry(0.18, 0.5, 5.0, 6, 1), T(0, 1.2, -4.8, PI / 2, 0, 0, 1, 1, 1.25), cm]);
@@ -64,8 +65,8 @@ function dfs230() {
   return mergeParts(parts);
 }
 function horsa() {
-  const parts = [], top = [0.27, 0.27, 0.19], top2 = [0.33, 0.29, 0.2], belly = [0.12, 0.12, 0.12];
-  const cm = camo(top, top2, belly, 39), white = [0.78, 0.77, 0.72], black = [0.08, 0.08, 0.08], glass = [0.22, 0.26, 0.28];
+  const parts = [], top = lin(0x55553d), top2 = lin(0x655a40), belly = lin(0x262624);
+  const cm = camo(top, top2, belly, 39), white = lin(0xc9c6b8), black = lin(0x1e1e1c), glass = lin(0x3a4446);
   parts.push([new THREE.CylinderGeometry(1.05, 1.05, 12, 10, 1), T(0, 1.6, 1.0, PI / 2), cm]);
   parts.push([new THREE.CylinderGeometry(0.35, 1.05, 6.5, 10, 1), T(0, 1.8, -8.2, PI / 2), cm]);
   parts.push([new THREE.SphereGeometry(1.05, 10, 7, 0, PI * 2, 0, PI / 2), T(0, 1.6, 7.0, PI / 2, 0, 0, 1, 1.3, 1), glass]);

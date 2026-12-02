@@ -45,7 +45,7 @@ const ENV_PRESETS = {
     // Schnee: grau-weiß (nicht grell, Schulter ab 0,66), Schatten blaugrau (Himmelslicht leicht kühl, aber entsättigt)
     sun: 0xfff0e0, sunI: 2.6, hemiSky: 0xc0c6cc, hemiGround: 0x78786e, hemiI: 0.62, exposure: 0.93, envI: 0.32,
     fog: 0xb8bab4, turbidity: 8, rayleigh: 1.0,
-    grade: { contrast: 0.05, sat: 0.88, shadowTint: [-0.008, -0.002, 0.016], highTint: [0.01, 0.006, -0.008], vignette: 0.2 },
+    grade: { contrast: 0.05, sat: 0.88, shadowTint: [-0.012, -0.003, 0.022], highTint: [0.01, 0.006, -0.008], vignette: 0.2 },
     look: { wb: [1.008, 1.0, 0.985], lift: [0.033, 0.035, 0.038], knee: 0.66, white: 0.9, olive: 0.5, blue: 0.24, ochre: 0.4 },
   },
   night: {
@@ -56,6 +56,9 @@ const ENV_PRESETS = {
   },
 };
 const NIGHT_LOOK = ENV_PRESETS.night.look;
+// V5-T9: Wüste/Afghanistan (Bodenpalette desert/afghan) – heller Sand: etwas weniger Belichtung, frühere Lichter-Schulter,
+// Gelb stärker zu Ocker/Sandbraun (statt Zitronengelb)
+const ARID = { exposure: 0.86, look: { wb: [1.03, 0.985, 0.9], lift: [0.034, 0.03, 0.022], knee: 0.6, white: 0.87, olive: 0.62, blue: 0.62, ochre: 0.7 } };
 
 const FS_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -339,9 +342,11 @@ export class GameRenderer {
     u.uOchre.value = m(a.ochre, b.ochre);
   }
 
-  setEnvironment({ night = false, season = 'summer', fogDensity = 0.0032, sunElev = 38, sunAzim = 210 } = {}) {
+  setEnvironment({ night = false, season = 'summer', fogDensity = 0.0032, sunElev = 38, sunAzim = 210, palette } = {}) {
     this.night = night;
     this.season = season; // V5-T9: Dunstfarbe je Jahreszeit (atmosphere.js)
+    if (palette !== undefined) this.palette = palette; // V5-T9: Bodenpalette (game.js); fehlt sie (weather.js), gilt die letzte
+    const arid = this.palette === 'desert' || this.palette === 'afghan';
     this.atmo.reset();
     const P = night ? ENV_PRESETS.night : ENV_PRESETS[season] || ENV_PRESETS.summer;
     const u = this.sky.material.uniforms;
@@ -355,7 +360,7 @@ export class GameRenderer {
     u.mieDirectionalG.value = 0.85;
     this.sun.color.set(P.sun); this.sun.intensity = P.sunI;
     this.hemi.color.set(P.hemiSky); this.hemi.groundColor.set(P.hemiGround); this.hemi.intensity = P.hemiI;
-    this.renderer.toneMappingExposure = P.exposure;
+    this.renderer.toneMappingExposure = P.exposure * (arid && !night ? ARID.exposure : 1);
     if (night) {
       // Mondlicht
       this.sunDir.set(0.4, 0.8, -0.3).normalize();
@@ -377,8 +382,9 @@ export class GameRenderer {
       this.sky.visible = true;
     }
     this.setGrade(P.grade);
-    if (night) { this._look = (ENV_PRESETS[season] || ENV_PRESETS.summer).look; this._lookK = -1; this.setLookMix(1); }
-    else this.setLook(P.look);
+    const dayLook = arid ? ARID.look : (ENV_PRESETS[season] || ENV_PRESETS.summer).look;
+    if (night) { this._look = dayLook; this._lookK = -1; this.setLookMix(1); }
+    else this.setLook(dayLook);
     this._shadowKey = '';
     // Umgebungs-Map für PBR-Reflexionen aus dem Himmel
     if (this.envRT) this.envRT.dispose();

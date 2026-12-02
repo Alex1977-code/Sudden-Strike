@@ -81,7 +81,7 @@ export default placeMission(PLACE, {
     g.say('Hofer', 'Schleppseil ausgeklinkt! Landung in fünf, vier …', 3);
     g.later(first + 0.5, () => g.say('Kraus', 'Gelandet. Pioniere zu den Kampfständen – Schützen, deckt sie! Wer eine Ladung angebracht hat, geht sofort in Deckung.', 6));
     // Kampfstände kurz markieren, damit der Auftrag ohne Kartenstudium verständlich ist
-    g.later(first + 3, () => { for (const [, x, z] of CAS) g.markerTo?.('UA', x, z, 0xffd36b, 10, 9); });
+    g.later(first + 3, () => { for (const [, x, z] of CAS) g.markerTo?.('UA', x, z, 0xffd36b, 6, 7); });
 
     g.addObjective('cas', `Kasematten und Kuppeln ausschalten (0/${NEED}, 8 vorhanden)`);
     g.addObjective('hold', `Plateau halten – Ablösung in ${mmss(HOLD)}`);

@@ -123,7 +123,7 @@ export class CraterDecals {
     }
     this.idx = (this.idx + 1) % this.max;
     const rot = Math.random() * Math.PI * 2, cs = Math.cos(rot), sn = Math.sin(rot), sx = r * (0.9 + Math.random() * 0.25), sz = r * (0.9 + Math.random() * 0.25);
-    const y0 = T.surface(x, z), P = m.geometry.attributes.position.array, S = shape.pos, H = r * 0.16;
+    const y0 = T.surface(x, z), P = m.geometry.attributes.position.array, S = shape.pos, H = r * 0.22;
     for (let i = 0; i < S.length / 3; i++) {
       const lx = S[i * 3] * sx, lz = S[i * 3 + 2] * sz, wx = x + lx * cs - lz * sn, wz = z + lx * sn + lz * cs;
       P[i * 3] = wx - x; P[i * 3 + 2] = wz - z;

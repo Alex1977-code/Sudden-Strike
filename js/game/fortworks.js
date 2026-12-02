@@ -137,17 +137,17 @@ function concreteCanvas() {
   const S = 256, c = canvas(S), x = c.getContext('2d'), r = mkRand(4711);
   x.fillStyle = '#c9c2b2'; x.fillRect(0, 0, S, S);
   // Schalungsbretter (waagerechte Abdrücke, leicht schief)
-  for (let y = 0; y < S; y += 18 + Math.floor(r() * 6)) {
-    x.strokeStyle = `rgba(70,62,50,${0.18 + r() * 0.15})`; x.lineWidth = 1 + r();
+  for (let y = 0; y < S; y += 26 + Math.floor(r() * 10)) {
+    x.strokeStyle = `rgba(70,62,50,${0.05 + r() * 0.06})`; x.lineWidth = 0.8 + r() * 0.6;
     x.beginPath(); x.moveTo(0, y + r() * 2); for (let k = 1; k <= 8; k++) x.lineTo(k * S / 8, y + (r() - 0.5) * 2.5); x.stroke();
-    const g = x.createLinearGradient(0, y, 0, y + 16); g.addColorStop(0, 'rgba(255,250,235,0.06)'); g.addColorStop(1, 'rgba(60,52,40,0.07)');
+    const g = x.createLinearGradient(0, y, 0, y + 16); g.addColorStop(0, 'rgba(255,250,235,0.03)'); g.addColorStop(1, 'rgba(60,52,40,0.035)');
     x.fillStyle = g; x.fillRect(0, y, S, 16);
   }
   // Flecken, Poren, Abplatzer
   for (let i = 0; i < 900; i++) { const v = r(); x.fillStyle = v < 0.5 ? `rgba(60,55,45,${r() * 0.18})` : `rgba(235,228,210,${r() * 0.14})`; const s = 0.6 + r() * 2.2; x.fillRect(r() * S, r() * S, s, s); }
   for (let i = 0; i < 26; i++) {
     const px = r() * S, py = r() * S, rr = 6 + r() * 22, g = x.createRadialGradient(px, py, 0, px, py, rr);
-    const moss = r() < 0.4; g.addColorStop(0, moss ? 'rgba(88,92,52,0.28)' : 'rgba(70,60,46,0.22)'); g.addColorStop(1, 'rgba(70,60,46,0)');
+    const moss = r() < 0.4; g.addColorStop(0, moss ? 'rgba(88,92,52,0.16)' : 'rgba(70,60,46,0.12)'); g.addColorStop(1, 'rgba(70,60,46,0)');
     x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2);
   }
   // senkrechte Wasserläufe
@@ -157,7 +157,7 @@ function concreteCanvas() {
 function earthCanvas() {
   const S = 256, c = canvas(S), x = c.getContext('2d'), r = mkRand(911);
   x.fillStyle = '#9d9278'; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 60; i++) { const px = r() * S, py = r() * S, rr = 8 + r() * 30, g = x.createRadialGradient(px, py, 0, px, py, rr); const k = r(); g.addColorStop(0, k < 0.5 ? 'rgba(120,110,70,0.35)' : 'rgba(95,78,55,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
+  for (let i = 0; i < 60; i++) { const px = r() * S, py = r() * S, rr = 8 + r() * 30, g = x.createRadialGradient(px, py, 0, px, py, rr); const k = r(); g.addColorStop(0, k < 0.5 ? 'rgba(120,110,70,0.18)' : 'rgba(95,78,55,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
   // Grasbüschel/Erdkrümel
   for (let i = 0; i < 1600; i++) { const k = r(); x.fillStyle = k < 0.55 ? `rgba(${90 + r() * 30 | 0},${96 + r() * 26 | 0},${52 + r() * 18 | 0},0.55)` : k < 0.85 ? `rgba(70,58,42,${0.3 + r() * 0.3})` : `rgba(200,190,160,${r() * 0.3})`; const s = 1 + r() * 2.5; x.fillRect(r() * S, r() * S, s * 0.6, s); }
   return c;
@@ -165,7 +165,7 @@ function earthCanvas() {
 function steelCanvas() {
   const S = 128, c = canvas(S), x = c.getContext('2d'), r = mkRand(77);
   x.fillStyle = '#a8a69c'; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 40; i++) { const px = r() * S, py = r() * S, rr = 4 + r() * 18, g = x.createRadialGradient(px, py, 0, px, py, rr); g.addColorStop(0, r() < 0.6 ? 'rgba(120,70,40,0.45)' : 'rgba(60,58,52,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
+  for (let i = 0; i < 40; i++) { const px = r() * S, py = r() * S, rr = 4 + r() * 18, g = x.createRadialGradient(px, py, 0, px, py, rr); g.addColorStop(0, r() < 0.6 ? 'rgba(120,80,50,0.18)' : 'rgba(60,58,52,0.16)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
   for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(40,36,30,${r() * 0.25})`; x.fillRect(r() * S, r() * S, 1, 1); }
   return c;
 }
@@ -197,7 +197,7 @@ function concColor(seed, streaks = [], burnt = 0) {
   return (x, y, z, nx, ny, nz) => {
     let c = CONC;
     const bl = vnoise(x * 0.9, y * 0.9, z * 0.9, seed) * 0.5 + 0.5;
-    c = mix(c, [0.55, 0.52, 0.46], bl * 0.55);
+    c = mix(c, [0.58, 0.55, 0.49], bl * 0.4);
     c = mix(c, MOSS, (1 - smooth(0.0, 0.9, y)) * 0.55 + (ny > 0.7 ? 0.22 * (vnoise(x * 0.6, 3, z * 0.6, seed + 5) * 0.5 + 0.5) : 0));
     for (const s of streaks) if (nz > 0.5 && Math.abs(x - s.x) < s.w && y < s.y) c = mix(c, [0.38, 0.36, 0.31], 0.5 * (1 - Math.abs(x - s.x) / s.w) * smooth(s.y - 2.2, s.y, y));
     if (burnt) c = mix(c, SOOT, burnt * (0.55 + 0.45 * (vnoise(x * 1.3, y * 1.3, z * 1.3, seed + 9) * 0.5 + 0.5)));
@@ -206,9 +206,11 @@ function concColor(seed, streaks = [], burnt = 0) {
 }
 function earthColor(seed, burnt = 0) {
   return (x, y, z, nx, ny) => {
-    const grass = smooth(0.35, 0.85, ny) * (0.75 + 0.25 * vnoise(x * 0.5, 1, z * 0.5, seed));
-    let c = mix([0.48, 0.41, 0.31], [0.47, 0.48, 0.30], grass);
-    c = mix(c, [0.36, 0.31, 0.24], (1 - smooth(0.2, 1.4, y)) * 0.25);
+    // Grasnarbe (Farbe nahe am Geländegras, damit die Anschüttung in die Wiese übergeht), Erdflecken auf steilen Stellen
+    const patch = vnoise(x * 0.45, 1, z * 0.45, seed) * 0.5 + 0.5;
+    const grass = Math.min(1, smooth(0.05, 0.5, ny) * (0.65 + 0.5 * patch));
+    let c = mix([0.5, 0.42, 0.34], [0.44, 0.56, 0.3], grass);
+    c = mix(c, [0.42, 0.36, 0.3], (1 - smooth(0.0, 0.7, y)) * 0.2);
     if (burnt) c = mix(c, [0.22, 0.2, 0.17], burnt * (0.5 + 0.5 * (vnoise(x * 0.8, 0, z * 0.8, seed + 3) * 0.5 + 0.5)));
     return c;
   };
@@ -338,7 +340,7 @@ export function fortModel(kind, quality = 'high') {
     cbox(G.conc, -w / 2 + 1.3, -0.2, -hz - 0.9, 2.2, 2.2, 1.0, 0.08, 0.1);
     G.dark.addGeo(new THREE.BoxGeometry(1.0, 1.7, 0.06), new THREE.Matrix4().makeTranslation(-w / 2 + 1.3, 0.85, -hz - 1.42));
     // Erdanschüttung: Flanken, Rückseite und Decke (Grasnarbe), Stirnwand bleibt frei
-    mound(G.earth, 0, -0.6, w / 2 + 3.2, hz + 3.2, h + 0.55, C.seed, { n: 22, rings: 5, flat: 0.45, cut: zf - 0.05, fh: w / 2 + 0.4 });
+    mound(G.earth, 0, -0.9, w / 2 + 3.6, hz + 3.4, h + 0.95, C.seed, { n: 22, rings: 5, flat: 0.5, cut: zf - 0.05, fh: w / 2 + 0.4 });
     // Erdkeil vor der Stirnwand (Fuß), unregelmäßig
     mound(G.earth, 0, zf + 1.4, w / 2 + 1.5, 1.7, 0.45, C.seed + 3, { n: 16, rings: 2, flat: 0.5 });
     const streaks = C.emb.map((x) => ({ x, w: 0.9, y: h * 0.5 - 0.3 }));

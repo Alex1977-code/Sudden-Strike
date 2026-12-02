@@ -96,10 +96,12 @@ export class Game {
     this.selected = [];
     this.active = false;
     this.paused = false;
-    this.ringGeo = new THREE.RingGeometry(0.85, 1, 32); this.ringGeo.rotateX(-Math.PI / 2);
-    this.ringMatOwn = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.9, depthWrite: false });
-    this.ringMatAlly = new THREE.MeshBasicMaterial({ color: 0x5db8ff, transparent: true, opacity: 0.9, depthWrite: false });
-    this.ringMatEnemy = new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.9, depthWrite: false });
+    // V5-T9: Auswahl im Sudden-Strike-Stil – vier dünne Eckklammern eng um die Einheit (statt dicker, heller Ringe),
+    // gedämpfte Farben: eigene blasses Khaki-Grün, Verbündete graublau, Feind gedecktes Rot (1 Draw Call je Auswahl wie bisher)
+    this.ringGeo = selBracketGeometry();
+    this.ringMatOwn = new THREE.MeshBasicMaterial({ color: 0xaed88a, transparent: true, opacity: 0.9, depthWrite: false });
+    this.ringMatAlly = new THREE.MeshBasicMaterial({ color: 0x92b8de, transparent: true, opacity: 0.9, depthWrite: false });
+    this.ringMatEnemy = new THREE.MeshBasicMaterial({ color: 0xe0705a, transparent: true, opacity: 0.9, depthWrite: false });
     this.listeners = {};
     this.rng = srandom; // V3-R1: Sim-Zufall für Missionsskripte (g.rng()) – Seed-Strom beim Speichern/Laden, sonst nativ
     this.logistics = false; this.logi = null; this.charges = [];
@@ -188,7 +190,7 @@ export class Game {
     this.world = new THREE.Group();
     this.world.add(this.terrain.buildMesh());
     this.scene.add(this.world);
-    this.gr.setEnvironment(mission.env || {});
+    this.gr.setEnvironment({ ...(mission.env || {}), palette: this.terrain.palette || null }); // V5-T9: Palette für den Farb-Look (Wüste)
     this.effects = new Effects(this.scene, this.terrain, q, this.audio);
     this.weather = new Weather(this); // V3-W: Wetter & Tageszeit (mission.weather / mission.time)
     this.effects.weather = this.weather; // Effekte lesen nightF (Gischt nachts abdunkeln)
@@ -608,7 +610,7 @@ export class Game {
     // Formation um den Zielpunkt (V3-M2: Block/Reihe/Keil/Kolonne je Spieler bzw. Kommando, Abstände nach Einheitengröße)
     const kind = formation || this.orders.formationOf(playerId);
     for (const [u, px, pz] of this.orders.slots(units, x, z, kind)) { u.moveTo(px, pz, { attackMove }); if (u.moveMode) u.anchor = [px, pz]; }
-    if (fb) this.effects.marker(x, z, attackMove ? 0xffa030 : 0x5dff8a, 0.8, 2);
+    if (fb) this.effects.marker(x, z, attackMove ? 0xe0a050 : 0xc8dc96, 0.8, 2); // V5-T9: gedämpfte Befehlsmarker
     return true;
   }
   ringMatFor(u) { return this.isOwn(u) ? this.ringMatOwn : u.side === this.localSide ? this.ringMatAlly : this.ringMatEnemy; }
@@ -625,7 +627,7 @@ export class Game {
       }
       u.ring.material = this.ringMatFor(u);
       u.ring.visible = true;
-      const s = u.radius * 1.3 + 0.6;
+      const s = u.radius * 0.95 + 0.3; // V5-T9: eng an der Einheit
       u.ring.scale.set(s, 1, s);
     }
     this.emit('selection');
@@ -1159,6 +1161,7 @@ export class Game {
       if (!u.ring) continue;
       const y = u.type.air ? this.terrain.surface(u.pos.x, u.pos.z) : u.type.naval ? this.terrain.seaLevel : u.pos.y;
       u.ring.position.set(u.pos.x, y + 0.25, u.pos.z);
+      u.ring.rotation.y = u.heading || 0; // V5-T9: Klammern folgen der Ausrichtung
     }
   }
 
@@ -1209,4 +1212,19 @@ export class Game {
     }
     return best;
   }
+}
+
+// V5-T9: Eckklammern der Auswahl (Einheitsquadrat ±1, flach auf dem Boden): je Ecke zwei dünne Balken (Dicke 0,07, Arm 0,4)
+function selBracketGeometry() {
+  const t = 0.07, a = 0.4, pos = [], idx = [];
+  const quad = (x0, z0, x1, z1) => { const b = pos.length / 3; pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1); idx.push(b, b + 2, b + 1, b, b + 3, b + 2); };
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    quad(Math.min(sx, sx * (1 - a)), Math.min(sz, sz * (1 - t)), Math.max(sx, sx * (1 - a)), Math.max(sz, sz * (1 - t)));
+    quad(Math.min(sx, sx * (1 - t)), Math.min(sz * (1 - t), sz * (1 - a)), Math.max(sx, sx * (1 - t)), Math.max(sz * (1 - t), sz * (1 - a)));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  g.userData.shared = true;
+  return g;
 }
