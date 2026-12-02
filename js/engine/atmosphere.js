@@ -103,6 +103,7 @@ const HF_UNIFORMS = { uHF0: { value: HF.p0 }, uHF1: { value: HF.p1 }, uHF2: { va
 
 const _a = new THREE.Color(), _b = new THREE.Color(), _v = new THREE.Vector3();
 const AIR_TINT = new THREE.Color(1.0, 0.99, 0.955); // V5-T9: Tagesdunst warm-graubeige (Sudden Strike) statt bläulich
+const AIR_TINT_WINTER = new THREE.Color(0.975, 0.99, 1.01); // V5-T9: Winterdunst neutral-graublau (Schnee grau-weiß, Schatten blaugrau)
 
 export class Atmosphere {
   constructor(gr) {
@@ -128,7 +129,7 @@ export class Atmosphere {
     _b.copy(s.color).multiplyScalar(s.intensity * 0.2);
     _a.add(_b).multiplyScalar(0.26);
     const day = gr.night ? 0 : THREE.MathUtils.clamp(s.intensity / 2, 0, 1);
-    _b.setRGB(1, 1, 1).lerp(AIR_TINT, day);
+    _b.setRGB(1, 1, 1).lerp(gr.season === 'winter' ? AIR_TINT_WINTER : AIR_TINT, day);
     _a.multiply(_b);
     this.color.copy(_a);
     fog.color.copy(_a);

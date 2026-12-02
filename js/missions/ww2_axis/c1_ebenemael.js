@@ -1,21 +1,34 @@
 // C1 – Eben-Emael (10. Mai 1940): Kommandounternehmen. Lastensegler setzen auf dem Festungsplateau auf, Kasematten und Kuppeln
 // werden mit Hohlladungen ausgeschaltet, danach hält der Trupp das Plateau bis zur Ablösung durch das Heer.
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
-import { airMission } from '../../engine/aircraft.js';
+import { landGlider } from '../../game/gliders.js'; // V5-EMAEL
 import { de, uk, setText, mmss, alive, fort, wave } from './_h.js';
 
 const HOLD = 600;                 // s bis zur Ablösung (Heerespioniere über den Kanal)
 const LIMIT = 900;
 const NEED = 6;                   // von 8 Kasematten/Kuppeln
-const LZ = [[-30, -62], [-4, -28], [-34, 30], [26, 50]];
-// Kasematten/Kuppeln (Namen wie in der Kartenvorlage)
-const CAS = [
-  ['Maastricht 1', -20, -143], ['Maastricht 2', 30, -104], ['Visé 1', -40, 113], ['Visé 2', 20, 104],
-  ['Kanal Nord', 90, -60], ['Kanal Süd', 86, 60], ['Kuppel 120', -10, -3], ['Kuppel Nord', -60, -74],
+// V5-EMAEL: acht Lastensegler (DFS 230), je Landegruppe zwei; Haltepunkte abseits der Kampfstände. Anflug von Osten über
+// den Kanal (Landerichtung WSW), Abstand ~0,6–0,7 s. Vorher: kleine Explosion, danach standen die Trupps plötzlich da.
+const HEAD = -1.9;
+const GLIDERS = [
+  { x: -24, z: -56, delay: 0.4, g: 0 }, { x: 2, z: -34, delay: 1.1, g: 1 }, { x: -40, z: -72, delay: 1.7, g: 0 }, { x: -14, z: -26, delay: 2.4, g: 1 },
+  { x: -30, z: 36, delay: 3.0, g: 2 }, { x: 30, z: 56, delay: 3.6, g: 3 }, { x: -46, z: 22, delay: 4.3, g: 2 }, { x: 14, z: 44, delay: 4.9, g: 3 },
 ];
+// Kampfstände (Namen wie in der Kartenvorlage): Typ, Lage, Schussrichtung. Maastricht nach Norden, Visé nach Süden,
+// Kanal Nord/Süd flankieren den Kanal, Kuppel 120 = Doppelturm, Kuppel Nord = MG-/Beobachtungskuppel.
+const CAS = [
+  ['Maastricht 1', -20, -150, 'ww2_casemate', Math.PI], ['Maastricht 2', 30, -110, 'ww2_casemate', Math.PI],
+  ['Visé 1', -40, 120, 'ww2_casemate', 0], ['Visé 2', 20, 110, 'ww2_casemate', 0],
+  ['Kanal Nord', 112, -60, 'ww2_casemate', Math.PI], ['Kanal Süd', 110, 60, 'ww2_casemate', 0],
+  ['Kuppel 120', -10, -10, 'ww2_cupola120', 0], ['Kuppel Nord', -60, -80, 'ww2_cupola', 0],
+];
+// Gebäude der Vorlage, die in dieser Mission als echte Bauwerke (Einheiten) gesetzt bzw. weggelassen werden
+const REPLACED = new Set(['Maastricht 1', 'Maastricht 2', 'Visé 1', 'Visé 2', 'Kanal Nord', 'Kanal Süd', 'Kuppel 120 (Doppelturm)', 'Kuppel Nord', 'Kuppel Süd', 'Mi-Nord']);
+const PLACE = PLACE_BY_ID.ebenemael;
+const MAP = { ...PLACE.map, features: PLACE.map.features.filter((f) => !(f.type === 'house' && REPLACED.has(f.name))) };
 
-export default placeMission(PLACE_BY_ID.ebenemael, {
-  structures: false, markers: false,
+export default placeMission(PLACE, {
+  structures: false, markers: false, map: MAP,
   id: 'c1', era: 'ww2', difficulty: 1,
   title: 'Eben-Emael – Handstreich', place: 'Plateau über dem Albert-Kanal, Belgien · angelehnt an Fort Eben-Emael', date: '10. Mai 1940, 04:25 Uhr',
   summary: 'Lastensegler landen auf dem Festungsplateau: Kasematten und Kuppeln mit Hohlladungen ausschalten und das Plateau bis zur Ablösung halten.',
@@ -28,16 +41,15 @@ export default placeMission(PLACE_BY_ID.ebenemael, {
   forces: ['10× Fallschirmjäger', '12× Pioniere (Hohlladungen)', '4× MG-Schützen', '4× Offiziere/Unteroffiziere', '1× Sanitäter', 'Fähigkeiten: Sturzkampfangriff (Ju 87), Rauch'],
   weather: { type: 'fog', intensity: 0.25, changes: [{ at: 240, type: 'clear', intensity: 0, fade: 120 }] },
   time: { start: '04:25', speed: 6 },
-  env: { season: 'summer', sunElev: 3, sunAzim: 80, fogDensity: 0.0036 },
-  camera: { x: -10, z: -20, dist: 110 },
+  env: { season: 'summer', sunElev: 5, sunAzim: 80, fogDensity: 0.0032 },
+  camera: { x: -2, z: -22, dist: 120 },
   abilities: [{ id: 'ww2_airstrike_de', charges: 2 }, { id: 'smoke', charges: 2 }],
 
   setup(g) {
     this.t0 = g.time; this.lost = 0; this.phase = 'assault'; this.relief = false;
-    const p = g.playerById(0);
-    // Besatzung: Kampfstände (Beton), MG-Nester, Flak, Infanterie in kleinen Gruppen
-    for (const [name, x, z] of CAS) {
-      const u = fort(g, 'ww2_bunker', 'RU', x, z, { heading: z < 0 ? Math.PI : 0, tags: ['cas'], name });
+    // Besatzung: Kampfstände (Beton, eingegraben – V5-EMAEL), MG-Nester, Flak, Infanterie in kleinen Gruppen
+    for (const [name, x, z, kind, heading] of CAS) {
+      const u = fort(g, kind, 'RU', x, z, { heading, tags: ['cas'], name });
       if (u) { u.hp = u.maxHp = 1000; }
     }
     fort(g, 'ww2_mgnest', 'RU', -70, 10, { heading: -Math.PI / 2 });
@@ -49,25 +61,32 @@ export default placeMission(PLACE_BY_ID.ebenemael, {
     g.spawnGroup([[uk.rifle, 4], [uk.lmg, 1]], 'RU', 0, 80, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 26 } });
     g.spawnGroup([[uk.rifle, 3], [uk.lmg, 1]], 'RU', 80, 10, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 24 } });
     g.spawnGroup([[uk.rifle, 3], [uk.smg, 1]], 'RU', -90, -40, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 24 } });
-    // Lastensegler-Landung (Schleppflugzeuge nur Optik)
-    const land = (i, units, opts = {}) => g.later(1.2 + i * 1.1, () => {
-      const [x, z] = LZ[i];
-      g.effects.explosion(x, g.terrain.surface(x, z) + 0.4, z, 0.7, { crater: false });
-      const us = g.spawnGroup(units, 'UA', x, z, { spacing: 2.6, cols: 4, heading: 0.4, ...opts });
-      for (const u of us) { u.immobilized = true; u.holdFire = true; g.later(3.5, () => { u.immobilized = false; u.holdFire = false; }); }
-    });
+    // V5-EMAEL: Lastensegler gleiten lautlos ein, rutschen aus und bleiben liegen; erst dann steigt der Trupp aus (keine Explosion)
+    const TRUPP = [
+      [[[de.engineer, 4], [de.officer, 1]], [[de.fj, 3], [de.lmg, 1]]],
+      [[[de.engineer, 4]], [[de.fj, 3], [de.lmg, 1], [de.medic, 1]]],
+      [[[de.engineer, 4], [de.officer, 1]], [[de.fj, 4], [de.lmg, 1]]],
+      [[[de.fj, 3], [de.officer, 1]], [[de.smg, 3], [de.lmg, 1]]],
+    ];
+    const used = [0, 0, 0, 0];
+    let first = Infinity;
+    for (const gl of GLIDERS) {
+      const units = TRUPP[gl.g][used[gl.g]++];
+      const t = landGlider(g, { x: gl.x, z: gl.z, heading: HEAD + ((gl.delay * 7) % 1 - 0.5) * 0.14, delay: gl.delay, approach: 4.2, kind: 'dfs230', side: 'UA', units, group: { tags: ['trupp'] } });
+      first = Math.min(first, t);
+    }
+    // Allgemeine Niederlage („Alle Einheiten sind gefallen“) erst prüfen, wenn der erste Trupp ausgestiegen ist
+    this.noDefaultDefeat = true;
+    g.later(first + 1, () => { this.noDefaultDefeat = false; });
     g.say('Hofer', 'Schleppseil ausgeklinkt! Landung in fünf, vier …', 3);
-    try { airMission(g, p, -10, -40, { model: 'ju52', count: 2, formation: 'vic', radio: 'Hofer', heading: 0.3, onOverTarget() {} }); } catch (e) { /* ohne Flugzeugmodell nur Landung */ }
-    land(0, [[de.engineer, 4], [de.fj, 3], [de.officer, 1], [de.lmg, 1]], { tags: ['trupp'] });
-    land(1, [[de.engineer, 4], [de.fj, 3], [de.lmg, 1], [de.medic, 1]], { tags: ['trupp'] });
-    land(2, [[de.engineer, 4], [de.fj, 4], [de.lmg, 1], [de.officer, 1]], { tags: ['trupp'] });
-    land(3, [[de.fj, 3], [de.smg, 3], [de.lmg, 1], [de.officer, 1]], { tags: ['trupp'] });
+    g.later(first + 0.5, () => g.say('Kraus', 'Gelandet. Pioniere zu den Kampfständen – Schützen, deckt sie! Wer eine Ladung angebracht hat, geht sofort in Deckung.', 6));
+    // Kampfstände kurz markieren, damit der Auftrag ohne Kartenstudium verständlich ist
+    g.later(first + 3, () => { for (const [, x, z] of CAS) g.markerTo?.('UA', x, z, 0xffd36b, 10, 9); });
 
     g.addObjective('cas', `Kasematten und Kuppeln ausschalten (0/${NEED}, 8 vorhanden)`);
     g.addObjective('hold', `Plateau halten – Ablösung in ${mmss(HOLD)}`);
     g.addObjective('all', 'Alle 8 Kampfstände ausschalten', { optional: true });
     g.addObjective('men', 'Mindestens 12 Mann am Leben behalten', { optional: true });
-    g.later(8, () => g.say('Kraus', 'Gelandet. Pioniere zu den Kampfständen – Schützen, deckt sie! Wer eine Ladung angebracht hat, geht sofort in Deckung.', 6));
     g.later(70, () => g.say('Hofer', 'Maastricht 1 und 2 decken die Brücken im Norden, Visé 1 und 2 im Süden. Die Kuppel 120 ist der große Doppelturm in der Mitte.', 6));
     // Gegenangriffe der Besatzung und der Reserve im Dorf
     g.later(150, () => { g.alert('⚠ Gegenstoß aus Richtung Eben-Emael!', 4); g.say('Kraus', 'Belgische Infanterie von Süden! Sie wollen den Eingang freikämpfen.', 5); wave(g, [[uk.rifle, 8], [uk.lmg, 2]], -190, 150, [[-170, 60], [-90, 10]], { tags: ['w'] }); });
@@ -97,7 +116,7 @@ export default placeMission(PLACE_BY_ID.ebenemael, {
       g.win('Das Fort ist gefallen. Nach wenigen Stunden hat der Handstreich sein Ziel erreicht – mit Dutzenden Toten auf beiden Seiten. Für die Belgier beginnt eine Besatzung, die fünf Jahre dauert; die Männer dieses Plateaus werden Teil eines Krieges, den niemand von ihnen gewählt hat.');
       return;
     }
-    if (mine < 3 && t > 12) { g.setObjective('hold', 'failed'); g.lose('Das Landekommando ist aufgerieben. Die Geschütze des Forts schießen weiter.'); return; }
+    if (mine < 3 && t > 20) { g.setObjective('hold', 'failed'); g.lose('Das Landekommando ist aufgerieben. Die Geschütze des Forts schießen weiter.'); return; }
     if (t > LIMIT && n < NEED) { g.setObjective('cas', 'failed'); g.lose('Zu spät: Die Kampfstände sind nicht ausgeschaltet, die Brücken bleiben unter Feuer.'); }
   },
   victory: 'Das Fort ist gefallen. Der Handstreich war operativ ein Erfolg – für die Menschen auf beiden Seiten der Kasematten war er der Anfang von fünf Kriegsjahren.',

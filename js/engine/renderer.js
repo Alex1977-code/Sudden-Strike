@@ -46,7 +46,7 @@ const ENV_PRESETS = {
     sun: 0xfff0e0, sunI: 2.6, hemiSky: 0xc0c6cc, hemiGround: 0x78786e, hemiI: 0.62, exposure: 0.93, envI: 0.32,
     fog: 0xb8bab4, turbidity: 8, rayleigh: 1.0,
     grade: { contrast: 0.05, sat: 0.88, shadowTint: [-0.008, -0.002, 0.016], highTint: [0.01, 0.006, -0.008], vignette: 0.2 },
-    look: { wb: [1.012, 1.0, 0.975], lift: [0.034, 0.035, 0.036], knee: 0.66, white: 0.9, olive: 0.5, blue: 0.32, ochre: 0.4 },
+    look: { wb: [1.008, 1.0, 0.985], lift: [0.033, 0.035, 0.038], knee: 0.66, white: 0.9, olive: 0.5, blue: 0.24, ochre: 0.4 },
   },
   night: {
     sun: 0xaeb6c8, sunI: 1.3, hemiSky: 0x606a80, hemiGround: 0x26262a, hemiI: 1.0, exposure: 1.55, envI: 0.26,
@@ -341,6 +341,7 @@ export class GameRenderer {
 
   setEnvironment({ night = false, season = 'summer', fogDensity = 0.0032, sunElev = 38, sunAzim = 210 } = {}) {
     this.night = night;
+    this.season = season; // V5-T9: Dunstfarbe je Jahreszeit (atmosphere.js)
     this.atmo.reset();
     const P = night ? ENV_PRESETS.night : ENV_PRESETS[season] || ENV_PRESETS.summer;
     const u = this.sky.material.uniforms;

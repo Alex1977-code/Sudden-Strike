@@ -1984,9 +1984,9 @@ export class Terrain {
       uWaterN: { value: n },
       uWaterOuter: { value: this.def.outerSea ? 1 : 0 },
       uWNight: { value: night ? 1 : 0 },
-      uShallow: { value: lin(night ? [0.07, 0.14, 0.16] : this.season === 'winter' ? [0.30, 0.42, 0.44] : [0.22, 0.42, 0.38]) },
-      uDeep: { value: lin(night ? [0.02, 0.06, 0.10] : [0.05, 0.17, 0.25]) },
-      uFoam: { value: lin(night ? [0.35, 0.40, 0.45] : [0.88, 0.92, 0.93]) },
+      uShallow: { value: lin(night ? [0.07, 0.14, 0.16] : this.season === 'winter' ? [0.30, 0.34, 0.32] : [0.25, 0.31, 0.25]) },
+      uDeep: { value: lin(night ? [0.02, 0.06, 0.10] : [0.09, 0.14, 0.12]) },
+      uFoam: { value: lin(night ? [0.35, 0.40, 0.45] : [0.78, 0.78, 0.72]) },
     };
     const mat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff, roughness: 0.08, metalness: 0.0, transparent: true, opacity: 1.0,
@@ -2384,13 +2384,13 @@ const QUALITY = {
 // Bodenpaletten der Textur (sRGB)
 const TEX_PAL = {
   summer: {
-    grassA: [0.35, 0.39, 0.20], grassB: [0.46, 0.46, 0.26], dry: [0.58, 0.52, 0.34], moss: [0.27, 0.31, 0.16], dirt: [0.45, 0.37, 0.27], // V5-LAND: oliv/ocker statt Saftgrün
+    grassA: [0.33, 0.40, 0.18], grassB: [0.44, 0.47, 0.24], dry: [0.58, 0.52, 0.33], moss: [0.25, 0.31, 0.15], dirt: [0.45, 0.37, 0.27], // V5-LAND: oliv/ocker statt Saftgrün
     forestFloor: [0.27, 0.23, 0.15], needle: [0.34, 0.26, 0.17], village: [0.46, 0.40, 0.30], pave: [0.48, 0.46, 0.42], yard: [0.45, 0.39, 0.31],
     rock: [0.47, 0.45, 0.42], sand: [0.72, 0.66, 0.50], wetSand: [0.48, 0.43, 0.33], mud: [0.27, 0.28, 0.22],
     asphalt: [0.29, 0.28, 0.27], gravel: [0.55, 0.51, 0.44], line: [0.76, 0.74, 0.68], dirtroad: [0.53, 0.45, 0.33], rut: [0.38, 0.30, 0.22],
-    furrow: [0.26, 0.20, 0.15], ridge: [0.43, 0.34, 0.25], wheat: [0.73, 0.62, 0.37], stubble: [0.66, 0.58, 0.40], crop: [0.34, 0.45, 0.20],
-    soilGreen: [0.26, 0.26, 0.14], sunLeaf: [0.30, 0.40, 0.13], sunHead: [0.88, 0.70, 0.12], sunDry: [0.34, 0.28, 0.15], sunDryHead: [0.26, 0.19, 0.11],
-    scorch: [0.15, 0.13, 0.11], ejecta: [0.47, 0.40, 0.31], snow: [0.86, 0.88, 0.90], snowShade: [0.72, 0.76, 0.84], snowDirty: [0.62, 0.61, 0.59],
+    furrow: [0.26, 0.20, 0.15], ridge: [0.43, 0.34, 0.25], wheat: [0.72, 0.62, 0.38], stubble: [0.66, 0.58, 0.40], crop: [0.34, 0.45, 0.20],
+    soilGreen: [0.26, 0.26, 0.14], sunLeaf: [0.30, 0.40, 0.13], sunHead: [0.76, 0.60, 0.20], sunDry: [0.34, 0.28, 0.15], sunDryHead: [0.26, 0.19, 0.11],
+    scorch: [0.15, 0.13, 0.11], ejecta: [0.47, 0.40, 0.31], snow: [0.84, 0.85, 0.86], snowShade: [0.68, 0.71, 0.76], snowDirty: [0.62, 0.61, 0.59],
   },
   autumn: {
     grassA: [0.36, 0.37, 0.18], grassB: [0.46, 0.43, 0.23], dry: [0.56, 0.46, 0.27], moss: [0.26, 0.30, 0.14], dirt: [0.38, 0.30, 0.21],
@@ -2399,16 +2399,16 @@ const TEX_PAL = {
     asphalt: [0.28, 0.27, 0.26], gravel: [0.50, 0.47, 0.42], line: [0.74, 0.72, 0.66], dirtroad: [0.42, 0.33, 0.24], rut: [0.31, 0.25, 0.18],
     furrow: [0.21, 0.16, 0.12], ridge: [0.37, 0.29, 0.21], wheat: [0.70, 0.58, 0.32], stubble: [0.62, 0.54, 0.36], crop: [0.34, 0.42, 0.18],
     soilGreen: [0.25, 0.22, 0.13], sunLeaf: [0.30, 0.32, 0.14], sunHead: [0.70, 0.55, 0.14], sunDry: [0.34, 0.28, 0.15], sunDryHead: [0.24, 0.18, 0.11],
-    scorch: [0.14, 0.12, 0.10], ejecta: [0.43, 0.36, 0.28], snow: [0.86, 0.88, 0.90], snowShade: [0.72, 0.76, 0.84], snowDirty: [0.60, 0.59, 0.57],
+    scorch: [0.14, 0.12, 0.10], ejecta: [0.43, 0.36, 0.28], snow: [0.84, 0.85, 0.86], snowShade: [0.68, 0.71, 0.76], snowDirty: [0.60, 0.59, 0.57],
   },
   winter: {
     grassA: [0.50, 0.46, 0.37], grassB: [0.50, 0.46, 0.37], dry: [0.55, 0.50, 0.40], moss: [0.36, 0.38, 0.30], dirt: [0.40, 0.36, 0.32],
-    forestFloor: [0.60, 0.61, 0.62], needle: [0.38, 0.34, 0.29], village: [0.66, 0.66, 0.66], pave: [0.62, 0.62, 0.63], yard: [0.60, 0.59, 0.58],
+    forestFloor: [0.60, 0.61, 0.62], needle: [0.38, 0.34, 0.29], village: [0.68, 0.68, 0.67], pave: [0.62, 0.62, 0.63], yard: [0.60, 0.59, 0.58],
     rock: [0.46, 0.47, 0.49], sand: [0.66, 0.66, 0.66], wetSand: [0.45, 0.45, 0.46], mud: [0.30, 0.31, 0.30],
-    asphalt: [0.31, 0.30, 0.30], gravel: [0.55, 0.54, 0.53], line: [0.78, 0.77, 0.74], dirtroad: [0.70, 0.70, 0.71], rut: [0.47, 0.42, 0.38],
+    asphalt: [0.31, 0.30, 0.30], gravel: [0.55, 0.54, 0.53], line: [0.78, 0.77, 0.74], dirtroad: [0.72, 0.72, 0.72], rut: [0.47, 0.42, 0.38],
     furrow: [0.30, 0.25, 0.21], ridge: [0.40, 0.34, 0.28], wheat: [0.70, 0.66, 0.55], stubble: [0.62, 0.56, 0.42], crop: [0.50, 0.55, 0.45],
     soilGreen: [0.40, 0.40, 0.36], sunLeaf: [0.40, 0.38, 0.32], sunHead: [0.45, 0.40, 0.30], sunDry: [0.40, 0.36, 0.30], sunDryHead: [0.30, 0.25, 0.20],
-    scorch: [0.22, 0.20, 0.19], ejecta: [0.48, 0.44, 0.40], snow: [0.85, 0.87, 0.89], snowShade: [0.68, 0.72, 0.80], snowDirty: [0.62, 0.62, 0.61], // V5-LAND: grauweiß, blaugraue Schatten
+    scorch: [0.22, 0.20, 0.19], ejecta: [0.48, 0.44, 0.40], snow: [0.84, 0.85, 0.86], snowShade: [0.68, 0.71, 0.76], snowDirty: [0.62, 0.62, 0.61], // V5-LAND: grauweiß, blaugraue Schatten
   },
 };
 
@@ -2576,17 +2576,17 @@ const MIX_AFGHAN_FOREST = [[SP.fruit, 0.6], [SP.poplar, 0.25], [SP.oak, 0.15]];
 
 // --- Paletten: Bodentextur ---
 Object.assign(TEX_PAL, {
-  spring: { ...TEX_PAL.summer, grassA: [0.33, 0.42, 0.19], grassB: [0.44, 0.49, 0.25], dry: [0.52, 0.51, 0.30], moss: [0.26, 0.35, 0.16], crop: [0.36, 0.47, 0.21], wheat: [0.47, 0.53, 0.26], stubble: [0.45, 0.47, 0.27], sunLeaf: [0.33, 0.43, 0.17] },
+  spring: { ...TEX_PAL.summer, grassA: [0.32, 0.42, 0.18], grassB: [0.42, 0.49, 0.23], dry: [0.52, 0.51, 0.30], moss: [0.26, 0.35, 0.16], crop: [0.34, 0.46, 0.19], wheat: [0.46, 0.52, 0.24], stubble: [0.45, 0.47, 0.27], sunLeaf: [0.33, 0.43, 0.17] },
   bocage: { ...TEX_PAL.summer, grassA: [0.30, 0.38, 0.18], grassB: [0.40, 0.45, 0.23], dry: [0.52, 0.50, 0.30], moss: [0.24, 0.31, 0.15], dirt: [0.38, 0.30, 0.21], village: [0.44, 0.40, 0.32], dirtroad: [0.46, 0.38, 0.27], hedgeSoil: [0.24, 0.22, 0.14] },
   mud: {
     ...TEX_PAL.autumn, grassA: [0.33, 0.32, 0.19], grassB: [0.40, 0.37, 0.22], dry: [0.45, 0.38, 0.25], moss: [0.27, 0.28, 0.16], dirt: [0.30, 0.24, 0.17],
     dirtroad: [0.31, 0.25, 0.18], rut: [0.20, 0.16, 0.12], mudSoil: [0.27, 0.21, 0.15], puddle: [0.17, 0.18, 0.17], village: [0.33, 0.28, 0.21], yard: [0.32, 0.27, 0.20],
   },
   desert: {
-    ...TEX_PAL.summer, grassA: [0.80, 0.68, 0.47], grassB: [0.76, 0.62, 0.43], dry: [0.86, 0.76, 0.56], moss: [0.68, 0.57, 0.42], dirt: [0.72, 0.58, 0.42],
-    forestFloor: [0.50, 0.42, 0.28], needle: [0.52, 0.40, 0.26], village: [0.74, 0.64, 0.48], pave: [0.70, 0.64, 0.54], yard: [0.72, 0.62, 0.46],
-    rock: [0.66, 0.53, 0.40], sand: [0.84, 0.74, 0.54], wetSand: [0.60, 0.50, 0.36], mud: [0.42, 0.36, 0.26], gravel: [0.66, 0.58, 0.46],
-    dirtroad: [0.70, 0.58, 0.42], rut: [0.58, 0.46, 0.33], asphalt: [0.30, 0.29, 0.28], gravel2: [0.60, 0.52, 0.42], bed: [0.88, 0.80, 0.64], lush: [0.34, 0.44, 0.18],
+    ...TEX_PAL.summer, grassA: [0.72, 0.60, 0.42], grassB: [0.68, 0.56, 0.39], dry: [0.76, 0.65, 0.47], moss: [0.68, 0.57, 0.42], dirt: [0.64, 0.51, 0.37],
+    forestFloor: [0.50, 0.42, 0.28], needle: [0.52, 0.40, 0.26], village: [0.68, 0.58, 0.44], pave: [0.70, 0.64, 0.54], yard: [0.72, 0.62, 0.46],
+    rock: [0.66, 0.53, 0.40], sand: [0.75, 0.63, 0.45], wetSand: [0.60, 0.50, 0.36], mud: [0.42, 0.36, 0.26], gravel: [0.66, 0.58, 0.46],
+    dirtroad: [0.64, 0.53, 0.38], rut: [0.58, 0.46, 0.33], asphalt: [0.30, 0.29, 0.28], gravel2: [0.60, 0.52, 0.42], bed: [0.78, 0.70, 0.56], lush: [0.34, 0.44, 0.18],
     furrow: [0.50, 0.40, 0.28], ridge: [0.64, 0.52, 0.38], soilGreen: [0.50, 0.44, 0.30], scorch: [0.25, 0.21, 0.17], ejecta: [0.62, 0.52, 0.38], hedgeSoil: [0.50, 0.42, 0.30],
   },
   afghan: {
@@ -2597,7 +2597,7 @@ Object.assign(TEX_PAL, {
     forestFloor: [0.40, 0.38, 0.24], hedgeSoil: [0.45, 0.38, 0.27],
   },
 });
-Object.assign(TEX_PAL.winter, { hedgeSoil: [0.60, 0.60, 0.62], bed: [0.72, 0.74, 0.78], lush: [0.76, 0.79, 0.84], mudSoil: [0.42, 0.40, 0.38], puddle: [0.55, 0.58, 0.62] });
+Object.assign(TEX_PAL.winter, { hedgeSoil: [0.60, 0.60, 0.62], bed: [0.72, 0.74, 0.78], lush: [0.74, 0.75, 0.76], mudSoil: [0.42, 0.40, 0.38], puddle: [0.55, 0.58, 0.62] });
 {
   const EXTRA = { gravel2: [0.50, 0.46, 0.40], mudSoil: [0.30, 0.24, 0.18], puddle: [0.20, 0.21, 0.20], lush: [0.26, 0.40, 0.14], bed: [0.62, 0.58, 0.50], hedgeSoil: [0.26, 0.24, 0.15] };
   for (const k in TEX_PAL) for (const e in EXTRA) if (!TEX_PAL[k][e]) TEX_PAL[k][e] = EXTRA[e];
@@ -2607,14 +2607,14 @@ Object.assign(PALETTES, {
   spring: { ...PALETTES.summer, grass: [0.34, 0.50, 0.20] },
   bocage: { ...PALETTES.summer, grass: [0.30, 0.44, 0.18] },
   mud: { ...PALETTES.autumn, grass: [0.36, 0.34, 0.20], dry: [0.42, 0.36, 0.24], dirtroad: [0.30, 0.24, 0.18] },
-  desert: { grass: [0.80, 0.68, 0.47], dry: [0.86, 0.76, 0.56], dirt: [0.66, 0.52, 0.36], rock: [0.66, 0.53, 0.40], sand: [0.84, 0.74, 0.54], road: [0.32, 0.30, 0.28], dirtroad: [0.70, 0.58, 0.42] },
+  desert: { grass: [0.72, 0.60, 0.42], dry: [0.76, 0.65, 0.47], dirt: [0.64, 0.51, 0.37], rock: [0.66, 0.53, 0.40], sand: [0.75, 0.63, 0.45], road: [0.32, 0.30, 0.28], dirtroad: [0.64, 0.53, 0.38] },
   afghan: { grass: [0.68, 0.57, 0.40], dry: [0.76, 0.66, 0.48], dirt: [0.58, 0.47, 0.34], rock: [0.54, 0.49, 0.44], sand: [0.70, 0.62, 0.48], road: [0.32, 0.30, 0.29], dirtroad: [0.66, 0.55, 0.40] },
 });
 // --- Paletten: Bewuchs (sRGB) ---
 const GRASS_FRESH = { summer: [0.40, 0.52, 0.20], autumn: [0.50, 0.46, 0.24], winter: [0.60, 0.52, 0.36], spring: [0.42, 0.58, 0.20], bocage: [0.36, 0.52, 0.18], mud: [0.44, 0.42, 0.22], desert: [0.70, 0.62, 0.40], afghan: [0.62, 0.56, 0.34] };
 const G_SUM = [[0.35, 0.42, 0.19], [0.30, 0.37, 0.17], [0.40, 0.44, 0.22], [0.32, 0.39, 0.17]];
 const BUSH_TINT = {
-  summer: G_SUM, bocage: [[0.26, 0.40, 0.14], [0.30, 0.43, 0.16], [0.23, 0.36, 0.12]], spring: [[0.38, 0.54, 0.19], [0.34, 0.50, 0.17], [0.86, 0.86, 0.82], [0.42, 0.56, 0.21]],
+  summer: G_SUM, bocage: [[0.26, 0.40, 0.14], [0.30, 0.43, 0.16], [0.23, 0.36, 0.12]], spring: [[0.36, 0.48, 0.19], [0.34, 0.50, 0.17], [0.86, 0.86, 0.82], [0.42, 0.56, 0.21]],
   autumn: [[0.60, 0.42, 0.18], [0.48, 0.40, 0.18], [0.36, 0.38, 0.17], [0.62, 0.30, 0.14]], mud: [[0.40, 0.37, 0.20], [0.36, 0.34, 0.19], [0.44, 0.39, 0.22]],
   winter: [[0.92, 0.92, 0.95], [0.85, 0.82, 0.80]], desert: [[0.80, 0.78, 0.56], [0.86, 0.80, 0.60], [0.74, 0.74, 0.52]], afghan: [[0.56, 0.62, 0.34], [0.68, 0.66, 0.44], [0.50, 0.58, 0.30]],
 };
@@ -2624,8 +2624,8 @@ const HEDGE_TINT = {
   winter: [[0.80, 0.76, 0.72], [0.70, 0.66, 0.62]], desert: [[0.48, 0.48, 0.30]], afghan: [[0.36, 0.44, 0.20], [0.32, 0.40, 0.18]],
 };
 const ROCK_TINT = { summer: [1, 1, 1], spring: [1, 1, 1], bocage: [0.98, 1, 0.98], autumn: [0.98, 0.97, 0.95], mud: [0.92, 0.9, 0.86], winter: [1, 1, 1.02], desert: [1.6, 1.3, 1.0], afghan: [1.3, 1.18, 1.04] };
-const OAK_S = [[0.29, 0.37, 0.16], [0.35, 0.42, 0.19], [0.25, 0.32, 0.14], [0.39, 0.41, 0.20], [0.30, 0.38, 0.20]]; // V5-LAND: oliv, entsättigt
-const PINE_S = [[0.17, 0.25, 0.16], [0.20, 0.28, 0.18], [0.15, 0.22, 0.14], [0.21, 0.27, 0.16]];
+const OAK_S = [[0.27, 0.38, 0.15], [0.33, 0.44, 0.18], [0.23, 0.33, 0.13], [0.37, 0.42, 0.19], [0.29, 0.40, 0.19]]; // V5-LAND: oliv, entsättigt
+const PINE_S = [[0.15, 0.25, 0.15], [0.18, 0.29, 0.17], [0.13, 0.22, 0.13], [0.19, 0.28, 0.15]];
 const STUMP_S = [[0.82, 0.8, 0.78], [1, 0.98, 0.95], [0.66, 0.65, 0.64]];
 const PALM_S = [[0.36, 0.46, 0.20], [0.40, 0.48, 0.22], [0.32, 0.42, 0.18]];
 const BARE_W = [[0.92, 0.9, 0.88], [1, 1, 1], [0.82, 0.8, 0.78]];
@@ -2635,7 +2635,7 @@ const TREE_TINT = {
   autumn: [[[0.72, 0.48, 0.14], [0.78, 0.60, 0.18], [0.62, 0.30, 0.12], [0.50, 0.46, 0.16], [0.36, 0.42, 0.16]], PINE_S, [[0.85, 0.70, 0.20], [0.78, 0.62, 0.18], [0.70, 0.58, 0.20]],
     [[0.80, 0.68, 0.22], [0.72, 0.60, 0.20], [0.60, 0.55, 0.20]], PALM_S, [[0.72, 0.50, 0.16], [0.62, 0.44, 0.16], [0.50, 0.46, 0.18]], STUMP_S],
   winter: [BARE_W, [[0.16, 0.27, 0.17], [0.18, 0.30, 0.19], [0.14, 0.25, 0.16]], BARE_W, BARE_W, PALM_S, BARE_W, STUMP_S],
-  spring: [[[0.36, 0.52, 0.18], [0.42, 0.58, 0.22], [0.32, 0.48, 0.16]], PINE_S, [[0.50, 0.62, 0.22], [0.55, 0.66, 0.26]], [[0.40, 0.55, 0.20], [0.44, 0.58, 0.22]], PALM_S,
+  spring: [[[0.36, 0.52, 0.18], [0.42, 0.58, 0.22], [0.32, 0.48, 0.16]], PINE_S, [[0.44, 0.52, 0.22], [0.48, 0.55, 0.25]], [[0.40, 0.55, 0.20], [0.44, 0.58, 0.22]], PALM_S,
     [[0.97, 0.94, 0.95], [0.98, 0.86, 0.90], [0.95, 0.92, 0.88], [0.92, 0.80, 0.86], [0.42, 0.56, 0.20]], STUMP_S],
   bocage: [[[0.22, 0.36, 0.12], [0.27, 0.41, 0.15], [0.20, 0.33, 0.11], [0.30, 0.42, 0.16]], PINE_S, [[0.38, 0.50, 0.17], [0.42, 0.54, 0.19]], [[0.26, 0.42, 0.16], [0.30, 0.45, 0.18]], PALM_S,
     [[0.28, 0.42, 0.15], [0.32, 0.46, 0.17], [0.26, 0.40, 0.14]], STUMP_S],
@@ -2839,7 +2839,7 @@ class VegB {
   // o: { n, size, reg, seed, colFn, tint, tintFn, cc, up (Anteil Karten oben), hang (Karten hängen nach unten), core (Kern) }
   cards(c, rx, ry, rz, o) {
     const rnd = mulberry32(o.seed * 7919 + 13), cc = o.cc || c, n = o.n, R = o.reg;
-    if (o.core) this.blob(c, rx * o.core, ry * o.core, rz * o.core, 0, 0.25, o.seed + 500, o.coreFn || ((ny, y, rr) => scale3(o.colFn(ny, y, rr), 0.55)), o.tint ?? 1, o.tintFn || null);
+    if (o.core) this.blob(c, rx * o.core, ry * o.core, rz * o.core, 0, 0.25, o.seed + 500, o.coreFn || ((ny, y, rr) => scale3(o.colFn(ny, y, rr), 0.68)), o.tint ?? 1, o.tintFn || null);
     const Rx = Math.max(rx, 0.01), Ry = Math.max(ry, 0.01), Rz = Math.max(rz, 0.01);
     for (let i = 0; i < n; i++) {
       // Fibonacci-Kugel mit Zufall; Verteilung zum Oberteil verschoben (Draufsicht)
@@ -2949,7 +2949,7 @@ function bareCrown(b, rnd, p, d, len, r, cfg, depth = 0) {
 // V5-LAND: Kronen aus Blattkarten (Alpha-Atlas, foliage.js) statt facettierter Ikosaeder-Kugeln: mehrere unregelmäßige
 // Laubballen je Baum (Kern + Karten), weiche radiale Schattierung, Stamm mit Wurzelanlauf/Verjüngung und Rinde.
 // Winter: kahle Hauptäste (Röhren) + Zweiggeflecht-Karten mit Schneeresten; Nadelbäume: gebogene Astkarten je Etage.
-const cardFn = (y0, y1, bright = 1) => { const f = leafFn(y0, y1, bright * 1.5); return (ny, y, rr) => f(ny, y, rr); };
+const cardFn = (y0, y1, bright = 1) => { const f = leafFn(y0, y1, bright * 1.75); return (ny, y, rr) => f(ny, y, rr); };
 const twigCardFn = (ny, y, rr) => { const v = 1.12 * (0.82 + 0.25 * clamp((ny + 1) * 0.5, 0, 1)) * (0.88 + rr * 0.2); return [v, v, v * 0.98]; };
 // kahle Winterkrone: Hauptäste als Röhren + Zweig-Karten im Kronenvolumen
 function winterCrown(b, rnd, base, dir, len, r, cfg, balls, hi) {

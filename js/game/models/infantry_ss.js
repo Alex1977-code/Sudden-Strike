@@ -85,11 +85,13 @@ export function makeSS(H) {
   };
   // Winter: weiße Tarnüberzüge, aber grau-weiß (nicht grell), dunkle Ausrüstung/Stiefel/Waffen bleiben als Kontur sichtbar
   const WINTER = {
-    UA: { pat: 'alpine', helmPat: 'alpine', vestCol: 0x4e4c3c, packCol: 0x8c8c84 }, RU: { pat: 'snowpix', helmPat: 'snowpix', vestCol: 0x444836 },
-    BW: { pat: 'schnee', helmPat: 'schnee' }, BWP: { pat: 'schnee' },
-    SA: { uni: 0xc4c5bc, trou: 0xbdbeb5, winterSuit: true }, SAV: { uni: 0xc4c5bc, trou: 0xbdbeb5, winterSuit: true },
-    US: { uni: 0xc2c3ba, helmCol: 0xb4b6ad, winterSuit: true }, UK: { uni: 0xc2c3ba, trou: 0xb8b9b0, helmCol: 0xb0b2a8, winterSuit: true },
-    SU: { uni: 0xc8c9c0, trou: 0xc0c1b8, winterSuit: true, packCol: 0x5f5a48 }, DE: { uni: 0xc3c4bb, trou: 0xb9bab1, helmCol: 0xaeb0a8, winterSuit: true, helmWash: true, collar: null },
+    // Gegenwart: Schneetarn-Oberteil/Helmbezug, Hose im Grundmuster (wie im Feld üblich; hält die Beine dunkel und lesbar)
+    UA: { pat: 'alpine', helmPat: 'alpine', trouPat: 'multicam', vestCol: 0x4e4c3c, packCol: 0x6f6d62 }, RU: { pat: 'snowpix', helmPat: 'snowpix', trouPat: 'emr', vestCol: 0x444836 },
+    BW: { pat: 'schnee', helmPat: 'schnee', trouPat: 'flecktarn' }, BWP: { pat: 'schnee', trouPat: 'flecktarn' },
+    SA: { uni: 0xb4b6ad, winterSuit: true }, SAV: { uni: 0xb4b6ad, winterSuit: true },
+    // WK2: Schneehemd/-umhang über der Uniform (Hose bleibt feldgrau/oliv/khaki), Rote Armee Maskhalat komplett, Helm gekalkt bzw. grün
+    US: { uni: 0xb6b8af, helmCol: 0xa9aba2, winterSuit: true }, UK: { uni: 0xb6b8af, helmCol: 0xa6a89f, winterSuit: true },
+    SU: { uni: 0xb8bab1, trou: 0xaeb0a7, winterSuit: true, packCol: 0x5f5a48 }, DE: { uni: 0xb5b7ae, helmCol: 0xa6a8a0, winterSuit: true, helmWash: true, collar: null },
   };
   const CIV_SHIRT = [0xa89c80, 0x6f7364, 0x55503f, 0x7f6f52, 0x8c917c, 0x8e8062, 0x625f4a, 0xb2aa94];
   const CIV_TROU = [0x988d73, 0x63604f, 0x7c735d, 0x524c40];
@@ -102,6 +104,7 @@ export function makeSS(H) {
   // 2 Glieder (links Beine, rechts Arme; v = y/1,6), 3 Gesicht
   // ====================================================================================
   const _atlas = new Map();
+  const SNOWPAT = new Set(['alpine', 'snowpix', 'schnee']);
   const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
   const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
   const shade = (c, k) => c.map((v) => clamp(v * k, 0, 255));
@@ -134,10 +137,17 @@ export function makeSS(H) {
   function base(x, x0, y0, col, pat, rand, amp = 16, u0 = 0, u1 = 1) {
     x.save(); x.beginPath(); x.rect(PX(x0, u0) - 3, y0, (u1 - u0) * 122 + 6, 128); x.clip();
     if (pat && PATTERNS[pat]) {
-      PATTERNS[pat](x, x0, y0, rand);
-      // Muster abtönen (gedeckter, etwas schmutziger)
-      x.globalCompositeOperation = 'multiply'; x.fillStyle = 'rgb(214,206,186)'; x.fillRect(x0, y0, 128, 128); x.globalCompositeOperation = 'source-over';
-    } else noiseFill(x, x0, y0, rgb(col), amp, rand);
+      // Muster auf eigener Leinwand malen (Musterfunktionen nutzen putImageData, das die Clip-Region ignoriert), dann abgetönt einsetzen
+      const tc = document.createElement('canvas'); tc.width = tc.height = 128; const tx = tc.getContext('2d');
+      PATTERNS[pat](tx, 0, 0, rand);
+      tx.globalCompositeOperation = 'multiply'; tx.fillStyle = SNOWPAT.has(pat) ? 'rgb(188,188,182)' : 'rgb(214,206,186)'; tx.fillRect(0, 0, 128, 128);
+      x.drawImage(tc, x0, y0);
+    } else { // Rauschen nur im Teilbereich (putImageData ignoriert die Clip-Region)
+      const xa = Math.max(x0, Math.floor(PX(x0, u0) - 3)), xb = Math.min(x0 + 128, Math.ceil(PX(x0, u1) + 3)), w = xb - xa, c = rgb(col);
+      const img = x.createImageData(w, 128);
+      for (let i = 0; i < w * 128; i++) { const n = (rand() - 0.5) * amp + ((i % w) % 3 === 0 ? -amp * 0.12 : 0); img.data[i * 4] = clamp(c[0] + n, 0, 255); img.data[i * 4 + 1] = clamp(c[1] + n, 0, 255); img.data[i * 4 + 2] = clamp(c[2] + n * 0.9, 0, 255); img.data[i * 4 + 3] = 255; }
+      x.putImageData(img, xa, y0);
+    }
     x.restore();
   }
   // Grobe Webstruktur + leichte Scheckigkeit (handgemalt, nicht glatt)
@@ -202,7 +212,7 @@ export function makeSS(H) {
   function paintLimbs(x, sp, rand) {
     const [x0, y0] = FR(2);
     const V = (y) => y / 1.6;
-    base(x, x0, y0, sp.civ ? 0xdcd8cc : sp.trou, sp.pat, rand, 14, 0, 0.49);
+    base(x, x0, y0, sp.civ ? 0xdcd8cc : sp.trou, sp.trouPat || sp.pat, rand, 14, 0, 0.49);
     base(x, x0, y0, sp.civ ? 0xe0dcd2 : sp.uni, sp.pat, rand, 14, 0.51, 1);
     cloth(x, x0, y0, rand);
     // Beine (u 0..0.47: vorn -> hinten): Kniefalten hinten, Knie vorn abgewetzt/schmutzig, Bausch über den Stiefeln, Gesäß-/Schrittfalten
@@ -423,7 +433,7 @@ export function makeSS(H) {
         prof([[1.64, 0.098, 0.11], [1.7, 0.104, 0.118], [1.77, 0.1, 0.114], [1.83, 0.072, 0.084], [1.857, 0, 0]], [0, 2, 4]);
         break;
       case 'turban': // gewickeltes Tuch (neutral, ohne Symbole)
-        prof([[1.74, 0.104, 0.12], [1.77, 0.13, 0.143], [1.815, 0.138, 0.15], [1.855, 0.12, 0.132], [1.89, 0.07, 0.08], [1.9, 0, 0]], [0, 2, 5]);
+        prof([[1.74, 0.104, 0.12], [1.775, 0.132, 0.145], [1.83, 0.136, 0.148], [1.885, 0.078, 0.088], [1.9, 0, 0]], [0, 2, 4]);
         if (!lo) H.box(0.055, 0.18, 0.018, helmM, 0.03, 1.67, hz - 0.13, 0.15, 0, 0.05);
         break;
       case 'pakol':
@@ -502,7 +512,7 @@ export function makeSS(H) {
     if (r.mortar) C.cyl(0.16, 0.16, 0.03, s.darkM, 0, 1.25, -0.23, PI / 2, 0, 0, 6);
     if (r.ied) { C.box(0.28, 0.24, 0.13, mat(0x7c6c50, 0.95, 0, 0.6, 1), 0, 1.24, -0.19); C.cyl(0.045, 0.045, 0.11, s.darkM, 0.1, 1.05, -0.27, PI / 2, 0, 0, 6); }
     if (r.slungRifle) { const k = new Parts(b, BC, mtx(0.05, 1.25, -0.19, 0, 0, 0.6)); k.box(0.035, 0.06, 0.72, s.darkM, 0, 0, 0, PI / 2 - 0.05, 0, 0); }
-    if (lk.patu) C.tube([{ p: [-0.19, 1.42, -0.06], r: [0.048, 0.032] }, { p: [-0.06, 1.5, -0.02], r: [0.058, 0.038] }, { p: [0.1, 1.48, 0.02], r: [0.058, 0.038] }, { p: [0.21, 1.25, 0.04], r: [0.048, 0.032] }], 5, s.patuM, { capStart: true, capEnd: true });
+    if (lk.patu) C.tube([{ p: [-0.19, 1.42, -0.06], r: [0.048, 0.032] }, { p: [-0.06, 1.5, -0.02], r: [0.058, 0.038] }, { p: [0.1, 1.48, 0.02], r: [0.058, 0.038] }, { p: [0.21, 1.25, 0.04], r: [0.048, 0.032] }], 4, s.patuM, { capStart: true, capEnd: true });
     b.tag = 'body';
   }
 
@@ -529,7 +539,7 @@ export function makeSS(H) {
     else if (helmet === 'ushanka') headCol = 0x50493d;
     const patTex = !!lk.pat;
     const capTex = (helmet === 'modern' || ((helmet === 'panama' || helmet === 'boonie' || helmet === 'patrol') && lk.helmPat));
-    const sp = { uni, trou, pat: lk.pat, helmPat: capTex ? lk.helmPat : null, tunic: lk.tunic, trouStyle: lk.trouStyle, civ: !!lk.civ, collar: lk.collar, beard: lk.beard, helmWash: lk.helmWash && helmet === 'm35',
+    const sp = { uni, trou, pat: lk.pat, trouPat: lk.trouPat, helmPat: capTex ? lk.helmPat : null, tunic: lk.tunic, trouStyle: lk.trouStyle, civ: !!lk.civ, collar: lk.collar, beard: lk.beard, helmWash: lk.helmWash && helmet === 'm35',
       web: lk.webCol && !lk.winterSuit ? lk.webCol : lk.webCol && lk.winterSuit ? (o.look === 'DE' ? 0x1f1c19 : lk.webCol) : null };
     const atlasKey = `ss|${o.look}|${JSON.stringify(sp)}`;
     const tex = atlas(atlasKey, sp);
@@ -558,7 +568,9 @@ export function makeSS(H) {
       buildHeadgear(b, s, lo); mark('head');
       buildGear(b, s, lo); mark('gear');
       b.tag = 'weapon'; buildWeapon(b, wd, lo); mark('weapon');
-      b.tag = 'prop'; buildProp(b, s, lo); mark('prop');
+      b.tag = 'prop';
+      if (role.binoc && !lo) { const G = new Parts(b, BPR), bm = mat(0x24262a, 0.5, 0.3); for (const sd of [-1, 1]) G.zc(0.027, 0.13, bm, sd * 0.035, 0, -0.05, 5); } // Fernglas (schlanker als V4)
+      mark('prop');
       b.bakeAO({ brim: ['m35', 'm1', 'brodie', 'ssh40', 'ssh68', 'modern', 'boonie', 'panama', 'peaked'].includes(helmet) ? 1.71 : 1.76 });
       const g = b.build(); g.userData.parts = parts; return g;
     };
