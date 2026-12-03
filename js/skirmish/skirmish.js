@@ -631,18 +631,20 @@ function updateCapture(g, sk, dt) {
     else if (ua || ru) {
       const T = ua ? 'UA' : 'RU';
       if (p.owner === T) {
-        if (p.capTeam) { p.progress -= rate * 2; if (p.progress <= 0) { p.progress = 0; p.capTeam = null; } }
+        if (p.capTeam) { p.progress -= rate * 2; if (p.progress <= 0) { p.progress = 0; p.capTeam = null; p.contrib = null; } }
       } else if (p.capTeam && p.capTeam !== T) {
         p.progress -= rate * 2;
-        if (p.progress <= 0) { p.progress = 0; p.capTeam = T; }
+        if (p.progress <= 0) { p.progress = 0; p.capTeam = T; p.contrib = null; }
       } else {
+        if (p.capTeam !== T || !p.contrib) p.contrib = {}; // V6-CAP: Beitrag je Spieler über die ganze Einnahme sammeln
         p.capTeam = T;
         p.progress += rate;
+        for (const [pid, n] of Object.entries(p.byPlayer || {})) { const pl = g.playerById(+pid); if (pl && pl.team === T) p.contrib[pid] = (p.contrib[pid] || 0) + n * dt; }
         if (p.progress >= 1) capture(g, sk, p, T);
       }
     } else if (p.capTeam) {
       p.progress -= rate * 0.5;
-      if (p.progress <= 0) { p.progress = 0; p.capTeam = null; }
+      if (p.progress <= 0) { p.progress = 0; p.capTeam = null; p.contrib = null; }
     }
     // Fortschrittsbogen
     const r = p.ring;
@@ -656,9 +658,13 @@ function capture(g, sk, p, T) {
   const prev = p.owner;
   p.owner = T; p.capTeam = null; p.progress = 0; p.captures++;
   setOwnerVisual(p, T, sk.P);
-  // Gutschrift: Spieler mit den meisten Einheiten im Radius
+  // Gutschrift (V6-CAP): Spieler mit dem größten Beitrag (Einheiten × Sekunden) während der gesamten Einnahme –
+  // nicht wer im letzten Augenblick die meisten Einheiten im Kreis hat (sonst „stiehlt“ ein spät dazukommender Mitspieler die Eroberung).
+  // Rückfall (z. B. nach Laden ohne Beitragsdaten): meiste Einheiten im Radius.
   let best = null, bn = 0;
-  for (const [pid, n] of Object.entries(p.byPlayer || {})) { const pl = g.playerById(+pid); if (pl && pl.team === T && n > bn) { bn = n; best = pl; } }
+  const src = p.contrib && Object.keys(p.contrib).length ? p.contrib : (p.byPlayer || {});
+  for (const [pid, n] of Object.entries(src)) { const pl = g.playerById(+pid); if (pl && pl.team === T && n > bn) { bn = n; best = pl; } }
+  p.contrib = null;
   if (best) best.stats.captured++;
   sk.log.push({ t: g.time, type: 'capture', cp: p.id, name: p.name, team: T, prev, player: best?.id ?? null });
   g.sayTo(T, 'Stab', `${p.name} eingenommen${best ? ` (${best.name})` : ''}!`, 3); g.uiTo(T, 'obj');
