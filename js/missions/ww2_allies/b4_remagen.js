@@ -37,6 +37,8 @@ const mission = placeMission(PLACE, {
     g.spawnGroup([[us.rifle, 12], [us.smg, 4], [us.lmg, 4], [us.at, 3]], 'UA', -128, -72, { spacing: 3.3, cols: 6, heading: Math.PI / 2, tags: ['own'] });
     g.spawnGroup([[us.engineer, 4], [us.officer, 1], [us.medic, 1], [us.mortar, 1]], 'UA', -140, -62, { spacing: 3.5, cols: 4, heading: Math.PI / 2, tags: ['own'] });
     g.spawnGroup([['ww2_sherman76', 4], ['ww2_m10', 1], ['ww2_m3ht', 2]], 'UA', -150, -80, { spacing: 9, cols: 3, heading: Math.PI / 2, tags: ['own', 'tank'] });
+    g.spawn('ww2_m32', 'UA', -168, -92, { heading: Math.PI / 2, tags: ['own'] }); // V6-B: Bergepanzer
+    g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
     // Verteidiger am Westende: MG-Nester, Schützen, Brückenwache
     fort(g, 'ww2_mgnest', 'RU', -72, -12, { heading: -Math.PI / 2, tags: ['gar', 'wb'] }); fort(g, 'ww2_mgnest', 'RU', -72, 6, { heading: -Math.PI / 2, tags: ['gar', 'wb'] });
     fort(g, 'ww2_foxhole', 'RU', -86, -2, {}); fort(g, 'ww2_foxhole', 'RU', -94, -18, {});

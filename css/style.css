@@ -1285,3 +1285,28 @@ body.reduce-motion .screen, body.reduce-motion .screen *, body.reduce-motion .sc
   .brief-level .seg button { padding: 6px 8px; font-size: 11.5px; }
 }
 .mm-sub { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+
+/* V6-A: Insassen eines Transporters in der Auswahlleiste (eigene Zeile, auch auf dem Handy sichtbar) */
+.sel-cargo { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 2px 0; border-top: 1px solid var(--line); margin-top: 2px; }
+.sel-cargo .cg-head { font-size: 12px; color: #9ec5ff; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sel-cargo .cg-head b { color: #e8eef5; font-size: 13px; }
+.sel-cargo .cg-head .ic-in { width: 15px; height: 15px; }
+.sel-cargo .cg-list { display: flex; flex-wrap: wrap; gap: 3px; }
+.sel-cargo .cg-p { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 5px; background: #2a2b22; border: 1px solid #5d6a7a; display: flex; align-items: center; justify-content: center; color: #e3e9f1; }
+.sel-cargo .cg-p .ic { width: 22px; height: 22px; margin-top: -4px; }
+.sel-cargo .cg-p:hover { border-color: var(--accent); background: #3a3b2c; }
+.sel-cargo .cg-p:hover::after { content: "▼"; position: absolute; top: -2px; right: 2px; font-size: 9px; color: var(--accent); }
+.sel-cargo .cg-p.out { opacity: .35; }
+.sel-cargo .cg-p .cg-n { display: none; }
+.sel-cargo .cg-hp { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 4px; background: #300; border-radius: 2px; overflow: hidden; display: block; }
+.sel-cargo .cg-hp i { display: block; height: 100%; }
+.sel-cargo .cg-free { width: 34px; height: 34px; border-radius: 5px; border: 1px dashed #4a4b3e; box-sizing: border-box; }
+.sel-cargo .cg-all { display: flex; align-items: center; gap: 5px; padding: 4px 9px; height: 34px; font-size: 12px; font-weight: 700; }
+.sel-cargo .cg-all .ic { width: 20px; height: 20px; }
+.sel-cargo .cg-hint { font-size: 11px; color: var(--muted); }
+#gp-cursor.capture { color: #d8d8d0; }
+@media (max-width: 760px), (max-height: 500px) {
+  .sel-cargo .cg-p, .sel-cargo .cg-free { width: 32px; height: 32px; }
+  .sel-cargo .cg-all { height: 32px; padding: 3px 7px; font-size: 11px; }
+  .sel-cargo .cg-head { font-size: 11px; }
+}

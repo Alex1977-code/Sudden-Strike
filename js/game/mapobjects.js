@@ -26,9 +26,9 @@ let _mats = null;
 function mats() {
   if (_mats) return _mats;
   const S = (c, r = 0.9, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
-  _mats = { concrete: S(0x8a8880), dark: S(0x5a5852), steel: S(0x6d7276, 0.5, 0.6), rust: S(0x6a4a36, 0.8, 0.3), wood: S(0x6e5236), plank: S(0x8a6a44), pontoon: S(0x3f4a34, 0.7, 0.3), trunk: S(0x4a3624), leaf: S(0x3d5a26, 1), leafDry: S(0x6b6a3a, 1), rubble: S(0x77736a) };
+  _mats = { concrete: S(0x8a8880), dark: S(0x5a5852), steel: S(0x6d7276, 0.5, 0.6), rust: S(0x6a4a36, 0.8, 0.3), wood: S(0x6e5236), plank: S(0x8a6a44), pontoon: S(0x3f4a34, 0.7, 0.3), trunk: S(0x4a3624), leaf: S(0x4b5a2e, 1), leafDry: S(0x6b6a3a, 1), rubble: S(0x77736a) };
   for (const m of Object.values(_mats)) m.userData.shared = true;
-  return _mats;
+  return _mats; // V6-C: Laub umstürzender Bäume oliv wie die Kronen (vorher sattes Fremd-Grün 0x3d5a26)
 }
 const BOX = new THREE.BoxGeometry(1, 1, 1); BOX.userData.shared = true;
 function boxMesh(mat, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) {

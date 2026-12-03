@@ -55,6 +55,8 @@ export default {
     const drop = (x, z, list, dead, tags) => {
       const us = g.spawnGroup(list, 'UA', x, z, { spacing: 5.5, cols: 5, heading: 0.2, tags });
       us.forEach((u, i) => { if (i % 3 === 1) u.hp = Math.round(u.maxHp * 0.55); });
+      // V6-B: sichtbarer Absprung – jeder Mann schwebt am Schirm herab (gestaffelt), handlungsfähig erst nach der Landung
+      us.forEach((u, i) => g.support?.chute(u, 22 + (i % 5) * 4, 3.4 + (i % 4) * 0.6));
       for (let i = 0; i < dead && us.length > 6; i++) { const u = us.pop(); g.later(1.5 + i * 0.3, () => g.killUnit(u, null, true)); this.dropLost++; }
       return us;
     };

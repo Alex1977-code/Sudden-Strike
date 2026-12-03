@@ -734,6 +734,46 @@ function wespe(side, type, ctx) {
   return done({ root: g, turret: t, barrel: b, muzzle, height: 2.3 }, F, ctx);
 }
 
+// =====================================================================================================
+// V6-B: Bergepanzer aus den Kampfwagen-Wannen – Turm (bzw. beim M32 nur die Kanone) entfernt, offener Aufbau mit Bohlen,
+// A-Bock-Kran über dem Bug mit Haken, Seilwinde, Abschleppseile und (Bergepanther) Erdsporn am Heck.
+// =====================================================================================================
+function beam(g, mat, a, b, r) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
+  const m = cyl(g, r, r, L, mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 0, 0, 0, 6);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / L, dy / L, dz / L));
+  return m;
+}
+const arv = (base, fac, o) => (side, type, ctx) => {
+  const r = base(side, type, ctx);
+  const g = r.root, x = X(), lod = ctx && ctx.quality === 'lod';
+  const F = vm(fac, ctx?.season, { quality: ctx?.quality });
+  const V = VX();
+  if (o.keepTurret) { if (r.barrel?.parent) r.barrel.parent.remove(r.barrel); }
+  else if (r.turret?.parent) r.turret.parent.remove(r.turret);
+  const { y, zf, zr, w } = o;
+  if (!o.keepTurret) {
+    // offener Aufbau: Seiten-, Front- und Heckwand, Bohlenboden, Werkzeugkisten
+    const zc = o.zc ?? 0.1, L = o.boxL ?? 2.2;
+    for (const sx of [-1, 1]) box(g, 0.06, 0.7, L, F.body, sx * w * 0.62, y + 0.35, zc);
+    box(g, w * 1.24, 0.7, 0.06, F.body, 0, y + 0.35, zc + L / 2); box(g, w * 1.24, 0.45, 0.06, F.body, 0, y + 0.22, zc - L / 2);
+    if (!lod) { box(g, w * 1.2, 0.04, L - 0.1, x.wood, 0, y + 0.04, zc); for (const sx of [-1, 1]) box(g, 0.5, 0.35, 0.8, x.wood, sx * w * 0.35, y + 0.2, zc - 0.4); }
+  }
+  // A-Bock-Kran über dem Bug (zwei Holme, Kopf über der Bugkante), Haken am Seil
+  const ky = o.keepTurret ? y + 0.9 : y, apex = [0, y + (o.keepTurret ? 3.0 : 2.5), zf + 0.5];
+  for (const sx of [-1, 1]) beam(g, V.iron || x.steel, [sx * w * 0.7, ky, zf - (o.keepTurret ? 1.6 : 0.9)], apex, 0.07);
+  if (!lod) {
+    beam(g, x.black, apex, [0, apex[1] - 1.4, apex[2]], 0.018);
+    box(g, 0.16, 0.22, 0.08, x.steel, 0, apex[1] - 1.5, apex[2]);
+    beam(g, x.black, apex, [0, y + 0.3, zr * 0.2], 0.02); // Zugseil zur Winde
+    cyl(g, 0.22, 0.22, w * 0.9, x.steel, 0, y + 0.28, zr * 0.2, 0, 0, Math.PI / 2, 10); // Seilwinde
+    for (const sx of [-1, 1]) cyl(g, 0.28, 0.28, 0.1, x.black, sx * (w + 0.06), y - 0.35, zr * 0.4, 0, 0, Math.PI / 2, 10); // Seilrollen an den Seiten
+  }
+  if (o.spade) { box(g, w * 1.7, 0.9, 0.12, F.body, 0, 0.75, zr - 0.35, -0.55, 0, 0); for (const sx of [-1, 1]) beam(g, x.steel, [sx * w * 0.6, y - 0.2, zr + 0.2], [sx * w * 0.7, 0.9, zr - 0.3], 0.06); }
+  const muzzle = new THREE.Object3D(); g.add(muzzle);
+  return { root: g, turret: null, barrel: null, muzzle, height: o.keepTurret ? r.height : r.height - 0.4 };
+};
+
 export const TANK_MODELS = {
   ww2_sherman: shermanBase({ cast: true, len: 2.6, r: 0.055, brake: 'ring' }),
   ww2_sherman76: shermanBase({ hvss: true, t23: true, cupola: true, len: 3.95, r: 0.055, brake: 'us', steps: [[0.9, 0.065]], mantletW: 0.86 }),
@@ -755,4 +795,9 @@ export const TANK_MODELS = {
   ww2_hetzer: hetzer,
   ww2_jagdpz4: jagdpz4,
   ww2_wespe: wespe,
+  // V6-B: Bergepanzer je Fraktion
+  ww2_bergepanther: arv(panther, 'DE', { y: 1.86, zf: 2.0, zr: -3.2, w: 1.64, zc: 0.0, boxL: 2.6, spade: true }),
+  ww2_m32: arv(shermanBase({ cast: false, len: 2.6, r: 0.055, brake: 'ring' }), 'US', { y: 1.86, zf: 1.5, zr: -2.5, w: 1.24, keepTurret: true }),
+  ww2_churchill_arv: arv(churchill, 'UK', { y: 1.72, zf: 2.6, zr: -3.2, w: 1.36, zc: 0.4, boxL: 2.4 }),
+  ww2_t34t: arv(t34_76, 'SU', { y: 1.5, zf: 1.75, zr: -2.8, w: 1.5, zc: 0.6, boxL: 2.0 }),
 };

@@ -90,34 +90,11 @@ function prototype(model, label) {
 function paradrop(model, paraKey, label) {
   return {
     name: label, icon: '🪂', cooldown: 90, charges: 2, radius: 14,
-    desc: 'Transportflugzeug (nur Optik) wirft sechs Fallschirmjäger über dem Ziel ab (Abwurf ~4 s).' + FLAK_NOTE + ' Bei Abschuss kein Absprung.',
+    desc: 'Transportflugzeug (nur Optik) wirft sechs Fallschirmjäger über dem Ziel ab: Schirme sinken sichtbar, die Männer landen verstreut und sind nach der Landung steuerbar.' + FLAK_NOTE + ' Bei Abschuss kein Absprung.',
+    // V6-B: gemeinsamer Absprung über game.support.paraDrop (Schirm-Modell, Online-Ereignis 'pd', handlungsfähig erst nach der Landung)
     exec(game, x, z, p) {
-      game.sayTo(p.id, 'Luftlande', 'Transporter im Anflug – Absprung über dem Zielgebiet!', 3);
-      game.markerTo(p.team, x, z, 0xffd500, 10, 14);
-      const f = airMission(game, p, x, z, {
-        model, radio: 'Luftlande', dropAt: 8,
-        onOverTarget: () => {
-          const heading = dirHeading(f);
-          for (let i = 0; i < 6; i++) {
-            game.later(i * 0.25, () => {
-              const ux = x + rand(-9, 9) + Math.sin(heading) * (i * 2 - 5), uz = z + rand(-9, 9) + Math.cos(heading) * (i * 2 - 5);
-              const u = game.spawn(paraKey, p.team, ux, uz, { owner: p.id, heading });
-              const m = u.model, H = 28, T = 3.8, steps = 38;
-              u.immobilized = true; u.holdFire = true;
-              if (m.sway) m.sway.visible = true;
-              if (m.hull) m.hull.position.y = H / (u.root.scale.x || 1);
-              for (let s = 1; s <= steps; s++) {
-                game.later(T * s / steps, () => {
-                  if (!u.alive) return;
-                  const fr = s / steps;
-                  if (m.hull) m.hull.position.y = (H * (1 - fr)) / (u.root.scale.x || 1);
-                  if (s === steps) { u.immobilized = false; u.holdFire = false; if (m.sway) m.sway.visible = false; }
-                });
-              }
-            });
-          }
-        },
-      });
+      if (!game.support) return false;
+      return game.support.paraDrop(p, x, z, { unit: paraKey, model, n: 6 });
     },
   };
 }

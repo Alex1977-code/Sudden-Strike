@@ -24,10 +24,10 @@ const mission = placeMission(PLACE, {
     { s: 'Captain Ashby', t: 'Das Korps meldet sich: „In Kürze bei euch.“ Wir haben das schon zweimal gehört. Haltet so lange wie möglich. Und wenn der Befehl zum Ausbruch kommt, geht es geordnet nach Westen, Verwundete zuerst in die Mitte.' },
   ],
   objectivesPreview: ['Nordende der Brücke halten (Ablösung erwartet)', 'Dann: Geordneter Ausbruch – mindestens 6 Mann erreichen Oosterbeek', 'Optional: Mindestens 6 gepanzerte Fahrzeuge zerstören', 'Optional: Mindestens 12 Mann kommen durch', 'Munition ist knapp – Versorgungsabwürfe beachten'],
-  forces: ['10× Fallschirmjäger', '6× Rifleman', '4× Sten-Schütze', '4× Bren-Gunner', '4× PIAT-Team', '2× Sapper', '1× Scharfschütze', '1× Offizier', '1× Sanitäter', '1× Mörsertrupp', '3× 6-pdr', 'Fähigkeiten: Artillerie, Nebel'],
+  forces: ['10× Fallschirmjäger', '6× Rifleman', '4× Sten-Schütze', '4× Bren-Gunner', '4× PIAT-Team', '2× Sapper', '1× Scharfschütze', '1× Offizier', '1× Sanitäter', '1× Mörsertrupp', '3× 6-pdr', 'Fähigkeiten: Artillerie, Nebel, Fallschirmabwurf der zweiten Welle (1×)'],
   weather: { type: 'overcast', intensity: 0.35 }, time: { start: '10:30', speed: 3 },
   camera: { x: 62, z: 50, dist: 110 },
-  abilities: [{ id: 'ww2_artillery', charges: 3 }, { id: 'smoke', charges: 3 }],
+  abilities: [{ id: 'ww2_artillery', charges: 3 }, { id: 'smoke', charges: 3 }, { id: 'ww2_paradrop_uk', charges: 1 }], // V6-B: zweite Welle per Fallschirm
 
   setup(g) {
     this.t0 = g.time; this.phase = 'hold'; this.tBreak = null; this.lostT = 0; this.arrived = new Set(); this.kills = 0; this.dropDone = {}; this.lowWarn = false;

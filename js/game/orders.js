@@ -22,9 +22,9 @@ export const ORD = {
   retreatSpeed: 1.3,     // Tempofaktor beim Rückzug (Niederhalten/Verwundung zählen nicht)
   prone: { speed: 0.45, hit: 0.7, conceal: 0.8 },
   formations: ['block', 'line', 'wedge', 'column'],
-  queueable: new Set(['move', 'attack', 'garrison', 'embark', 'unload', 'hitch', 'unhitch', 'build', 'clearmines', 'pickmines', 'demolish', 'blowbridge', 'buildbridge', 'grenade', 'smoke', 'dig', 'crew']),
+  queueable: new Set(['move', 'attack', 'garrison', 'embark', 'unload', 'hitch', 'unhitch', 'build', 'clearmines', 'pickmines', 'demolish', 'blowbridge', 'buildbridge', 'grenade', 'smoke', 'dig', 'crew', 'laymines', 'repair']), // V6-B: laymines, repair
 };
-export const FORMATION_NAMES = { block: 'Block', line: 'Reihe', wedge: 'Keil', column: 'Kolonne' };
+export const FORMATION_NAMES = { block: 'Block', line: 'Linie', wedge: 'Keil', column: 'Kolonne' }; // V6-B: line = Linie (nebeneinander)
 export const FIRE_NAMES = { free: 'Feuer frei', return: 'Feuer erwidern', hold: 'Feuer halten' };
 export const MOVE_NAMES = { free: 'Frei', hold: 'Stellung halten', pursue: 'Verfolgen (begrenzt)' };
 
@@ -45,12 +45,13 @@ export class Orders {
   // ================= Formation =================
   // Zielpunkte je Einheit: kind block (bisherige Aufstellung) · line (Reihe quer) · wedge (Keil) · column (Kolonne).
   // Fahrzeuge zuerst (vorn), Abstände nach Einheitengröße. from: [cx, cz] Ausgangsschwerpunkt.
-  slots(units, x, z, kind = 'block', from = null) {
+  slots(units, x, z, kind = 'block', from = null, dirOverride = null) {
     const n = units.length;
     if (!n) return [];
     const cx = from ? from[0] : units.reduce((s, u) => s + u.pos.x, 0) / n, cz = from ? from[1] : units.reduce((s, u) => s + u.pos.z, 0) / n;
     let dir = Math.atan2(x - cx, z - cz);
     if (!Number.isFinite(dir) || (Math.abs(x - cx) + Math.abs(z - cz)) < 0.5) dir = 0;
+    if (fin(dirOverride)) dir = dirOverride; // V6-B: Ausrichtung per Rechtsklick-Ziehen
     const sorted = [...units].sort((a, b) => (a.type.vehicle ? 0 : 1) - (b.type.vehicle ? 0 : 1) || b.radius - a.radius);
     const c = Math.cos(dir), s = Math.sin(dir);
     const out = [];
@@ -90,7 +91,81 @@ export class Orders {
     }
     return out;
   }
-  formationOf(playerId) { return this.g.playerById(playerId)?.formation || 'block'; }
+  formationOf(playerId, units = null) {
+    // V6-B: Formation der Gruppe (u.formation, gesetzt per {t:'formation', ids}) hat Vorrang vor der Spieler-Voreinstellung
+    const f = units?.length ? units[0].formation : null;
+    if (f && units.every((u) => u.formation === f)) return f;
+    return this.g.playerById(playerId)?.formation || 'block';
+  }
+
+  // ================= V6-B: Formationsmarsch =================
+  // Linie/Keil/Kolonne: die Gruppe formiert sich zuerst kurz vor ihrem Schwerpunkt (Blickrichtung Ziel bzw. dir), marschiert dann
+  // geschlossen im Tempo des langsamsten Mitglieds (Vorauseilende warten) und nimmt am Ziel dieselbe Formation ein.
+  // Zustand: this.groups [{ id, phase 'form'|'march', t0, ids, form Map, final Map, speed, attackMove }], je Einheit u.fgroup,
+  // u.formSpeed, u.formLag (unit.js begrenzt damit das Tempo). Rein aus Kommandos abgeleitet → deterministisch (Replay/Online-Host).
+  moveGroup(units, x, z, kind, { attackMove = false, dir = null } = {}) {
+    for (const u of units) this._leaveGroup(u);
+    const ground = units.filter((u) => !u.type.air && !u.type.naval);
+    const marching = kind !== 'block' && ground.length > 1 && ground.length === units.length;
+    if (!marching) {
+      for (const [u, px, pz] of this.slots(units, x, z, kind, null, dir)) { u.moveTo(px, pz, { attackMove }); if (u.moveMode) u.anchor = [px, pz]; }
+      return;
+    }
+    const n = units.length, cx = units.reduce((s, u) => s + u.pos.x, 0) / n, cz = units.reduce((s, u) => s + u.pos.z, 0) / n;
+    let d = fin(dir) ? dir : Math.atan2(x - cx, z - cz);
+    if (!Number.isFinite(d)) d = 0;
+    const final = new Map(this.slots(units, x, z, kind, null, d).map(([u, px, pz]) => [u.id, [px, pz]]));
+    const far = Math.hypot(x - cx, z - cz) > 30;
+    const speed = Math.min(...units.map((u) => u.speed || 0).filter((v) => v > 0));
+    const grp = { id: (this.gid = (this.gid || 0) + 1), phase: far ? 'form' : 'march', t0: this.g.time, ids: units.map((u) => u.id), final, speed, attackMove, dir: d, kind };
+    if (far) {
+      grp.form = new Map(this.slots(units, cx + Math.sin(d) * 6, cz + Math.cos(d) * 6, kind, null, d).map(([u, px, pz]) => [u.id, [px, pz]]));
+      for (const u of units) { const p = grp.form.get(u.id); u.moveTo(p[0], p[1]); u.fgroup = grp.id; u.formSpeed = 0; }
+    } else this._march(grp, units);
+    (this.groups ||= []).push(grp);
+    this.stats.formMoves = (this.stats.formMoves || 0) + 1;
+  }
+  _march(grp, units) {
+    grp.phase = 'march'; grp.tm = this.g.time;
+    for (const u of units) {
+      const p = grp.final.get(u.id);
+      u.moveTo(p[0], p[1], { attackMove: grp.attackMove });
+      if (u.moveMode) u.anchor = [p[0], p[1]];
+      u.fgroup = grp.id; u.formSpeed = grp.speed; u.formLag = 1;
+    }
+  }
+  _leaveGroup(u) { if (u.fgroup) { u.fgroup = null; u.formSpeed = 0; u.formLag = 1; } }
+  _groupStep() {
+    const g = this.g;
+    if (!this.groups?.length) return;
+    for (let gi = this.groups.length - 1; gi >= 0; gi--) {
+      const grp = this.groups[gi];
+      const tgt = grp.phase === 'form' ? grp.form : grp.final;
+      const mem = [];
+      for (const id of grp.ids) {
+        const u = g.unitById(id);
+        if (!u || !u.alive || u.fgroup !== grp.id) continue;
+        const p = tgt.get(id), o = u.order;
+        const onIt = o && (o.type === 'move' || o.type === 'attackMove') && Math.abs(o.x - p[0]) < 0.01 && Math.abs(o.z - p[1]) < 0.01;
+        if (!onIt && (o || u.job || u.garrison || u.embarkGoal)) { this._leaveGroup(u); continue; } // anderer Befehl: raus aus der Gruppe
+        mem.push(u);
+      }
+      if (!mem.length) { this.groups.splice(gi, 1); continue; }
+      if (grp.phase === 'form') {
+        const ready = mem.every((u) => { const p = grp.form.get(u.id); return !u.order || d2(u.pos.x, u.pos.z, p[0], p[1]) < 3.5 * 3.5; });
+        if (ready || g.time - grp.t0 > 14) this._march(grp, mem);
+        continue;
+      }
+      // Marsch: Vorauseilende (deutlich weniger Restweg als der Letzte) gehen langsamer, bis die Formation wieder steht
+      let maxRem = 0;
+      const rem = mem.map((u) => { const p = grp.final.get(u.id); const r = u.order ? Math.hypot(p[0] - u.pos.x, p[1] - u.pos.z) : 0; if (r > maxRem) maxRem = r; return r; });
+      mem.forEach((u, i) => {
+        if (!u.order) { this._leaveGroup(u); return; } // angekommen
+        u.formLag = rem[i] < maxRem - 3 ? Math.max(0.35, 1 - (maxRem - rem[i] - 3) / 12) : 1;
+      });
+      if (mem.every((u) => !u.order)) this.groups.splice(gi, 1);
+    }
+  }
 
   // ================= Kommandos =================
   // Liefert undefined, wenn das Kommando nicht hierher gehört
@@ -134,6 +209,7 @@ export class Orders {
       case 'formation': {
         if (!ORD.formations.includes(cmd.value)) return false;
         p.formation = cmd.value;
+        for (const u of units) if (!u.type.structure) u.formation = cmd.value; // V6-B: Formation der gewählten Gruppe
         if (p.id === g.localPlayerId) g.emit('formation', cmd.value);
         return true;
       }
@@ -169,7 +245,7 @@ export class Orders {
     if (cmd.t === 'move' && fin(cmd.x) && fin(cmd.z) && units.length > 1) {
       const ends = units.map((u) => this.planEnd(u));
       const cx = ends.reduce((s, e) => s + e[0], 0) / ends.length, cz = ends.reduce((s, e) => s + e[1], 0) / ends.length;
-      per = new Map(this.slots(units.filter((u) => !u.type.structure), cmd.x, cmd.z, cmd.formation || this.formationOf(p.id), [cx, cz]).map(([u, x, z]) => [u.id, [x, z]]));
+      per = new Map(this.slots(units.filter((u) => !u.type.structure), cmd.x, cmd.z, cmd.formation || this.formationOf(p.id, units), [cx, cz], cmd.dir).map(([u, x, z]) => [u.id, [x, z]]));
     }
     const mk = (u) => {
       const c = { ...cmd, ids: [u.id], queue: undefined, fromQueue: true };
@@ -230,6 +306,7 @@ export class Orders {
     this.acc += dt;
     if (this.acc < ORD.tick) return;
     this.acc = 0;
+    this._groupStep(); // V6-B: Formationsmarsch
     for (const u of [...g.units]) {
       if (!u.alive || u.type.structure || u.side === 'N') continue;
       if (u.retreat) this._retreatStep(u);
@@ -301,6 +378,7 @@ export class Orders {
     if (goal?.alive) out.push([goal.pos.x, goal.pos.z, 's']);
     if (u.unloadAt) out.push([u.unloadAt.x, u.unloadAt.z, 's']);
     if (u.job?.target !== undefined) { const t = this.g.unitById(u.job.target); if (t) out.push([t.pos.x, t.pos.z, 's']); }
+    if (u.job?.pts) for (const q of u.job.pts.slice(0, 12)) out.push([q[0], q[1], 's']); // V6-B: Minenleger-Punkte
     if (u.bridgeJob) { const b = this.g.mapobj?.bridgeById(u.bridgeJob.bridge); if (b) out.push([b.cx, b.cz, 's']); }
     for (const c of u.queue || []) { const p = this.cmdPos(c); if (p) out.push([p[0], p[1], c.t === 'move' ? (c.attackMove ? 'a' : 'm') : c.t === 'attack' ? 'x' : 's']); }
     return out;

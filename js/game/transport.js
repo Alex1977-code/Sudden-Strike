@@ -11,6 +11,10 @@
 // Zerstörung: anteilig sterben Insassen (TR.deathShare, in der Luft alle), der Rest steigt verwundet aus.
 // KI: Transporte mit Insassen, deren Besitzer KI ist (oder die selbst eine Missions-KI haben), setzen bei Feindkontakt ab.
 // Missions-API: game.spawn(type, side, x, z, { cargo: [['e_rifle', 4], …] }) lädt Insassen direkt ein.
+// V6-A: {t:'unload', ids:[Fahrzeug], who:[Insassen-ids]} lässt nur diese Insassen aussteigen (Klick auf das Insassen-Symbol der
+//   Auswahlleiste); Fahrzeug.unloadWho merkt die Auswahl beim Absitzen am Ziel bzw. nach der Landung. crewKeyFor(v) = Besatzungstyp
+//   der Epoche/Fraktion (Ausstieg aus Fahrzeug/Geschütz). KI (Kampagne/Missionen ohne Gefechts-KI) besetzt verlassenes Gerät in der
+//   Nähe (_aiCapture); übernommenes Gerät eines KI-Spielers erhält eine einfache Wach-KI (onCaptured).
 import { UNIT_TYPES } from './unitTypes.js';
 import { srandom, sshuffle } from '../engine/util.js';
 
@@ -21,6 +25,7 @@ export const TR = {
   deathShare: 0.5,      // Anteil Insassen, die bei Zerstörung sterben (schwer gepanzert 0,35)
   woundedHp: 0.45,
   aiUnloadR: 45,        // m Feindkontakt, bei dem KI-Transporte absitzen lassen
+  aiCaptureR: 32,       // V6-A: m, in denen KI-Infanterie verlassenes Gerät besetzt (Besatzungen: ×1,5)
   tick: 0.2,
 };
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -29,8 +34,8 @@ const d2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 export class Transport {
   constructor(game) {
     this.g = game;
-    this.acc = 0; this.aiAcc = 0;
-    this.stats = { boarded: 0, unloaded: 0, killedInside: 0, hitched: 0, unhitched: 0, aiUnloads: 0 };
+    this.acc = 0; this.aiAcc = 0; this.capAcc = 0;
+    this.stats = { boarded: 0, unloaded: 0, killedInside: 0, hitched: 0, unhitched: 0, aiUnloads: 0, aiCaptures: 0 };
   }
   // ---------------- Fähigkeiten ----------------
   capacity(v) { const t = v?.type; return t && t.transport > 0 && !t.airdropOnly && (t.vehicle || t.naval || t.air) && !t.structure ? t.transport : 0; }
@@ -42,6 +47,22 @@ export class Transport {
   // Insassen für HUD (Host: echte Einheiten, Client: Typen aus dem Snapshot)
   cargoTypes(v) { return v.remote ? (v.netCargo || []).map((k) => UNIT_TYPES[k]).filter(Boolean) : (v.cargo || []).map((u) => u.type); }
   cargoCount(v) { return v.remote ? (v.netCargo?.length ?? v.netCargoN ?? 0) : (v.cargo?.length || 0); }
+  // V6-A: Insassen einzeln für die Auswahlleiste: [{ id, type, hp (0..1) }] (Client: ids/Lebensanteil aus dem Snapshot)
+  cargoList(v) {
+    if (!v.remote) return (v.cargo || []).map((u) => ({ id: u.id, type: u.type, hp: Math.max(0, u.hp / u.maxHp) }));
+    const ks = v.netCargo || [], ids = v.netCargoIds || [], hp = v.netCargoHp || [];
+    return ks.map((k, i) => ({ id: ids[i] ?? null, type: UNIT_TYPES[k], hp: (hp[i] ?? 100) / 100 })).filter((e) => e.type);
+  }
+  // V6-A: Besatzungstyp beim Aussteigen (Epoche/Fraktion des Fahrzeugs; Gefecht: mission.crewKey hat Vorrang)
+  crewKeyFor(v, side) {
+    const t = v.type, mk = this.g.mission?.crewKey?.[side];
+    if (mk && UNIT_TYPES[mk]) return mk;
+    if (t.faction && t.era && t.era !== 'modern') {
+      const k = (CREW_BY ||= buildCrewIndex())[t.era + '|' + t.faction];
+      if (k) return k;
+    }
+    return side === 'UA' ? 'ua_crew' : 'e_crew';
+  }
 
   // ---------------- Kommandos ----------------
   command(p, cmd, units) {
@@ -69,16 +90,23 @@ export class Transport {
       case 'unload': {
         const vs = units.filter((v) => v.cargo?.length);
         if (!vs.length) return false;
+        // V6-A: who = nur diese Insassen (ids); fehlt who, steigen alle aus
+        const who = Array.isArray(cmd.who) ? cmd.who.filter((id) => typeof id === 'number' || typeof id === 'string').slice(0, 64) : null;
+        let any = false;
         for (const v of vs) {
+          const pick = who ? v.cargo.filter((u) => who.includes(u.id)) : null;
+          if (pick && !pick.length) continue;
+          any = true;
+          v.unloadWho = pick ? pick.map((u) => u.id) : null;
           if (fin(cmd.x) && fin(cmd.z)) {
             v.unloadAt = { x: cmd.x, z: cmd.z };
             if (v.landed) this.takeoff(v);
-            if (v.type.rail) { v.unloadAt = null; this.unloadAll(v); continue; }
+            if (v.type.rail) { v.unloadAt = null; v.unloadWho = null; this.unloadSome(v, pick); continue; }
             v.moveTo(cmd.x, cmd.z);
           } else if (v.type.air && v.curAlt > 1.2) { v.unloadAt = { x: v.pos.x, z: v.pos.z }; v.stop(); this.land(v); }
-          else this.unloadAll(v);
+          else { v.unloadWho = null; this.unloadSome(v, pick); }
         }
-        return true;
+        return any;
       }
       case 'hitch': {
         const gun = g.unitById(cmd.target);
@@ -131,14 +159,21 @@ export class Transport {
     return true;
   }
   // Alle Insassen absitzen lassen (hinter dem Fahrzeug, auf begehbaren Zellen). hpMul < 1: verwundet.
-  unloadAll(v, { hpMul = 1, supp = 0 } = {}) {
+  unloadAll(v, opts = {}) { return this.unloadSome(v, null, opts); }
+  // V6-A: nur die Insassen pick (Array von Einheiten aus v.cargo; null = alle). Einzeln Aussteigende stellen sich nacheinander
+  // auf freie Plätze hinter/neben dem Fahrzeug (v._unlN zählt die Plätze, bis das Fahrzeug leer ist).
+  unloadSome(v, pick, { hpMul = 1, supp = 0 } = {}) {
     const g = this.g, T = g.terrain, pf = g.pathfinder;
-    const list = v.cargo || [];
+    const all = v.cargo || [];
+    const list = pick ? all.filter((u) => pick.includes(u)) : all;
     if (!list.length) return [];
-    v.cargo = [];
+    v.cargo = pick ? all.filter((u) => !list.includes(u)) : [];
+    const base = pick ? (v._unlN || 0) : 0;
+    v._unlN = v.cargo.length ? base + list.length : 0;
     const out = [];
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
-    list.forEach((u, i) => {
+    list.forEach((u, i0) => {
+      const i = (base + i0) % 16;
       const row = Math.floor(i / 4), col = (i % 4) - 1.5;
       let x = v.pos.x - fx * (v.radius + 1.4 + row * 1.6) + fz * col * 1.3, z = v.pos.z - fz * (v.radius + 1.4 + row * 1.6) - fx * col * 1.3;
       const ok = (px, pz) => { const k = T.cellIndex(px, pz); return k >= 0 && pf.passable(k, 'ground', false) && !T.gWater[k]; };
@@ -234,6 +269,8 @@ export class Transport {
     // KI-Transporte: bei Feindkontakt absitzen
     this.aiAcc += step;
     if (this.aiAcc >= 0.6) { this.aiAcc = 0; this._aiUnload(); }
+    this.capAcc += step; // V6-A: KI besetzt verlassenes Gerät
+    if (this.capAcc >= 1.5) { this.capAcc = 0; this._aiCapture(); }
   }
   _embarkStep(u, step) {
     const v = u.embarkGoal;
@@ -252,7 +289,8 @@ export class Transport {
     if (v.type.air && v.curAlt > 1.2) { if (!v.landing) { v.stop(); this.land(v); } return; }
     v.unloadAt = null;
     v.stop();
-    this.unloadAll(v);
+    const who = v.unloadWho; v.unloadWho = null; // V6-A: nur gewählte Insassen
+    this.unloadSome(v, who ? v.cargo.filter((u) => who.includes(u.id)) : null);
   }
   _limberStep(v, step) {
     const g = this.g;
@@ -329,11 +367,58 @@ export class Transport {
       }
       if (!hit && !(v.hp < v.maxHp * 0.4)) continue;
       this.stats.aiUnloads++;
-      if (v.type.air && v.curAlt > 1.2) { v.unloadAt = { x: v.pos.x, z: v.pos.z }; v.stop(); this.land(v); }
+      if (v.type.air && v.curAlt > 1.2) { v.unloadAt = { x: v.pos.x, z: v.pos.z }; v.unloadWho = null; v.stop(); this.land(v); }
       else { v.stop(); this.unloadAll(v); }
     }
   }
 
   // ---------------- Netz (Host → Client) ----------------
   netCargo(v) { return v.cargo?.length ? v.cargo.map((u) => u.type.key) : null; }
+
+  // ---------------- V6-A: Verlassenes Gerät ----------------
+  // KI-Infanterie (Spieler mit ai, Missions-/Kampagnen-KI) besetzt verlassene Fahrzeuge/Geschütze in der Nähe. Im Gefecht
+  // (game.logistics) übernimmt das die Gefechts-KI (skirmish/ai.js crewLogic). Nur Einheiten ohne laufenden Auftrag, nicht in
+  // Häusern/Fahrzeugen; Missions-KI nur im Wachmodus (Patrouillen/Angriffe laufen weiter). Deterministisch (feste Reihenfolge).
+  _aiCapture() {
+    const g = this.g;
+    if (g.logistics || !g.logi) return;
+    let ab = null;
+    for (const u of g.units) if (u.alive && u.abandoned && u.type.vehicle) (ab ||= []).push(u);
+    if (!ab) return;
+    const busy = new Set();
+    for (const u of g.units) if (u.alive && u.job?.type === 'crew') busy.add(u.job.target);
+    for (const v of ab) {
+      if (busy.has(v.id)) continue;
+      let best = null, bs = Infinity;
+      for (const u of g.units) {
+        if (!u.alive || !u.type.infantry || u.type.kamikaze || u.side === 'N' || u.garrison || u.job || u.carrier || u.embarkGoal || u.panicT > 0 || u.retreat) continue;
+        if (!g.playerById(u.owner)?.ai) continue;
+        if (u.ai && u.ai.mode !== 'guard') continue;
+        const crew = !!(u.type.isCrew || /_crew$/.test(u.type.key));
+        const R = TR.aiCaptureR * (crew ? 1.5 : 1);
+        const d = d2(u.pos.x, u.pos.z, v.pos.x, v.pos.z);
+        if (d > R * R) continue;
+        const sc = d * (crew ? 0.4 : 1);
+        if (sc < bs) { bs = sc; best = u; }
+      }
+      if (!best) continue;
+      g.logi.assign(best, { type: 'crew', target: v.id });
+      if (best.ai) best.ai.home = [v.pos.x, v.pos.z];
+      busy.add(v.id);
+      this.stats.aiCaptures++;
+    }
+  }
+  // Nach der Übernahme (logistics.takeOver): Seitenwechsel löscht Missions-Markierungen (Ziel/Schützen), KI-Spieler erhalten Wach-KI
+  onCaptured(t, inf, prevSide) {
+    const g = this.g;
+    if (prevSide && prevSide !== t.side && t.tags?.size) t.tags.clear();
+    if (!g.logistics && !t.ai && g.playerById(t.owner)?.ai) t.ai = { mode: 'guard', radius: 35, home: [t.pos.x, t.pos.z] };
+  }
+}
+// Besatzungstypen je Epoche|Fraktion (isCrew-Typen, z. B. ww2_de_crew) – einmalig nach der Typ-Registrierung
+let CREW_BY = null;
+function buildCrewIndex() {
+  const m = {};
+  for (const [k, t] of Object.entries(UNIT_TYPES)) if (t.isCrew && t.era && t.faction && !m[t.era + '|' + t.faction]) m[t.era + '|' + t.faction] = k;
+  return m;
 }

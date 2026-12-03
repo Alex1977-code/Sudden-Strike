@@ -39,6 +39,8 @@ export default placeMission(PLACE_BY_ID.prochorowka, {
     g.spawnGroup([[S.rifle, 12], [S.smg, 4], [S.dp, 2], [S.at, 3]], 'UA', 30, 62, { spacing: 4, cols: 8, heading: SW });
     g.spawnGroup([[S.off, 1], [S.med, 1], [S.mortar, 2]], 'UA', 70, 60, { spacing: 4, cols: 4, heading: SW });
     g.spawnGroup([[S.t34, 8], [S.kv1, 2], [S.su76, 2]], 'UA', 150, 70, { spacing: 12, cols: 4, heading: SW, tags: ['tank'] });
+    g.spawn('ww2_t34t', 'UA', 184, 96, { heading: SW }); // V6-B: Bergeschlepper der Panzerbrigade
+    g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
     g.spawn(S.bm13, 'UA', 190, 100, { heading: SW });
     // Sowchos: Stützpunkt
     g.spawn(E.pak, 'RU', SOV[0] - 20, SOV[1] + 26, { heading: Math.PI / 2, tags: ['sov'], ai: { mode: 'hold' } });

@@ -101,6 +101,8 @@ export class Unit {
     this.fuel = this.maxFuel;
     this.maxMaterial = type.engineer ? type.engineer.material : 0; // Baumaterial-Ladungen (Pionier)
     this.material = this.maxMaterial;
+    this.minesAT = this.maxMinesAT = type.engineer?.mines?.at || 0; // V6-B: Minen zum Legen ({t:'laymines'}), Nachschub am Versorgungs-Lkw
+    this.minesAP = this.maxMinesAP = type.engineer?.mines?.ap || 0;
     this.supply = L && type.supply ? { ammo: type.supply.ammo, fuel: type.supply.fuel, material: type.supply.material } : null; // Versorgungsvorrat (Lkw)
     this.immobilized = false; // Kette/Antrieb zerstört
     this.abandoned = false;   // Besatzung ausgestiegen (side 'N')
@@ -452,6 +454,7 @@ export class Unit {
     if (this.hp < this.maxHp * 0.3 && type.vehicle) spd *= 0.6;
     if (!type.air && game.tac) spd *= game.tac.speedMul(this); // Niederhalten, Verwundung, Motorschaden
     if (game.weather && !game.weather.idle) spd *= game.weather.moveMul(this); // V3-W: Rasputiza/Matsch, Flugwetter
+    if (this.fgroup && this.formSpeed > 0) spd = Math.min(spd, this.formSpeed * (this.formLag || 1)); // V6-B: Formationsmarsch (orders.js)
     // Kamikaze-Anflug
     if (type.air) {
       let targetAlt = this.alt;
@@ -881,7 +884,7 @@ export class Unit {
       return;
     }
     if (type.key === 'house') {
-      fx.explosion(p.x, p.y + 2, p.z, 1.6);
+      fx.explosion(p.x, p.y + 2, p.z, 1.6, { kind: 'building' }); // V6-D: Einsturz-Klang
       game.scene.remove(this.root);
       const r = rubble(this.houseDef.w, this.houseDef.d);
       r.position.copy(p); r.rotation.y = this.heading;
@@ -896,7 +899,7 @@ export class Unit {
       game.onObstacleAdded && game.onObstacleAdded(p.x, p.z, this.radius * 1.3);
     }
     const size = type.structure ? 2.2 : type.armor === 'heavy' ? 1.8 : 1.3;
-    fx.explosion(p.x, p.y + 1.5, p.z, size);
+    fx.explosion(p.x, p.y + 1.5, p.z, size, { kind: type.vehicle ? 'vehicle' : type.structure ? 'building' : undefined }); // V6-D: Fahrzeug-/Gebäude-Klang
     if (type.secondary) {
       for (let i = 0; i < 8; i++) game.later(0.3 + i * 0.35, () => fx.explosion(p.x + rand(-6, 6), p.y + rand(0, 3), p.z + rand(-6, 6), rand(0.8, 2.2)));
     }

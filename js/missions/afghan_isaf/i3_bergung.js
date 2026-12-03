@@ -53,6 +53,8 @@ export default {
     g.spawn('af_bw_eagle', 'UA', -8, 182, { heading: Math.PI, cargo: [['af_bw_rifle', 2], ['af_bw_jtac', 1]] });
     g.spawn('af_bw_wiesel_mk', 'UA', 10, 150, { heading: Math.PI });
     g.spawn('af_bw_fennek', 'UA', -12, 146, { heading: Math.PI });
+    g.spawn('af_bw_buffel', 'UA', 20, 196, { heading: Math.PI }); // V6-B: Bergepanzer im Lager
+    g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
     g.spawnGroup([['af_bw_mg', 1]], 'UA', 18, 182, { heading: Math.PI });
     // Festgesetzte Patrouille hinter dem Graben am Gehöft
     for (const [x, z, r] of [[-6, 6, 0.2], [8, 8, -0.2], [0, -6, 1.3]]) fort(g, 'af_trench', 'UA', PATROL[0] + x, PATROL[1] + z, { rot: r });

@@ -10,6 +10,7 @@ const NEED = 6;                   // von 8 Kasematten/Kuppeln
 // V5-EMAEL: acht Lastensegler (DFS 230), je Landegruppe zwei; Haltepunkte abseits der Kampfstände. Anflug von Osten über
 // den Kanal (Landerichtung WSW), Abstand ~0,6–0,7 s. Vorher: kleine Explosion, danach standen die Trupps plötzlich da.
 const HEAD = -1.9;
+const PARA = [-6, -46]; // V6-B: Absprungpunkt der Fallschirm-Verstärkung (zwischen den nördlichen Landepunkten, ≥ 40 m von Kuppeln/Flak)
 const GLIDERS = [
   // Aussteigepunkte (≈ Segler + 4,5 m Richtung Süd) liegen so weit von Kuppeln/MG-Nestern weg wie die alten Landepunkte (≥ 25 m)
   { x: -28, z: -56, delay: 0.4, g: 0 }, { x: 2, z: -36, delay: 1.1, g: 1 }, { x: -18, z: -64, delay: 1.7, g: 0 }, { x: -12, z: -32, delay: 2.4, g: 1 },
@@ -39,12 +40,12 @@ export default placeMission(PLACE, {
     { s: 'Gefreiter Lenz (Sanitäter)', t: 'Die Belgier werden aus der Festung heraus und aus dem Dorf gegen uns antreten. Es sind Rekruten und Reservisten wie wir, mit Briefen in den Taschen. Die Stukas helfen, wenn ihr sie ruft – aber sie ersetzen keinen Mann, der zurückkommt.' },
   ],
   objectivesPreview: ['Mindestens 6 von 8 Kasematten/Kuppeln ausschalten', 'Das Plateau bis zur Ablösung halten (10 Minuten)', 'Optional: Alle 8 Kampfstände ausschalten', 'Optional: Mindestens 12 Mann am Leben behalten'],
-  forces: ['10× Fallschirmjäger', '12× Pioniere (Hohlladungen)', '4× MG-Schützen', '4× Offiziere/Unteroffiziere', '1× Sanitäter', 'Fähigkeiten: Sturzkampfangriff (Ju 87), Rauch'],
+  forces: ['10× Fallschirmjäger', '12× Pioniere (Hohlladungen)', '4× MG-Schützen', '4× Offiziere/Unteroffiziere', '1× Sanitäter', 'Verstärkung: 6× Fallschirmjäger springen nach etwa zwei Minuten über dem Plateau ab', 'Fähigkeiten: Sturzkampfangriff (Ju 87), Fallschirmjäger-Abwurf (1×), Rauch'],
   weather: { type: 'fog', intensity: 0.25, changes: [{ at: 240, type: 'clear', intensity: 0, fade: 120 }] },
   time: { start: '04:25', speed: 6 },
   env: { season: 'summer', sunElev: 5, sunAzim: 80, fogDensity: 0.0032 },
   camera: { x: -2, z: -22, dist: 120 },
-  abilities: [{ id: 'ww2_airstrike_de', charges: 2 }, { id: 'smoke', charges: 2 }],
+  abilities: [{ id: 'ww2_airstrike_de', charges: 2 }, { id: 'ww2_paradrop_de', charges: 1 }, { id: 'smoke', charges: 2 }], // V6-B: Fallschirm-Verstärkung
 
   setup(g) {
     this.t0 = g.time; this.lost = 0; this.phase = 'assault'; this.relief = false;
@@ -88,6 +89,15 @@ export default placeMission(PLACE, {
     g.addObjective('hold', `Plateau halten – Ablösung in ${mmss(HOLD)}`);
     g.addObjective('all', 'Alle 8 Kampfstände ausschalten', { optional: true });
     g.addObjective('men', 'Mindestens 12 Mann am Leben behalten', { optional: true });
+    // V6-B: Fallschirmjäger-Verstärkung – Ju 52 werfen über dem Nordteil des Plateaus ab (Schirme sichtbar, danach steuerbar).
+    // Angelehnt an den verspätet eingetroffenen Segler und die Nachschub-/Verstärkungsabwürfe am Vormittag.
+    this.paraLanded = 0;
+    g.later(first + 95, () => {
+      if (g.ended) return;
+      const p = g.players.find((q) => q.team === 'UA');
+      g.say('Hofer', 'Ju 52 über uns – die Verstärkung springt! Sammelt die Männer am Nordrand des Plateaus.', 5);
+      g.support?.paraDrop(p, PARA[0], PARA[1], { unit: de.fj, model: 'ju52', n: 6, noFlak: true, tags: ['trupp', 'para'], onUnit: () => { this.paraLanded++; } });
+    });
     g.later(70, () => g.say('Hofer', 'Maastricht 1 und 2 decken die Brücken im Norden, Visé 1 und 2 im Süden. Die Kuppel 120 ist der große Doppelturm in der Mitte.', 6));
     // Gegenangriffe der Besatzung und der Reserve im Dorf
     g.later(150, () => { g.alert('⚠ Gegenstoß aus Richtung Eben-Emael!', 4); g.say('Kraus', 'Belgische Infanterie von Süden! Sie wollen den Eingang freikämpfen.', 5); wave(g, [[uk.rifle, 8], [uk.lmg, 2]], -190, 150, [[-170, 60], [-90, 10]], { tags: ['w'] }); });

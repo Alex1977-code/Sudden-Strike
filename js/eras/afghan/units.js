@@ -83,6 +83,7 @@ veh('SA', 'af_sa_t62', { name: 'T-62', icon: '🛡️', model: 'af_t62', hp: 830
 veh('SA', 'af_sa_shilka', { name: 'ZSU-23-4 Schilka', icon: '🎯', model: 'af_shilka', hp: 400, speed: 8, sight: 42, radius: 3, weapons: ['af_zu23x4'], turnRate: 1.8, turretRate: 3, airSight: 70, desc: 'Flakpanzer. Vernichtet Flugziele, wirksam auch gegen Infanterie in Stellungen.' });
 veh('SA', 'af_sa_bm21', { name: 'BM-21 Grad', icon: '🎆', model: 'af_bm21', hp: 300, speed: 9, sight: 26, radius: 3.2, weapons: ['af_grad'], turnRate: 1.6, turretRate: 0.8, desc: 'Mehrfachraketenwerfer. Fähigkeit „Grad-Salve".' });
 veh('SA', 'af_sa_2s1', { name: '2S1 Gwosdika', icon: '💥', model: 'af_2s1', hp: 480, speed: 7, sight: 26, radius: 3.2, weapons: ['af_d30'], turnRate: 1.3, turretRate: 1, desc: 'Selbstfahrhaubitze 122 mm.' });
+veh('SA', 'af_sa_brem', { name: 'BTS-4 Bergepanzer', icon: '🛠️', model: 'af_brem', hp: 640, speed: 8, sight: 28, radius: 3.2, weapons: [], turnRate: 1.5, repair: { rate: 0.03, radius: 12 }, desc: 'Kettenbergefahrzeug: repariert Fahrzeuge im Umkreis und setzt zerstörte Ketten instand (Rechtsklick auf beschädigtes Fahrzeug).' }); // V6-B
 veh('SA', 'af_sa_ural', { tow: true, transport: 12, name: 'Ural-Versorgung', icon: '🚚', model: 'af_ural', hp: 220, speed: 10, sight: 24, radius: 2.8, weapons: [], turnRate: 1.8, fuel: 1500, supply: { ...SUPPLY }, desc: 'Füllt Munition, Treibstoff und Material im Umkreis auf.' });
 veh('SA', 'af_sa_uaz', { tow: true, transport: 4, name: 'UAZ-469', icon: '🚙', model: 'af_uaz', hp: 200, speed: 13, sight: 36, radius: 2.2, weapons: ['af_pk', 'af_ags17'], turnRate: 2.8, turretRate: 3, desc: 'Leichter Geländewagen mit PK und AGS-17.' });
 air('SA', 'af_sa_hind', { transport: 8, name: 'Mi-24 Hind', icon: '🚁', model: 'af_hind', hp: 520, speed: 14, sight: 46, radius: 4.5, weapons: ['af_yakb', 'af_s8', 'af_shturm'], alt: 18, turnRate: 1.3, turretRate: 2, desc: 'Kampfhubschrauber. Stark gegen Boden, verwundbar für Stinger und DShK.' });
@@ -150,7 +151,7 @@ export const ROSTERS = {
     infantry: k('SA', 'af_sa_rifle', 'af_sa_pk', 'af_sa_rpg', 'af_sa_spg9', 'af_sa_sniper', 'af_sa_vdv', 'af_sa_engineer', 'af_sa_medic', 'af_sa_officer'),
     armor: k('SA', 'af_sa_bmp1', 'af_sa_bmp2', 'af_sa_btr70', 'af_sa_btr80', 'af_sa_bmd1', 'af_sa_t55', 'af_sa_t62', 'af_sa_uaz'),
     support: k('SA', 'af_trench', 'af_foxhole', 'af_sa_shilka', 'af_sa_bm21', 'af_sa_2s1', 'af_sa_hind', 'af_sa_mi8'), // V3-R: Jets nur noch Optik (Fähigkeit), keine Einheit
-    logistics: k('SA', 'af_sa_ural'),
+    logistics: k('SA', 'af_sa_ural', 'af_sa_brem'), // V6-B: Bergepanzer
   },
   MUJ: {
     infantry: k('MUJ', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rpg', 'af_muj_stinger', 'af_muj_mortar', 'af_muj_commander'),

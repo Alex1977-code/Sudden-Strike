@@ -550,8 +550,8 @@ export function pantsir(side = 'RU') {
   return VK.finish({ root: g, turret: t, barrel, muzzle, height: 4, radar });
 }
 // Bergepanzer: Kettenfahrgestell, Kran, Räumschild, Ladefläche
-export function recovery(side) {
-  const g = new THREE.Group(), V = VK.mats(), cam = side === 'UA' ? VK.paint('flecktarn') : camo(side);
+export function recovery(side, o = {}) { // V6-B: o.paint (Fremdepoche, z. B. Sowjetarmee in Afghanistan)
+  const g = new THREE.Group(), V = VK.mats(), cam = o.paint || (side === 'UA' ? VK.paint('flecktarn') : camo(side));
   const L = 7.0, hl = L / 2;
   trackedBody(g, cam, { L, W: 3.3, x: 1.32, w: 0.6, n: 6, r: 0.36, drive: 'rear', rollers: 3, spoked: side !== 'UA', skirt: 'plate', skirtY0: 0.8, hullProf: [[-hl, 0.7, 1.6], [-hl + 0.25, 0.45, 1.68], [hl - 1.0, 0.45, 1.68], [hl - 0.3, 0.55, 1.4], [hl, 0.95, 1.2]] });
   upper(g, cam, [[hl - 2.8, 1.66, 2.65, 2.3, 2.0], [hl - 0.9, 1.66, 2.65, 2.3, 2.0], [hl - 0.4, 1.66, 2.1, 2.3, 2.0]]);

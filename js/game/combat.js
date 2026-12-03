@@ -110,7 +110,7 @@ export class Combat {
     const game = this.game, fx = game.effects, w = ws.def;
     const from = shooter.muzzleWorld();
     const tp = threat ? threat.pos.clone() : target.aimPoint();
-    game.audio.shot(w.sound, shooter.pos.x, shooter.pos.z);
+    game.audio.shot(w.sfx || w.sound, shooter.pos.x, shooter.pos.z); // V6-D: w.sfx = genauer Waffenklang (MG42, Browning …)
     shooter.lastFired = game.time;
     const sp = game.ownerPlayer(shooter);
     if (sp) sp.stats.shots++;
@@ -147,7 +147,7 @@ export class Combat {
           if (!target.alive) return;
           game.applyDamage(target, w.dmg * hits, w, shooter);
           if (w.splash) game.splashDamage(target.pos.x, target.pos.z, w.splash, w.dmg * 0.3, w, shooter.side, target, false, shooter.owner);
-          if (!target.type.infantry && vrandom() < 0.5) fx.smallHit(tp.x, tp.y, tp.z);
+          if (!target.type.infantry && vrandom() < 0.5) { fx.smallHit(tp.x, tp.y, tp.z); game.audio.impact?.(tp.x, tp.z, 'ricochet'); } // V6-D: Querschläger
         });
       }
       return;
@@ -165,6 +165,7 @@ export class Combat {
         if (hit && target.alive) {
           game.applyDamage(target, w.dmg, w, shooter);
           fx.explosion(end.x, end.y, end.z, 0.5, { crater: false });
+          if (target.type.vehicle) game.audio.impact?.(end.x, end.z, 'metal'); // V6-D: Treffer auf Panzerstahl
         } else fx.explosion(end.x, end.y, end.z, 0.6);
         if (w.splash) game.splashDamage(end.x, end.z, w.splash, w.dmg * 0.25, w, shooter.side, hit ? target : null, false, shooter.owner);
       });
@@ -268,6 +269,8 @@ export class Combat {
   incomingShell(x, z, w, side, delay = 3, shooter = null, size = 1.4, owner = shooter?.owner ?? null) {
     const game = this.game;
     if (shooter && shooter.weapons) game.support?.onArtilleryFire(shooter, w); // V3-M2: Gegenbatterie (Radar/Schallmessung)
+    const wl = game.audio?.whistleLen?.(w.sfx || w.sound) || 0; // V6-D: Anflug-Pfeifen endet mit dem Einschlag (nur Klang)
+    if (wl && delay > wl + 0.3) game.later(delay - wl, () => game.audio.incoming?.(x, z, w.sfx || w.sound));
     game.later(delay, () => {
       const y = game.terrain.surface(x, z);
       game.effects.explosion(x, y, z, size, { water: game.terrain.isWater(x, z) });

@@ -6,7 +6,7 @@ import { registerModel, MODEL_KIT } from '../../game/models.js';
 import { VK } from '../../game/models/vehicles_kit.js';
 import { buildRiders } from '../../game/models/infantry.js'; // V4-FIX: sitzende Besatzungen aus dem Soldaten-Baukasten
 import { star, bwCross, emblem } from './models.js';
-import { tankHull, upper, trackedBody, wheeledBody, truck, cargoBody, mrap, rws, t72, bmp, btr, pickup, turretPrism, wedge, marder } from '../../game/models/vehicles_core.js';
+import { tankHull, upper, trackedBody, wheeledBody, truck, cargoBody, mrap, rws, t72, bmp, btr, pickup, turretPrism, wedge, marder, recovery } from '../../game/models/vehicles_core.js';
 
 const { SEC, put, grp, pbox, pcyl, tube, gShell } = VK;
 const FACS = ['BW', 'TAL', 'SA', 'MUJ', 'ALL'];
@@ -125,6 +125,8 @@ function cargo(side, type) {
   return VK.finish({ root: tk.g, muzzle, height: 3.4 });
 }
 reg('af_truck', cargo); reg('af_ural', cargo);
+// V6-B: Bergepanzer der Sowjetarmee (Kettenbergefahrzeug, Grundform des Bergepanzers mit Olivlack, ohne Kennung)
+reg('af_brem', () => recovery('N', { paint: pnt('SA') }));
 // Büffel (Bergepanzer 3)
 reg('af_buffel', (side) => {
   const V = VK.mats(), cam = pnt('BW'), g = new THREE.Group();

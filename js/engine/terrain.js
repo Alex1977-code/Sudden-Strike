@@ -1532,16 +1532,16 @@ export class Terrain {
         }
       }
     };
-    for (const t of this.objects.trees) {
-      const rad = 2.4 * t.s;
-      stamp(t.x, t.z, rad, (x, z, o) => {
-        const d = Math.sqrt((x - t.x) * (x - t.x) + (z - t.z) * (z - t.z)) / rad;
-        if (d >= 1) return false;
-        if (RG[o >> 2] >= 0 && RS[o >> 2] < 0) return false;
-        const a = (1 - d * d) * (0.55 + 0.45 * vn(x * 1.3, z * 1.3));
-        if (winter) mx(t.kind === 1 ? TP.needle : TP.forestFloor, a * 0.45);
-        else { mx(TP.needle, a * 0.35); mul(1 - a * 0.18); }
-      });
+    // V6-C: Baum-/Heckenschatten und Streu im Boden (statt kleiner brauner Kreisflecken) – siehe _vegShade
+    const shadeX = { R, px, data, RS, RG, TP, vn, pal };
+    {
+      const items = [];
+      for (const t of this.objects.trees) {
+        const bare = winter && t.kind !== SP.pine && t.kind !== SP.palm;
+        items.push([t.x, t.z, (CROWN_R[t.kind] ?? 2.4) * t.s, t.kind === SP.stump ? 0.3 : bare ? 0.7 : 0.85, t.kind === SP.pine ? 2 : t.kind === SP.stump ? 0 : 1]);
+      }
+      for (const h of this.objects.hedges || []) items.push([h.x, h.z, 1.7 * h.s, 0.55, 1]);
+      this._vegShade(items, shadeX);
     }
     // V5-LAND: Hauseinbettung – ausgetretener, unregelmäßiger Hof, Kontaktschatten an der Wand, feuchte Traufkante,
     // Trampelpfad/Zufahrt zur nächsten Straße (ländliche Lagen), nichts auf der Fahrbahn
@@ -1646,8 +1646,67 @@ export class Terrain {
     tex.anisotropy = cfg.aniso;
     tex.needsUpdate = true;
     this.colorMap = tex;
-    this._tx = { R, px, data, RS, RG, FI, fields };
+    this._tx = { R, px, data, RS, RG, FI, fields, shadeX }; // V6-C: shadeX für Buschschatten (_buildGroundCover)
     return tex;
+  }
+
+  // V6-C: Vegetation in den Boden einbetten (wie im Original: weicher dunkler Bodenschatten unter jeder Krone, feuchteres,
+  // dunkleres Gras, Laub-/Nadelstreu am Stammfuß, ausgefranster Rand statt Kreis). items: [x, z, Kronenradius, Stärke 0..1,
+  // Streu 0 keine | 1 Laub | 2 Nadeln]. Überlappungen werden erst in Deckungspuffern gesammelt (Wald = zusammenhängender
+  // Waldboden, Waldrand läuft weich in die Wiese aus, Cluster werden nicht schwarz) und dann einmal angewandt. Nur Optik.
+  _vegShade(items, X) {
+    if (!X || !items.length) return;
+    const { R, px, data, RS, RG, TP, vn, pal } = X, half = this.half;
+    const winter = pal === 'winter', arid = pal === 'desert' || pal === 'afghan';
+    const A = new Uint8Array(R * R), LL = new Uint8Array(R * R), LN = new Uint8Array(R * R);
+    let I0 = R, I1 = -1, J0 = R, J1 = -1;
+    for (const [cx, cz, r, k, lit] of items) {
+      const rad = r * 1.95 + 0.5;
+      const i0 = Math.max(0, Math.floor((cx - rad + half) / px)), i1 = Math.min(R - 1, Math.ceil((cx + rad + half) / px));
+      const j0 = Math.max(0, Math.floor((cz - rad + half) / px)), j1 = Math.min(R - 1, Math.ceil((cz + rad + half) / px));
+      if (i0 > i1 || j0 > j1) continue;
+      if (i0 < I0) I0 = i0; if (i1 > I1) I1 = i1; if (j0 < J0) J0 = j0; if (j1 > J1) J1 = j1;
+      const ph = cx * 0.37 + cz * 0.61, L = lit === 2 ? LN : LL;
+      for (let j = j0; j <= j1; j++) {
+        const z = (j + 0.5) * px - half, dz = z - cz;
+        for (let i = i0; i <= i1; i++) {
+          const x = (i + 0.5) * px - half, dx = x - cx, d = Math.sqrt(dx * dx + dz * dz);
+          if (d >= rad) continue;
+          const an = Math.atan2(dz, dx);
+          const wob = 1 + 0.14 * Math.sin(an * 3 + ph) + 0.08 * Math.sin(an * 5 - ph * 1.7) + (vn(x * 0.7 + 3.1, z * 0.7 - 1.7) - 0.5) * 0.4;
+          const q = d / Math.max(0.3, r * wob); // 1 = Kronenrand
+          const a = (1 - smoothstep(0.3, 1.85, q)) * k;
+          if (a <= 0.004) continue;
+          const o = j * R + i;
+          A[o] = 255 - (255 - A[o]) * (1 - a);
+          if (lit) {
+            const l = (1 - smoothstep(0.05, 0.75, q + (vn(x * 2.1 - 5, z * 2.1 + 2) - 0.5) * 0.5)) * 255;
+            if (l > L[o]) L[o] = l;
+          }
+        }
+      }
+    }
+    const fresh = GRASS_FRESH[pal] || GRASS_FRESH.summer;
+    // Winter: unter Kronen dünnere, graublau verschattete Schneedecke, unter Nadelbäumen ausgeaperte Baumscheibe mit Nadelstreu
+    const sh = winter ? [0, 1, 2].map((i) => (TP.snowShade[i] + TP.snowDirty[i]) / 2) : arid ? (pal === 'afghan' ? TP.lush : TP.dirt) : TP.moss;
+    const shK = winter ? 0.85 : arid ? (pal === 'afghan' ? 0.25 : 0.1) : 0.62, dk = winter ? 0.2 : arid ? 0.45 : 0.3;
+    const lit1 = winter ? TP.snowDirty : TP.forestFloor, lit2 = TP.needle, lk = winter ? 0.42 : 0.45;
+    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) {
+      const o = j * R + i, a0 = A[o], l1 = LL[o], l2 = LN[o];
+      if (!a0 && !l1 && !l2) continue;
+      const rk = RG[o] >= 0 ? smoothstep(-0.6, 1.4, RS[o]) : 1; // Straßen/Wege bleiben frei
+      if (rk <= 0) continue;
+      const a = (a0 / 255) * rk, p = o * 4;
+      let r = data[p] / 255, g = data[p + 1] / 255, b = data[p + 2] / 255;
+      // Kronenschatten: Richtung feuchtes, dunkles Gras derselben Palette, dann abdunkeln (Umgebungsverdeckung)
+      r += (sh[0] - r) * a * shK; g += (sh[1] - g) * a * shK; b += (sh[2] - b) * a * shK;
+      // Saum: im äußeren Halbschatten etwas frischeres, höheres Gras (Übergang Krone → Wiese)
+      if (!winter) { const s = a * (1 - a) * 0.5; r += (fresh[0] - r) * s; g += (fresh[1] - g) * s; b += (fresh[2] - b) * s; }
+      const m = 1 - a * dk; r *= m; g *= m; b *= m;
+      if (l1) { const t = (l1 / 255) * rk * lk; r += (lit1[0] * 0.92 - r) * t; g += (lit1[1] * 0.92 - g) * t; b += (lit1[2] * 0.92 - b) * t; }
+      if (l2) { const t = (l2 / 255) * rk * lk; r += (lit2[0] * 0.85 - r) * t; g += (lit2[1] * 0.85 - g) * t; b += (lit2[2] * 0.85 - b) * t; }
+      data[p] = clamp(Math.round(r * 255), 0, 255); data[p + 1] = clamp(Math.round(g * 255), 0, 255); data[p + 2] = clamp(Math.round(b * 255), 0, 255);
+    }
   }
 
   // ---------- Bodenbewuchs ----------
@@ -1750,6 +1809,22 @@ export class Terrain {
         }
       }
     }
+    // V6-C: Gras-/Krautbüschel rund um den Stammfuß (Bäume stehen „im“ Gras statt darauf), nicht im dichten Waldinneren
+    if (nGrass > 0) {
+      let extra = 0;
+      const cap = Math.min(7000, Math.round(nGrass * 0.45));
+      for (const t of this.objects.trees) {
+        if (extra >= cap) break;
+        if (t.kind === SP.palm && desert) continue;
+        const cnt = (winter ? 2 : 3) + (rnd() < 0.5 ? 1 : 0), cr = (CROWN_R[t.kind] ?? 2.4) * t.s;
+        for (let q = 0; q < cnt; q++) {
+          const an = rnd() * 6.283, d = 0.35 + rnd() * (0.4 + cr * 0.45), x = t.x + Math.cos(an) * d, z = t.z + Math.sin(an) * d;
+          const k = texIdx(x, z);
+          if (!this.inBounds(x, z, 1) || (RG[k] >= 0 && RS[k] < 0.4) || (this.hasWater && this.height(x, z) < this.seaLevel + 0.4)) continue;
+          grassPts.push([x, z]); extra++;
+        }
+      }
+    }
     if (grassPts.length) {
       const geo = grassTuftGeometry(dryTuft ? 6 : 8, dryTuft);
       const mat = applyFow(new THREE.MeshLambertMaterial({ vertexColors: true }), { wind: true });
@@ -1781,10 +1856,48 @@ export class Terrain {
     }
 
     // Büsche in zwei Formen (rund/belaubt und ausladend bzw. Dornbusch in ariden Gebieten); Winter: kahl mit Schnee
-    const bushPts = place(winter ? Math.round(nBush * 0.6) : nBush, 1);
+    const bp = (BUSH_TINT[pal] || BUSH_TINT.summer).map((c) => harmonize(c, pal, arid ? { kh: 0.3, ks: 0.1, kl: 0.2 } : { kh: HARM_K[pal] ?? 0.85, ks: 0.15, kl: 0.4, kv: 1.18 })); // V6-C
+    // V6-C: Büsche in Gruppen statt gleichmäßig gestreut – ein Teil als Gebüschsaum vor Waldrändern/Baumgruppen
+    // (Übergang Wald → Waldrand → Gebüsch → Wiese), der Rest als Horste in der Wiese (Keimbusch + 0–3 kleinere Nachbarn).
+    // Punkt: [x, z, Größe, Farbindex der Gruppe]. Nur Optik (eigener Zufallsstrom rnd, qualitätsabhängig).
+    const bushPts = (() => {
+      const want = winter ? Math.round(nBush * 0.6) : nBush, out = [];
+      if (want <= 0) return out;
+      const TC = 6, tg = new Map(), key = (i, j) => i * 65536 + j, ci = (v) => Math.floor((v + half) / TC);
+      const TR = this.objects.trees.filter((t) => t.kind !== SP.stump);
+      for (const t of TR) { const k = key(ci(t.x), ci(t.z)); tg.set(k, (tg.get(k) || 0) + 1); }
+      const dens = (x, z) => { let n = 0; const i = ci(x), j = ci(z); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n += tg.get(key(i + a, j + b)) || 0; return n; };
+      const ok = (x, z) => suit(x, z, 1) > 0.05;
+      const nC = bp.length;
+      const cluster = (x, z, s0, nSat) => {
+        const c = Math.floor(rnd() * nC);
+        out.push([x, z, s0, c]);
+        for (let k = 0; k < nSat && out.length < want; k++) {
+          const an = rnd() * 6.283, d = (0.9 + rnd() * 1.6) * s0, sx = x + Math.cos(an) * d, sz = z + Math.sin(an) * d;
+          if (ok(sx, sz)) out.push([sx, sz, s0 * (0.45 + rnd() * 0.4), rnd() < 0.75 ? c : Math.floor(rnd() * nC)]);
+        }
+      };
+      const sBase = winter ? 0.6 : 0.75, sVar = winter ? 0.5 : 0.75;
+      // a) Saum an Wald-/Baumgruppenrändern
+      const wantEdge = TR.length ? Math.round(want * (arid ? 0.3 : 0.45)) : 0;
+      for (let tries = 0; out.length < wantEdge && tries < wantEdge * 8; tries++) {
+        const t = TR[Math.floor(rnd() * TR.length)], dn = dens(t.x, t.z);
+        if (dn > 14 || rnd() > 0.35 + dn * 0.06) continue; // Ränder/kleine Gruppen bevorzugt, Einzelbäume seltener
+        const an = rnd() * 6.283, cr = (CROWN_R[t.kind] ?? 2.4) * t.s, d = cr * (0.75 + rnd() * 0.9);
+        const x = t.x + Math.cos(an) * d, z = t.z + Math.sin(an) * d;
+        if (dens(x, z) > 16 || !ok(x, z)) continue;
+        cluster(x, z, sBase + rnd() * sVar, Math.floor(rnd() * 3));
+      }
+      // b) Horste in der Wiese
+      for (let tries = 0; out.length < want && tries < want * 6; tries++) {
+        const x = (rnd() - 0.5) * size, z = (rnd() - 0.5) * size;
+        if (rnd() > suit(x, z, 1)) continue;
+        cluster(x, z, sBase + rnd() * sVar * 1.2, Math.floor(rnd() * 4));
+      }
+      return out;
+    })();
     if (bushPts.length) {
       const mat = this._bushMat();
-      const bp = BUSH_TINT[pal] || BUSH_TINT.summer;
       const hi = cfg.treeDetail > 0;
       const variants = [bushGeometry2(winter, hi, arid ? 2 : 0), bushGeometry2(winter, hi, arid ? 3 : 1)];
       const lists = [[], []];
@@ -1793,19 +1906,20 @@ export class Terrain {
         const L = lists[vi];
         if (!L.length) { geo.dispose(); return; }
         const im = new THREE.InstancedMesh(geo, mat, L.length);
-        L.forEach(([x, z], i) => {
-          const s = (winter ? 0.55 : 0.7) + rnd() * (winter ? 0.6 : 0.9);
+        L.forEach(([x, z, s, ci], i) => { // V6-C: Größe/Farbe aus der Gruppe
           p.set(x, this.height(x, z) - 0.1, z);
           e.set(0, rnd() * 6.28, 0); q.setFromEuler(e);
           sc.set(s * (0.8 + rnd() * 0.5), s * (0.7 + rnd() * 0.5), s * (0.8 + rnd() * 0.5));
           im.setMatrixAt(i, m4.compose(p, q, sc));
-          const c = bp[Math.floor(rnd() * bp.length)], v = 0.85 + rnd() * 0.3;
+          const c = bp[ci], v = 0.88 + rnd() * 0.24;
           col.setRGB(c[0] * v, c[1] * v, c[2] * v, THREE.SRGBColorSpace);
           im.setColorAt(i, col);
         });
         im.castShadow = false; im.receiveShadow = true; im.name = 'bush' + vi;
         g.add(im); total += L.length;
       });
+      // V6-C: weicher Bodenschatten/Streu unter den Büschen in der Farbkarte (Textur ist noch nicht hochgeladen)
+      if (T.shadeX) { this._vegShade(bushPts.map(([x, z, s]) => [x, z, 1.05 * s, 0.6, 1]), T.shadeX); if (this.colorMap) this.colorMap.needsUpdate = true; }
     }
 
     // Steine
@@ -1889,9 +2003,14 @@ export class Terrain {
           #else
           diffuseColor.rgb *= vLandTint;
           #endif
-          totalEmissiveRadiance += diffuseColor.rgb * ${(0.11 * lift).toFixed(3)}; // V5-OBJ: Lichtdurchlass der Blätter (dichter Wald von oben nicht schwarz)`);
+          totalEmissiveRadiance += diffuseColor.rgb * ${(0.07 * lift).toFixed(3)}; // V5-OBJ: Lichtdurchlass der Blätter; V6-C: 0,11 → 0,07 (Krone nicht selbstleuchtend)`);
+      // V6-C: ohne MSAA (niedrig) Alpha-Schwelle je Pixel geordnet verrauschen → weiche, aufgelöste Blattkanten statt harter Pixelstufen
+      if (!mat.alphaToCoverage) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `#ifdef USE_ALPHATEST
+          { vec2 dq = floor(gl_FragCoord.xy); float ign = fract(52.9829189 * fract(dot(dq, vec2(0.06711056, 0.00583715))));
+            if (diffuseColor.a < alphaTest + (ign - 0.5) * 0.3) discard; }
+          #endif`);
     };
-    mat.customProgramCacheKey = () => key + 'L5' + lift; // V5-OBJ
+    mat.customProgramCacheKey = () => key + 'L5' + lift + (mat.alphaToCoverage ? '' : 'd'); // V5-OBJ; V6-C: Dithering
     return mat;
   }
   _bushMat() {
@@ -1910,7 +2029,7 @@ export class Terrain {
     const geo = hedgeGeometry(winter, hi);
     const im = new THREE.InstancedMesh(geo, this._bushMat(), H.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
-    const tint = HEDGE_TINT[this.palette] || HEDGE_TINT.summer;
+    const tint = (HEDGE_TINT[this.palette] || HEDGE_TINT.summer).map((c) => harmonize(c, this.palette, { kh: HARM_K[this.palette] ?? 0.85, ks: 0.12, kl: 0.35, kv: 1.12 })); // V6-C
     H.forEach((h, i) => {
       p.set(h.x, this.height(h.x, h.z) - 0.3, h.z);
       e.set(0, h.rot, 0); q.setFromEuler(e);
@@ -2133,7 +2252,7 @@ export class Terrain {
     const groups = [];
     for (const [sp, idx] of [...bySp.entries()].sort((a, b) => a[0] - b[0])) {
       const n = idx.length;
-      const tint = (TREE_TINT[pal] || TREE_TINT.summer)[sp] || TREE_TINT.summer[sp];
+      const tint = ((TREE_TINT[pal] || TREE_TINT.summer)[sp] || TREE_TINT.summer[sp]).map((c) => harmonize(c, pal, { kh: HARM_K[pal] ?? (pal === 'desert' || pal === 'afghan' ? 0.75 : 1), kv: 1.1 })); // V6-C
       const M = new Float32Array(n * 16), Cc = new Float32Array(n * 3), P = new Float32Array(n * 3);
       idx.forEach((ti, i) => {
         const t = trees[ti];
@@ -2477,7 +2596,7 @@ const TREE_CELL = 48; // V3-R2: Zellgröße für das Sichtkegel-Culling der Bäu
 const PERF_LEGACY = typeof location !== 'undefined' && /[?&]perf=legacy\b/.test(location.search || ''); // Vergleichsmessung ohne V3-R2
 const _trFr = new THREE.Frustum(), _trM = new THREE.Matrix4(), _trS = new THREE.Sphere();
 const QUALITY = {
-  low: { seg: 2.5, tex: 1024, aniso: 2, cover: 0, bushes: 0, stones: 0, rocks: 50, bump: false, treeDetail: 0, treeLod: 0 },
+  low: { seg: 2.5, tex: 1024, aniso: 2, cover: 0, bushes: 90, stones: 0, rocks: 50, bump: false, treeDetail: 0, treeLod: 0 }, // V6-C: Büsche auch auf „niedrig“ (Waldsaum/Horste)
   medium: { seg: 2, tex: 2048, aniso: 4, cover: 5000, bushes: 160, stones: 140, rocks: 150, bump: false, treeDetail: 1, treeLod: 140 },
   high: { seg: 1.5, tex: 2048, aniso: 8, cover: 11000, bushes: 320, stones: 260, rocks: 240, bump: true, treeDetail: 1, treeLod: 190 },
   ultra: { seg: 1, tex: 3072, aniso: 16, cover: 20000, bushes: 500, stones: 400, rocks: 340, bump: true, treeDetail: 1, treeLod: 250 },
@@ -2664,6 +2783,28 @@ const BASE_SEASON = { summer: 'summer', autumn: 'autumn', winter: 'winter', spri
 const R_CRATER_CELL = 16;
 // Baumarten (objects.trees[].kind): 0/1 wie bisher (Laub/Nadel)
 export const SP = { oak: 0, pine: 1, birch: 2, poplar: 3, palm: 4, fruit: 5, stump: 6 };
+// V6-C: Kronenradius am Boden je Art (Maßstab 1) – für Bodenschatten/Streu (_vegShade) und Unterwuchs
+const CROWN_R = [2.8, 2.3, 1.8, 1.9, 2.9, 2.4, 0.8];
+// V6-C: Laub-/Buschfarben an die Bodenpalette angleichen (wie im Original aus derselben Palette wie der Boden): Farbton
+// Richtung Wiese (kein Fremd-Grün), leicht entsättigt, Helligkeit zur Bodenhelligkeit hin gestaucht. Graue/weiße Töne
+// (Stümpfe, kahle Winterkronen, Blüten) bleiben unverändert.
+const _lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+function vegRef(pal) {
+  const T = TEX_PAL[pal] || TEX_PAL.summer;
+  if (pal === 'winter') return T.moss;
+  if (pal === 'desert' || pal === 'afghan') return [0, 1, 2].map((i) => T.lush[i] * 0.55 + T.grassA[i] * 0.45); // staubiges Oliv statt Saftgrün
+  return [0, 1, 2].map((i) => (T.grassA[i] + T.grassB[i] + T.moss[i]) / 3);
+}
+function harmonize(c, pal, { kh = 0.45, ks = 0.12, kl = 0.25, kv = 1 } = {}) {
+  const mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]), w = smoothstep(0.1, 0.3, (mx - mn) / Math.max(mx, 1e-3));
+  if (w <= 0) return c;
+  const ref = vegRef(pal), L = _lum(c), Lr = _lum(ref), Lt = (L + (Lr - L) * kl) * kv;
+  return c.map((v, i) => {
+    let n = v / L; n += (ref[i] / Lr - n) * kh * w; n += (1 - n) * ks * w;
+    return Math.min(1, n * (L + (Lt - L) * w));
+  });
+}
+const HARM_K = { autumn: 0.2, mud: 0.45, spring: 0.6, winter: 0.45 }; // bunte Jahreszeiten behalten mehr Eigenfarbe
 const FOREST_MIX = {
   pine: [[SP.pine, 1]], mixed: [[SP.pine, 0.45], [SP.oak, 0.35], [SP.birch, 0.2]], deciduous: [[SP.oak, 0.75], [SP.birch, 0.25]],
   oak: [[SP.oak, 1]], birch: [[SP.birch, 0.85], [SP.oak, 0.15]], poplar: [[SP.poplar, 1]], palm: [[SP.palm, 1]], oasis: [[SP.palm, 0.85], [SP.fruit, 0.15]],
@@ -2994,7 +3135,7 @@ class VegB {
   }
 }
 
-const C_BARK = linC([0.24, 0.18, 0.13]), C_PBARK = linC([0.27, 0.20, 0.15]), C_PBARK2 = linC([0.56, 0.33, 0.18]);
+const C_BARK = linC([0.24, 0.18, 0.13]), C_PBARK = linC([0.27, 0.20, 0.15]), C_PBARK2 = linC([0.46, 0.32, 0.22]); // V6-C: Kiefernrinde oben gedämpft (leuchtete orange durch die Krone)
 const C_BIRCH = linC([0.86, 0.85, 0.80]), C_BIRCHD = linC([0.12, 0.11, 0.10]), C_PALM = linC([0.44, 0.36, 0.25]), C_PALMD = linC([0.27, 0.21, 0.15]);
 const C_CHAR = linC([0.11, 0.10, 0.09]), C_WOOD = linC([0.62, 0.52, 0.38]), C_SNOW = linC([0.88, 0.89, 0.90]), C_TWIG = linC([0.42, 0.36, 0.31]);
 const C_DEADFROND = linC([0.50, 0.40, 0.26]), C_DATE = linC([0.55, 0.30, 0.10]);
@@ -3058,6 +3199,13 @@ function winterCrown(b, rnd, base, dir, len, r, cfg, balls, hi) {
   bareCrown(b, rnd, base, dir, len, r, { ...cfg, depth: Math.max(1, cfg.depth - 1) });
   balls.forEach(([x, y, z, rx, ry, rz], i) => b.cards([x, y, z], rx, ry, rz, { n: Math.round((hi ? 14 : 6) * Math.max(0.6, rx)), size: Math.max(rx, ry) * 1.5, reg: FREG.twig, seed: 900 + i * 7 + (hi ? 1 : 0), colFn: twigCardFn, tint: 0, up: 0.1 }));
 }
+// V6-C: Unterwuchs am Stammfuß (Kräuter/Jungwuchs bzw. im Winter dürre Zweige aus dem Schnee) – verbindet Stamm und Boden,
+// gleiche Instanzfärbung wie die Krone, dunkler (bodennah, verschattet). Wenige Karten je Baum, keine zusätzlichen Draw Calls.
+function footGrowth(b, winter, hi, rad, seed) {
+  const fn = (ny, y, rr) => { const v = 1.75 * (0.44 + 0.16 * clamp((ny + 1) * 0.5, 0, 1)) * (0.8 + rr * 0.3) * (0.8 + 0.25 * clamp(y / 0.9, 0, 1)); return [v, v, v]; };
+  if (winter) b.cards([0, 0.42, 0], rad, 0.3, rad, { n: hi ? 5 : 3, size: 1.0, reg: FREG.twig, seed, colFn: twigCardFn, tint: 0, cc: [0, 0.1, 0], up: 0.5 });
+  else b.cards([0, 0.42, 0], rad, 0.3, rad, { n: hi ? 7 : 4, size: 1.15, reg: hi && seed % 2 ? FREG.fine : FREG.leaf, seed, colFn: fn, cc: [0, 0.1, 0], up: 0.55 });
+}
 function trunkFlare(b, bark, seg, r, hi) {
   // Wurzelanlauf: kurzer, breiter Kegel unten, darüber verjüngender Stamm
   b.tube([0, -0.35, 0], [0.02, 0.45, 0.01], r * 1.45, r * 1.02, seg, bark, 0, 1);
@@ -3069,6 +3217,7 @@ function oakGeometry(winter, hi) {
   trunkFlare(b, bark, seg, 0.38, hi);
   b.tube([0.02, 0.45, 0.01], [0.08, 1.7, 0.03], 0.37, 0.29, seg, bark, 0, hi ? 2 : 1);
   b.tube([0.08, 1.7, 0.03], [0, 2.7, 0.1], 0.29, 0.22, seg, bark, 0);
+  footGrowth(b, winter, hi, 1.25, 801); // V6-C
   if (winter) {
     winterCrown(b, rnd, [0, 0, 0], [0, 1, 0], 2.5, 0.3, { depth: hi ? 3 : 2, n0: hi ? 5 : 4, n1: hi ? 3 : 2, t0: 0.85, spread0: 0.85, spread: 0.6, up: 0.25, len0: 2.4, lenK: 0.7, r0: 0.17 },
       hi ? [[0, 5.4, 0, 2.3, 1.6, 2.3], [1.2, 4.6, 0.6, 1.4, 1.1, 1.4], [-1.1, 4.8, -0.7, 1.4, 1.1, 1.4]] : [[0, 5.2, 0, 2.4, 1.7, 2.4]], hi);
@@ -3077,8 +3226,9 @@ function oakGeometry(winter, hi) {
   const ends = limbs(b, rnd, { n: hi ? 4 : 3, y0: 2.4, out: 1.6, up: 2.0, r0: 0.2, r1: 0.09, seg: hi ? 5 : 4, col: bark, sub: hi ? 1 : 0 });
   const lf = cardFn(3, 7.6), cc = [0, 5.2, 0];
   const o = (n, seed, core) => ({ n, size: 2.3, reg: FREG.leaf, seed, colFn: lf, cc, core, up: 0.2 });
-  b.cards([0, 5.6, 0], 2.0, 1.5, 2.0, o(hi ? 16 : 8, 11, 0.62));
-  ends.slice(0, hi ? 6 : 3).forEach((e, i) => b.cards([e[0] * 1.1, e[1] + 0.45, e[2] * 1.1], 1.4 + rnd() * 0.35, 1.1 + rnd() * 0.3, 1.4 + rnd() * 0.35, { ...o(hi ? 9 : 5, 20 + i * 7, hi ? 0.6 : 0), size: 1.9 }));
+  // V6-C: ferne/niedrige Stufe dichter (Kerne auch in den Astballen) – Krone liest sich als Laubmasse statt als lose Blattscheiben
+  b.cards([0, 5.6, 0], 2.0, 1.5, 2.0, o(hi ? 16 : 10, 11, 0.62));
+  ends.slice(0, hi ? 6 : 3).forEach((e, i) => b.cards([e[0] * 1.1, e[1] + 0.45, e[2] * 1.1], 1.4 + rnd() * 0.35, 1.1 + rnd() * 0.3, 1.4 + rnd() * 0.35, { ...o(hi ? 9 : 6, 20 + i * 7, hi ? 0.6 : 0.5), size: 1.9 }));
   if (hi) { b.cards([0.9, 4.2, -0.6], 1.2, 0.9, 1.2, { ...o(6, 61, 0), size: 1.6 }); b.cards([-0.8, 6.5, 0.5], 1.15, 0.95, 1.15, { ...o(7, 67, 0), size: 1.7 }); }
   return b.build();
 }
@@ -3089,6 +3239,7 @@ function pineGeometry2(winter, hi) {
   b.tube([0, -0.35, 0], [0, 0.4, 0], 0.4, 0.3, seg, bf, 0, 1);
   b.tube([0, 0.4, 0], [0, 3.0, 0], 0.3, 0.23, seg, bf, 0, hi ? 2 : 1);
   b.tube([0, 3.0, 0], [0.06, 9.2, 0.03], 0.23, 0.05, seg, bf, 0, hi ? 3 : 1);
+  footGrowth(b, winter, hi, 1.15, 811); // V6-C
   const tiers = hi ? 9 : 5, per = hi ? 7 : 5;
   const col = (ny, y, t) => { const v = (0.58 + 0.42 * clamp((y - 2.2) / 7, 0, 1)) * (0.72 + 0.28 * t) * 1.55; return [v, v, v]; };
   for (let i = 0; i < tiers; i++) {
@@ -3120,6 +3271,7 @@ function birchGeometry(winter, hi) {
   };
   const P = [[0, -0.3, 0], [0.12, 2.6, 0.05], [0.28, 5.2, 0.12], [0.32, 8.2, 0.16]], Rr = [0.2, 0.13, 0.09, 0.04];
   for (let i = 0; i < 3; i++) b.tube(P[i], P[i + 1], Rr[i], Rr[i + 1], seg, bf, 0, hi ? 7 : 2);
+  footGrowth(b, winter, hi, 0.95, 821); // V6-C
   if (winter) {
     const d = [0.28 / 8.5, 1, 0.16 / 8.5], dl = Math.hypot(...d);
     winterCrown(b, rnd, [0, 0, 0], d.map((v) => v / dl), 8.2, 0.12, { depth: 2, n0: hi ? 7 : 4, n1: hi ? 3 : 2, t0: 0.42, spread0: 1.0, spread: 0.7, up: -0.15, len0: 2.2, lenK: 0.6, r0: 0.05 },
@@ -3139,6 +3291,7 @@ function poplarGeometry(winter, hi) {
   trunkFlare(b, bark, seg, 0.32, hi);
   b.tube([0.02, 0.45, 0.01], [0, 3.0, 0], 0.32, 0.22, seg, bark, 0);
   b.tube([0, 3.0, 0], [0.05, 10.5, 0], 0.22, 0.05, seg, bark, 0, hi ? 2 : 1);
+  footGrowth(b, winter, hi, 1.0, 831); // V6-C
   if (winter) {
     winterCrown(b, rnd, [0, 0, 0], [0, 1, 0], 10.5, 0.2, { depth: 2, n0: hi ? 10 : 6, n1: 2, t0: 0.28, spread0: 0.32, spread: 0.3, up: 0.4, len0: 3.6, lenK: 0.55, r0: 0.07 },
       [[0, 6.2, 0, 1.1, 2.8, 1.1], [0, 10.0, 0, 0.8, 1.6, 0.8]], hi);
@@ -3176,6 +3329,7 @@ function fruitGeometry(winter, hi) {
   const bark = winter ? snowyBark(C_BARK) : barkFn(scale3(C_BARK, 1.15));
   trunkFlare(b, bark, seg, 0.25, hi);
   b.tube([0.02, 0.45, 0.01], [0.08, 1.3, 0], 0.25, 0.19, seg, bark, 0);
+  footGrowth(b, winter, hi, 1.05, 841); // V6-C
   if (winter) {
     winterCrown(b, rnd, [0.08, 0, 0], [0, 1, 0], 1.3, 0.18, { depth: hi ? 3 : 2, n0: hi ? 4 : 3, n1: hi ? 3 : 2, t0: 0.9, spread0: 1.0, spread: 0.65, up: 0.3, len0: 1.6, lenK: 0.7, r0: 0.11 },
       [[0, 2.9, 0, 2.0, 1.0, 2.0]], hi);
@@ -3184,7 +3338,7 @@ function fruitGeometry(winter, hi) {
   const ends = limbs(b, rnd, { n: hi ? 4 : 3, y0: 1.2, out: 1.4, up: 1.1, r0: 0.13, r1: 0.06, seg: hi ? 4 : 3, col: bark, sub: 0 });
   const lf = cardFn(1.8, 4.2, 1.02), cc = [0, 2.9, 0];
   b.cards([0, 3.0, 0], 1.95, 1.0, 1.95, { n: hi ? 14 : 8, size: 2.1, reg: FREG.leaf, seed: 51, colFn: lf, cc, core: 0.6, up: 0.3 });
-  ends.slice(0, hi ? 4 : 2).forEach((e, i) => b.cards([e[0] * 1.05, e[1] + 0.35, e[2] * 1.05], 1.2 + rnd() * 0.25, 0.85, 1.2 + rnd() * 0.25, { n: hi ? 7 : 4, size: 1.6, reg: FREG.leaf, seed: 55 + i * 3, colFn: lf, cc, core: 0, up: 0.3 }));
+  ends.slice(0, hi ? 4 : 2).forEach((e, i) => b.cards([e[0] * 1.05, e[1] + 0.35, e[2] * 1.05], 1.2 + rnd() * 0.25, 0.85, 1.2 + rnd() * 0.25, { n: hi ? 7 : 5, size: 1.6, reg: FREG.leaf, seed: 55 + i * 3, colFn: lf, cc, core: hi ? 0 : 0.45, up: 0.3 })); // V6-C: niedrig mit Kern
   return b.build();
 }
 // Zerschossener Baum: abgebrochener, angekohlter Stamm mit Splittern und Aststummeln

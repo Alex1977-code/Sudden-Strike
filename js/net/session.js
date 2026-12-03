@@ -330,7 +330,7 @@ export class HostSession {
       const p = g.playerById(id); if (!p) continue;
       const ex = extra[p.team] || {};
       if (g.satnet?.anyActive?.()) ex.sn ||= g.satnet.pack(p.team); // V3-SL: Netzstatus/gestörte Terminals des eigenen Teams
-      const msg = { ...common, ...(withPlayers ? { pl: plFor[p.team] } : {}), u: enc[p.team], ...(ex.cg ? { cg: ex.cg } : {}), ...(ex.wp?.[p.id] ? { wp: ex.wp[p.id] } : {}), me: { ab: p.abilities.map((a) => [Math.round(a.cd * 10), a.charges === Infinity ? -1 : a.charges]) } };
+      const msg = { ...common, ...(withPlayers ? { pl: plFor[p.team] } : {}), u: enc[p.team], ...(ex.cg ? { cg: ex.cg, ci: ex.ci } : {}), ...(ex.wp?.[p.id] ? { wp: ex.wp[p.id] } : {}), me: { ab: p.abilities.map((a) => [Math.round(a.cd * 10), a.charges === Infinity ? -1 : a.charges]) } };
       if (ex.sn) msg.sn = ex.sn;
       this._count('bytes', id, msg);
       this.lobby.sendSnap(msg, id);
@@ -366,16 +366,16 @@ export class HostSession {
   }
   /** V3-M2: Zusatzdaten nur fürs eigene Team: Insassen-Typen (cg) und – je Spieler nur eigene Einheiten – Wegpunkte (wp). */
   teamExtras(T) {
-    const g = this.game, cg = {}, wp = {};
+    const g = this.game, cg = {}, wp = {}, ci = {}; // V6-A: ci = Insassen-ids + Lebensanteil (%) für die Auswahlleiste
     let nc = 0;
     for (const u of g.units) {
       if (!u.alive || u.side !== T) continue;
-      if (u.cargo?.length) { cg[u.id] = u.cargo.map((q) => TYPE_IDX.get(q.type.key)); nc++; }
+      if (u.cargo?.length) { cg[u.id] = u.cargo.map((q) => TYPE_IDX.get(q.type.key)); ci[u.id] = u.cargo.flatMap((q) => [q.id, Math.round(Math.max(0, q.hp / q.maxHp) * 100)]); nc++; }
       if (u.owner === null || u.owner === undefined || !this.remote.includes(u.owner)) continue;
       if (!u.type.structure && (u.queue?.length || u.order || u.retreat || u.embarkGoal || u.unloadAt || u.bridgeJob)) { const w = g.orders.packWaypoints(u); if (w) (wp[u.owner] ||= {})[u.id] = w; }
     }
     const out = { wp };
-    if (nc) out.cg = cg;
+    if (nc) { out.cg = cg; out.ci = ci; }
     return out;
   }
   unitEntry(u, T) {
@@ -547,6 +547,8 @@ export class ClientSession {
       if (!u.remote || u.side !== ls) continue;
       const c = s.cg?.[u.id];
       u.netCargo = c ? c.map((i) => TYPE_KEYS[i]).filter(Boolean) : null;
+      const ci = s.ci?.[u.id]; // V6-A: Insassen-ids/Lebensanteil
+      u.netCargoIds = ci ? ci.filter((_, i) => i % 2 === 0) : null; u.netCargoHp = ci ? ci.filter((_, i) => i % 2 === 1) : null;
       if (s.wp?.[u.id]) g.orders.unpackWaypoints(u, s.wp[u.id]); else u.netWp = null;
     }
     if (Array.isArray(s.br)) s.br.forEach((c, i) => { const b = g.bridges[i]; if (b) g.mapobj.applyState(b.id, c); });

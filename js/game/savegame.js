@@ -200,7 +200,7 @@ export class SimRecorder {
   canSave() { const g = this.game; return this.on && !this.replaying && g.active && !g.ended && !g.demo && !g.net && !g.replayDriver; }
   // ---------- Prüf-Snapshot ----------
   snapshot() {
-    const g = this.game, u = [], h = [], hx = [], gr = [], bd = [];
+    const g = this.game, u = [], h = [], hx = [], gr = [], bd = [], cg = [], an = [];
     for (const x of g.units) {
       if (x.type.key === 'house') {
         if (!x.alive) continue;
@@ -212,6 +212,9 @@ export class SimRecorder {
       if (x.type.cp) continue;
       u.push([x.id, x.type.key, x.side, x.owner ?? null, r2(x.pos.x), r2(x.pos.z), Math.round(x.hp * 10) / 10, Math.round(x.maxHp)]);
       if (x.build) bd.push([x.id, r3(x.build.progress ?? 1), x.mines !== undefined ? r3(x.mines) : null]); // V3-R1: Bauten/Minenfelder
+      // V6-A: Insassen (nicht in g.units) und verlassenes Gerät (Vorbesitzer)
+      if (x.cargo?.length) cg.push([x.id, x.cargo.map((q) => [q.id, q.type.key, Math.round(q.hp * 10) / 10])]);
+      if (x.abandoned) an.push([x.id, x.prevSide ?? null, x.prevOwner ?? null]);
     }
     // zerstörte Häuser: Häuser erhalten beim Laden die ids 1..H (resetUnitIds, vor allen anderen Einheiten); fehlende = zerstört
     const H = g.terrain?.objects?.houses?.length || 0;
@@ -226,7 +229,7 @@ export class SimRecorder {
       ab: g.players.map((p) => [p.id, p.abilities.map((a) => [a.id, r2(a.cd), a.charges === Infinity ? -1 : a.charges])]),
       cd: g.countdown ? [r2(g.countdown.t), g.countdown.label] : null,
       // V3-R1: Welt- und Systemzustände
-      hx, gr, bd,
+      hx, gr, bd, cg, an,
       br: (g.bridges || []).map((b) => [b.id, b.state, Math.round(b.hp || 0), r3(b.build || 0)]),
       tr: (g.rail?.trains || []).map((t) => [t.id, t.alive ? 1 : 0, r3(t.s), r3(t.v), t.target === null || t.target === undefined ? null : r3(t.target), r2(t.stopT || 0), t.cars.map((c) => c.id), plainOf(t.load)]),
       sn: satnetState(g),
@@ -313,7 +316,7 @@ export class SimRecorder {
         const T = UNIT_TYPES[key];
         if (T && (T.structure || T.build)) { rep.skipped = (rep.skipped || 0) + 1; continue; } // Bauten nicht ohne Bauzustand nachbilden
         try {
-          u = g.spawn(key, side, x, z, { owner: owner ?? undefined });
+          u = g.spawn(key, side, x, z, { owner: owner ?? undefined, ...(g.unitById(id)?.alive ? {} : { id }) }); // V6-A: gleiche id wie im Snapshot (Insassen/Verlassen/Kommandos)
           rep.spawned++;
         } catch (e) { continue; }
       }
@@ -340,6 +343,7 @@ export class SimRecorder {
       if (mines !== null && mines !== undefined && Math.abs((u.mines ?? 0) - mines) > 1e-3) { u.mines = mines; fix = true; }
       if (fix) rep.builds = (rep.builds || 0) + 1;
     }
+    if (s.cg || s.an) this._fixCargo(s, rep); // V6-A
     if (s.br) this._fixBridges(s.br, rep);
     if (s.tr) this._fixTrains(s.tr, rep);
     if (s.sn) this._fixSatnet(s.sn, rep);
@@ -360,9 +364,46 @@ export class SimRecorder {
     if (Math.abs(g.time - s.t) > 1e-6) { rep.dt = r2(g.time - s.t); g.time = s.t; }
     // Sim-Zufallsstrom: gleicher Stand ⇔ gleicher Verbrauch; danach auf den gespeicherten Stand setzen (Fortsetzung identisch)
     if (s.rs !== undefined && (SIM_RNG.s >>> 0) !== s.rs) { rep.rng = 1; SIM_RNG.s = s.rs; }
-    rep.exact = !(rep.moved || rep.hp || rep.spawned || rep.removed || rep.objectives || rep.mv || rep.dt || rep.houses || rep.garrison || rep.builds || rep.bridges || rep.trains || rep.satnet || rep.weather || rep.rng);
+    rep.exact = !(rep.moved || rep.hp || rep.spawned || rep.removed || rep.objectives || rep.mv || rep.dt || rep.houses || rep.garrison || rep.builds || rep.bridges || rep.trains || rep.satnet || rep.weather || rep.rng || rep.cargo || rep.abandoned);
     if (!rep.exact) console.info('[savegame] Abweichung nach dem Vorspulen korrigiert', JSON.stringify(rep));
     return rep;
+  }
+  // V6-A: Insassen und verlassenes Gerät wie im Snapshot (fehlende Insassen neu einladen, überzählige entfernen)
+  _fixCargo(s, rep) {
+    const g = this.game, T = g.trans;
+    const wantAb = new Map((s.an || []).map((r) => [r[0], r]));
+    for (const u of g.units) {
+      if (!u.alive || !u.type.vehicle) continue;
+      const w = wantAb.get(u.id);
+      if (w && !u.abandoned) {
+        u.abandoned = true; u.prevSide = w[1]; u.prevOwner = w[2]; u.side = 'N'; u.owner = null; u.ai = null; u.crew = 0;
+        u.order = null; u.path = null; u.moving = false; u.job = null; u.seenBy = { UA: true, RU: true }; if (u.root) u.root.visible = true;
+        for (const ws of u.weapons) ws.target = null;
+        rep.abandoned = (rep.abandoned || 0) + 1;
+      } else if (!w && u.abandoned) {
+        const r = s.u.find((q) => q[0] === u.id);
+        if (r && r[2] !== 'N') { u.abandoned = false; u.side = r[2]; u.owner = r[3]; u.crew = 1; u.seenBy = { UA: u.side === 'UA', RU: u.side === 'RU' }; rep.abandoned = (rep.abandoned || 0) + 1; }
+      }
+    }
+    if (!T) return;
+    const wantCg = new Map((s.cg || []).map(([vid, list]) => [vid, list]));
+    for (const v of [...g.units]) {
+      if (!v.alive) continue;
+      const list = wantCg.get(v.id) || [];
+      const have = v.cargo || [];
+      const ids = new Set(list.map((q) => q[0]));
+      const extra = have.filter((q) => !ids.has(q.id));
+      if (extra.length) { v.cargo = have.filter((q) => ids.has(q.id)); for (const q of extra) { q.carrier = null; q.alive = false; g.unitMap.delete(q.id); } rep.cargo = (rep.cargo || 0) + extra.length; }
+      for (const [id, key, hp] of list) {
+        let q = (v.cargo || []).find((c) => c.id === id);
+        if (!q) {
+          if (!UNIT_TYPES[key]?.infantry || !T.canCarry(v)) continue;
+          try { const old = g.unitById(id); if (old && old.alive) continue; q = g.spawn(key, v.side, v.pos.x, v.pos.z, { owner: v.owner ?? undefined, id }); T.board(q, v); } catch (e) { continue; }
+          rep.cargo = (rep.cargo || 0) + 1;
+        }
+        if (Math.abs(q.hp - hp) > 0.5) { q.hp = hp; rep.cargo = (rep.cargo || 0) + 1; }
+      }
+    }
   }
   _place(u, x, z) {
     const g = this.game;

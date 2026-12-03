@@ -8,19 +8,19 @@ const shell = (name, o) => ({ name, kind: 'shell', vs: { soft: 0.7, light: 1, he
 
 export const WEAPONS = {
   // ---- Gewehre ----
-  ww2_garand: bullet('M1 Garand', { range: 24, dmg: 8, reload: 1.15, acc: 0.55, burst: 2, sound: 'ww2_rifle', stock: 240 }),
+  ww2_garand: bullet('M1 Garand', { range: 24, dmg: 8, reload: 1.15, acc: 0.55, burst: 2, sound: 'ww2_rifle', sfx: 'garand', stock: 240 }),
   ww2_enfield: bullet('Lee-Enfield No.4', { range: 25, dmg: 9, reload: 1.45, acc: 0.6, burst: 2, sound: 'ww2_rifle', stock: 240, tracer: 'y' }),
   ww2_mosin: bullet('Mosin-Nagant M44', { range: 25, dmg: 12, reload: 1.5, acc: 0.55, burst: 1, sound: 'ww2_rifle', stock: 200, tracer: 'r' }),
-  ww2_k98: bullet('Karabiner 98k', { range: 26, dmg: 12, reload: 1.4, acc: 0.6, burst: 1, sound: 'ww2_rifle', stock: 200, tracer: 'y' }),
+  ww2_k98: bullet('Karabiner 98k', { range: 26, dmg: 12, reload: 1.4, acc: 0.6, burst: 1, sound: 'ww2_rifle', sfx: 'k98', stock: 200, tracer: 'y' }),
   // ---- MG-Trupp ----
   ww2_bar: bullet('BAR M1918', { range: 26, dmg: 6, reload: 0.9, acc: 0.45, burst: 4, sound: 'ww2_mg', stock: 400 }),
   ww2_bren: bullet('Bren Gun', { range: 28, dmg: 6.5, reload: 0.9, acc: 0.55, burst: 4, sound: 'ww2_mg', stock: 420 }),
   ww2_dp28: bullet('DP-28', { range: 26, dmg: 5.5, reload: 0.95, acc: 0.42, burst: 5, sound: 'ww2_mg', stock: 400, tracer: 'r' }),
-  ww2_mg42: bullet('MG 42', { range: 30, dmg: 5, reload: 0.7, acc: 0.42, burst: 8, sound: 'ww2_mg', stock: 700, tracer: 'y' }),
+  ww2_mg42: bullet('MG 42', { range: 30, dmg: 5, reload: 0.7, acc: 0.42, burst: 8, sound: 'ww2_mg', sfx: 'mg42', stock: 700, tracer: 'y' }),
   // ---- MP-Schützen ----
   ww2_thompson: bullet('Thompson M1A1', { range: 15, dmg: 5, reload: 0.95, acc: 0.42, burst: 5, sound: 'ww2_smg', stock: 300 }),
   ww2_sten: bullet('Sten Mk II', { range: 14, dmg: 5, reload: 1.0, acc: 0.38, burst: 4, sound: 'ww2_smg', stock: 300 }),
-  ww2_ppsh: bullet('PPSch-41', { range: 15, dmg: 4.5, reload: 1.05, acc: 0.38, burst: 7, sound: 'ww2_smg', stock: 420, tracer: 'r' }),
+  ww2_ppsh: bullet('PPSch-41', { range: 15, dmg: 4.5, reload: 1.05, acc: 0.38, burst: 7, sound: 'ww2_smg', sfx: 'ppsh', stock: 420, tracer: 'r' }),
   ww2_mp40: bullet('MP 40', { range: 15, dmg: 5, reload: 1.0, acc: 0.45, burst: 4, sound: 'ww2_smg', stock: 300 }),
   ww2_fg42: bullet('FG 42', { range: 24, dmg: 7, reload: 1.0, acc: 0.5, burst: 4, sound: 'ww2_mg', stock: 240 }),
   // ---- Panzerabwehr (Infanterie) ----
@@ -81,11 +81,11 @@ export const WEAPONS = {
   ww2_bm13: { name: 'BM-13 Katjuscha (Salve)', kind: 'artillery', range: 170, minRange: 40, dmg: 340, reload: 22, acc: 0.4, vs: { soft: 1, light: 1, heavy: 0.6, air: 0, struct: 0.8 }, splash: 12, sound: 'rocket_salvo', groundTargetsOnly: true, indirect: true, spread: 14, stock: 8, wt: 20 },
   ww2_nebel: { name: 'Nebelwerfer 41 (Salve)', kind: 'artillery', range: 150, minRange: 35, dmg: 300, reload: 18, acc: 0.4, vs: { soft: 1, light: 1, heavy: 0.6, air: 0, struct: 0.8 }, splash: 11, sound: 'rocket_salvo', groundTargetsOnly: true, indirect: true, spread: 13, stock: 8, wt: 18 },
   // ---- Fahrzeug-MGs ----
-  ww2_m1919: bullet('M1919 .30 cal', { range: 28, dmg: 6, reload: 0.9, acc: 0.5, burst: 5, sound: 'ww2_mg', prefer: ['soft'], stock: 800 }),
-  ww2_browning50: bullet('M2 Browning .50 cal', { range: 32, dmg: 13, reload: 0.8, acc: 0.55, burst: 4, sound: 'mg', vs: { soft: 1, light: 0.45, heavy: 0.02, air: 1, struct: 0.05 }, airAcc: 0.5, prefer: ['air', 'soft'], stock: 400, wt: 0.4 }),
+  ww2_m1919: bullet('M1919 .30 cal', { range: 28, dmg: 6, reload: 0.9, acc: 0.5, burst: 5, sound: 'ww2_mg', sfx: 'browning', prefer: ['soft'], stock: 800 }),
+  ww2_browning50: bullet('M2 Browning .50 cal', { range: 32, dmg: 13, reload: 0.8, acc: 0.55, burst: 4, sound: 'mg', sfx: 'hmg', vs: { soft: 1, light: 0.45, heavy: 0.02, air: 1, struct: 0.05 }, airAcc: 0.5, prefer: ['air', 'soft'], stock: 400, wt: 0.4 }),
   ww2_besa: bullet('BESA 7,92 mm', { range: 28, dmg: 6, reload: 0.95, acc: 0.5, burst: 5, sound: 'ww2_mg', prefer: ['soft'], stock: 800 }),
   ww2_dt: bullet('DT 7,62 mm', { range: 27, dmg: 5.5, reload: 1.0, acc: 0.45, burst: 5, sound: 'ww2_mg', prefer: ['soft'], tracer: 'r', stock: 800 }),
-  ww2_mg34: bullet('MG 34', { range: 28, dmg: 5.5, reload: 0.75, acc: 0.45, burst: 7, sound: 'ww2_mg', prefer: ['soft'], stock: 800 }),
+  ww2_mg34: bullet('MG 34', { range: 28, dmg: 5.5, reload: 0.75, acc: 0.45, burst: 7, sound: 'ww2_mg', sfx: 'mg34', prefer: ['soft'], stock: 800 }),
   // ---- Luftwaffen ----
   ww2_air_rockets: { name: 'Raketen/Bomben', kind: 'shell', range: 40, dmg: 170, reload: 2.2, acc: 0.6, vs: { soft: 0.9, light: 1, heavy: 0.6, air: 0, struct: 0.7 }, splash: 4.5, sound: 'rocket_salvo', groundTargetsOnly: true, prefer: ['light', 'heavy'], ammo: 6, reloadAmmo: 60, stock: 6, wt: 4 },
 };

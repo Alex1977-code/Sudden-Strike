@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { UNIT_TYPES } from './unitTypes.js';
 import { BLOCK_TRAP, BLOCK_WIRE } from './gamepath.js';
 import { vrand as rand, vrandom, srandom } from '../engine/util.js'; // V3-R1: rand/vrandom = Optik (nativ), srand/srandom = Spielzustand (Sim-Strom)
+import { LAY_KINDS } from './mines.js'; // V6-B: einzeln gelegte Panzer-/Schützenminen (Typen + Modelle)
 
 export const BUILD_KINDS = ['tanktrap', 'sandbag', 'trench', 'minefield']; // Basis-Bauarten (alle Epochen)
 // Registry für Epochen-Bauten: registerBuildKinds(['ww2_barbedwire', …], { era: 'ww2', factions: ['DE', …] })
@@ -53,6 +54,14 @@ export const LOGI = {
   pickTime: 4.5,      // s je aufgenommener Mine (je Pionier) – V3-M2
   mineCarry: 16,      // Minen, die ein Pionier höchstens trägt
   bailChance: 0.28, immobChance: 0.15,
+  // V6-B: Minen legen ({t:'laymines'}) – in allen Spielmodi; Reparatur-Befehl ({t:'repair'}) und Auto-Reparatur der Bergepanzer
+  layTime: { at: 3.2, ap: 2.4 },  // s je Mine (Graben, Scharfmachen, Tarnen)
+  laySpacing: { at: 5.5, ap: 3.6 }, // m zwischen den Minen eines gezogenen Feldes
+  layMax: 24,                      // Minen je Befehl
+  restockRate: 0.25,               // Minen/s je Pionier am Versorgungs-Lkw
+  restockMat: 0.5,                 // Baumaterial je Mine (nur Logistikmodus, aus dem Lkw-Vorrat)
+  repairFocus: 2.2,                // Reparaturtempo am befohlenen Ziel (Mehrfaches)
+  autoRepairR: 45,                 // m: untätige Bergepanzer fahren beschädigte eigene Fahrzeuge in diesem Umkreis selbst an
 };
 const MINE_W = { vs: { soft: 1, light: 1, heavy: 0.75, air: 0, struct: 1 }, name: 'Mine', mine: true };
 const CHARGE_W = { vs: { soft: 1, light: 1, heavy: 1, air: 0, struct: 1 }, name: 'Sprengladung' };
@@ -81,15 +90,17 @@ export class Logistics {
       const t = u.type;
       if (t.build) { if (u.build?.progress >= 1) { if (t.build.cover) this.covers.push(u); if (t.build.mines) this.mineList.push(u); } continue; }
       if (u.side === 'N') continue;
-      if (u.supply) trucks.push(u);
+      if (u.supply || (t.supply && !u.abandoned)) trucks.push(u); // V6-B: auch ohne Logistikmodus (Minen-Nachschub)
       if (t.repair) repairers.push(u);
       if (t.medic) medics.push(u);
     }
     if (this.on) {
       this.supplyTick(step, trucks);
       this.pointTick(step, trucks);
-      this.repairTick(step, repairers);
     }
+    // V6-B: Bergepanzer reparieren in allen Spielmodi (Kampagne eingeschlossen), Pioniere füllen Minen am Lkw auf
+    if (repairers.length) { this.repairTick(step, repairers); this.autoRepair(repairers); }
+    this.restockMines(step);
     if (medics.length) this.medicTick(step, medics); // Sanitäter heilen immer (auch Kampagne)
     if (this.mineList.length) this.mineTick(step);
     if (g.charges?.length) this.chargeTick(step);
@@ -101,6 +112,7 @@ export class Logistics {
     const g = this.g;
     for (const tr of trucks) {
       const s = tr.supply, r2 = tr.type.supply.radius ** 2;
+      if (!s) continue; // V6-B: Kampagnen-Lkw ohne Vorrat (nur Minen-Nachschub)
       if (s.ammo <= 0 && s.fuel <= 0 && s.material <= 0) continue;
       for (const u of g.units) {
         if (u === tr || !u.alive || u.side !== tr.side || u.type.structure || u.type.air || u.abandoned) continue;
@@ -168,9 +180,55 @@ export class Logistics {
         if (u.side !== rp.side && !u.abandoned) continue;
         if (d2(u.pos.x, u.pos.z, rp.pos.x, rp.pos.z) > r2) continue;
         let did = false;
-        if (u.hp < u.maxHp) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * def.rate * step); did = true; }
-        if (g.tac?.damaged(u)) { u.fixT = (u.fixT || 0) + step; did = true; if (u.fixT >= LOGI.fixTime) { g.tac.repairOne(u); u.fixT = 0; } } // Kette, Motor, Waffe, Turm, Besatzung
-        if (did) { u.lastRepaired = g.time; this.stats.repaired++; }
+        const k = rp.job?.type === 'repair' && rp.job.target === u.id ? LOGI.repairFocus : 1; // V6-B: befohlenes Ziel schneller
+        if (u.hp < u.maxHp) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * def.rate * step * k); did = true; }
+        if (g.tac?.damaged(u)) { u.fixT = (u.fixT || 0) + step * k; did = true; if (u.fixT >= LOGI.fixTime) { const imm = u.immobilized; g.tac.repairOne(u); u.fixT = 0; if (imm && !u.immobilized) g.alertTo(u.owner, `${u.name}: Kette instand gesetzt`, 2); } } // Kette, Motor, Waffe, Turm, Besatzung
+        if (did) {
+          u.lastRepaired = g.time; u.repairedBy = rp.id; rp.working = g.time; this.stats.repaired++;
+          // V6-B: sichtbare Reparatur – Schweißfunken am Fahrzeug (nur Optik)
+          if (g.effects?.fire && vrandom() < 0.7) {
+            const a = vrandom() * 6.28, r = u.radius * 0.7, x = u.pos.x + Math.sin(a) * r, z = u.pos.z + Math.cos(a) * r, y = u.pos.y + 0.8 + vrandom();
+            g.effects.fire.emit(x, y, z, 0, 0.2, 0, 0.9, 0.18, 0.7, 0.85, 1, 1, { heat: 1 }); // Schweißlicht
+            for (let i = 0; i < 7; i++) g.effects.fire.emit(x, y, z, rand(-4, 4), rand(1.5, 5), rand(-4, 4), rand(0.22, 0.4), rand(0.25, 0.5), 1, 0.85, 0.5, 1, { drag: 0.4, grav: 14, heat: 0.8 });
+          }
+        }
+      }
+    }
+  }
+  // V6-B: untätige Bergepanzer (kein Befehl, keine Bewegung) fahren beschädigte eigene Fahrzeuge in der Nähe selbst an
+  autoRepair(repairers) {
+    const g = this.g, R2 = LOGI.autoRepairR ** 2;
+    for (const rp of repairers) {
+      if (rp.job || rp.order || rp.moving || rp.path?.length || rp.queue?.length || rp.ai || rp.retreat || rp.cantMove || rp.side === 'N') continue;
+      let best = null, bd = R2;
+      for (const u of g.units) {
+        if (u === rp || !u.alive || !u.type.vehicle || u.type.structure || u.type.air || u.side !== rp.side || u.towedBy) continue;
+        if (!(u.hp < u.maxHp * 0.9 || g.tac?.damaged(u))) continue;
+        const d = d2(u.pos.x, u.pos.z, rp.pos.x, rp.pos.z);
+        if (d < (rp.type.repair.radius * 0.8) ** 2) { best = null; break; } // schon in Reichweite: Reparatur läuft
+        if (d < bd) { bd = d; best = u; }
+      }
+      if (best) this.assign(rp, { type: 'repair', target: best.id, auto: true });
+    }
+  }
+  // V6-B: Pioniere füllen ihren Minenvorrat am Versorgungs-Lkw auf (alle Spielmodi; im Logistikmodus aus dem Materialvorrat des Lkw)
+  restockMines(step) {
+    const g = this.g;
+    let trucks = null;
+    for (const e of g.units) {
+      if (!e.alive || !e.type.engineer || e.side === 'N' || (e.minesAT >= e.maxMinesAT && e.minesAP >= e.maxMinesAP)) continue;
+      if (!trucks) { trucks = []; for (const u of g.units) if (u.alive && u.type.supply && !u.abandoned && u.side !== 'N') trucks.push(u); }
+      if (!trucks.length) return;
+      for (const tr of trucks) {
+        if (tr.side !== e.side || d2(e.pos.x, e.pos.z, tr.pos.x, tr.pos.z) > (tr.type.supply.radius || 15) ** 2) continue;
+        if (tr.supply && tr.supply.material < LOGI.restockMat) continue;
+        const amt = LOGI.restockRate * step;
+        const before = Math.floor(e.minesAT) + Math.floor(e.minesAP);
+        if (e.minesAT < e.maxMinesAT) e.minesAT = Math.min(e.maxMinesAT, e.minesAT + amt);
+        else e.minesAP = Math.min(e.maxMinesAP, e.minesAP + amt);
+        if (tr.supply) tr.supply.material = Math.max(0, tr.supply.material - amt * LOGI.restockMat);
+        if (Math.floor(e.minesAT) + Math.floor(e.minesAP) > before) e.lastSupplied = g.time;
+        break;
       }
     }
   }
@@ -191,18 +249,22 @@ export class Logistics {
   // ---------- Treffer: Kette zerstört, Besatzung steigt aus ----------
   // (Ketten-/Modulschäden je Trefferzone: tactics.js moduleHit – in allen Spielmodi)
   onVehicleHit(u, amount, src) {
-    if (!this.on || u.abandoned || u.invulnerable || u.owner === null) return;
+    // V6-A: in allen Spielmodi (Kampagne: Missions-Schutzziele steigen nie von selbst aus)
+    if (u.abandoned || u.invulnerable || u.owner === null || !this.canLeave(u) || (!this.on && u.tags.has('protect'))) return;
     const frac = u.hp / u.maxHp;
     if ((frac < 0.2 || (u.immobilized && frac < 0.5)) && amount >= u.maxHp * 0.02 && srandom() < LOGI.bailChance) this.bailOut(u);
   }
   canBail(u) { return u.alive && !u.abandoned && !u.type.unmanned && u.type.vehicle && !u.type.structure && !u.invulnerable && (u.hp < u.maxHp * 0.25 || u.immobilized || (u.maxFuel > 0 && u.fuel <= 0)); }
+  // V6-A: Besatzung kann jedes bemannte Landfahrzeug/Geschütz auf Befehl verlassen (nicht aufgeprotzt, kein Zug/Roboter)
+  canLeave(u) { return u.alive && !u.abandoned && !u.type.unmanned && u.type.vehicle && !u.type.structure && !u.invulnerable && !u.train && !u.type.rail && !u.towedBy && !(u.limberT > 0); }
   // Besatzung steigt aus: 2–3 Infanteristen, Fahrzeug wird neutral „verlassen“ (kein Wrack)
   bailOut(u) {
     const g = this.g;
     if (!u.alive || u.abandoned || u.type.unmanned) return false; // Roboter (UGV) haben keine Besatzung
     const side = u.side, owner = u.owner;
     const n = u.type.armor === 'heavy' ? 3 : 2;
-    const key = g.mission?.crewKey?.[side] || (side === 'UA' ? 'ua_crew' : 'e_crew'); // V3-R3: Besatzung der Epoche/Fraktion (Gefecht)
+    const key = g.trans?.crewKeyFor ? g.trans.crewKeyFor(u, side) : (g.mission?.crewKey?.[side] || (side === 'UA' ? 'ua_crew' : 'e_crew')); // V3-R3/V6-A: Besatzung der Epoche/Fraktion
+    if (u.cargo?.length) g.trans?.unloadAll(u); // V6-A: Insassen sitzen mit ab
     u.abandoned = true; u.prevSide = side; u.prevOwner = owner;
     u.side = 'N'; u.owner = null;
     u.order = null; u.path = null; u.moving = false; u.job = null; u.ai = null; u.crew = 0; u.holdFire = false;
@@ -235,6 +297,7 @@ export class Logistics {
     for (const ws of t.weapons) ws.target = null;
     t.order = null; t.path = null;
     this.stats.captured++;
+    g.trans?.onCaptured?.(t, inf, prev); // V6-A: Missions-Markierungen/KI nach Seitenwechsel
     g.emit('vehicleCaptured', t, inf);
     g.sayTo(t.side, 'Funk', `${t.name} übernommen!`, 2.5); g.uiTo(t.side, 'obj');
     if (prev && prev !== t.side) g.alertTo(prev, `⚠ ${t.name} wurde vom Feind übernommen!`, 3);
@@ -267,7 +330,7 @@ export class Logistics {
     }
     return true;
   }
-  countBuilds(owner) { let n = 0; for (const u of this.g.units) if (u.alive && u.type.build && !u.type.selfDig && u.owner === owner) n++; return n; }
+  countBuilds(owner) { let n = 0; for (const u of this.g.units) if (u.alive && u.type.build && !u.type.selfDig && !u.type.laid && u.owner === owner) n++; return n; } // V6-B: gelegte Einzelminen zählen nicht
   // Panzersperren (gBlocked = 4) und fertigen Draht (gBlocked = 5) in das Pfadraster eintragen: nur freie Zellen, alle neu
   rebuildTraps() {
     const T = this.g.terrain;
@@ -342,9 +405,20 @@ export class Logistics {
         for (const e of eng) this.assign(e, { type: 'demolish', target: t.id, phase: 'go', t: 0 });
         return true;
       }
+      case 'laymines': return this.cmdLayMines(p, cmd, units, fin); // V6-B
+      case 'repair': { // V6-B: Bergepanzer fährt zum beschädigten Fahrzeug und repariert es (schneller als im Vorbeifahren)
+        const rps = units.filter((u) => u.type.repair && !u.abandoned && !u.cantMove);
+        const t = g.unitById(cmd.target);
+        if (!rps.length || !t || !t.alive || !t.type.vehicle || t.type.structure || t.type.air) return false;
+        if (t.side !== p.team && !t.abandoned) return false;
+        if (!(t.hp < t.maxHp || g.tac?.damaged(t))) return false;
+        for (const u of rps) this.assign(u, { type: 'repair', target: t.id });
+        if (p.id === g.localPlayerId) g.effects.marker(t.pos.x, t.pos.z, 0x5dff8a, 1, t.radius + 1.5);
+        return true;
+      }
       case 'bailout': {
         let any = false;
-        for (const u of units) if (this.canBail(u)) any = this.bailOut(u) || any;
+        for (const u of units) if (this.canLeave(u)) any = this.bailOut(u) || any; // V6-A: jederzeit auf Befehl
         return any;
       }
       case 'crew': {
@@ -352,11 +426,53 @@ export class Logistics {
         const inf = units.filter((u) => u.type.infantry && !u.type.air);
         if (!inf.length || !t || !t.alive || !t.type.vehicle || t.type.structure) return false;
         if (!t.abandoned && t.side !== p.team) return false; // nur verlassene oder eigene (Nachbesetzen) Fahrzeuge
-        for (const u of inf) this.assign(u, { type: 'crew', target: t.id });
-        return true;
+        // V6-A: nur so viele, wie das Fahrzeug Besatzung braucht – Besatzungen (Panzerfahrer) zuerst, dann die nächsten
+        const isCrew = (u) => !!(u.type.isCrew || /_crew$/.test(u.type.key));
+        const dd = (u) => d2(u.pos.x, u.pos.z, t.pos.x, t.pos.z);
+        const need = t.abandoned ? this.maxCrew(t) : Math.max(0, this.maxCrew(t) - (t.crew || 0));
+        const pick = inf.filter((u) => !u.carrier).sort((a, b) => (isCrew(b) - isCrew(a)) || (dd(a) - dd(b)) || (a.id - b.id)).slice(0, Math.max(1, need));
+        for (const u of pick) this.assign(u, { type: 'crew', target: t.id });
+        return pick.length > 0;
       }
     }
     return false;
+  }
+  // V6-B: Minen legen – {t:'laymines', ids, kind:'at'|'ap', x, z, x2?, z2?}: Einzelmine bei (x,z) oder Minenreihe von (x,z) nach
+  // (x2,z2) (Abstand LOGI.laySpacing, leicht versetzt). Die Pioniere teilen die Punkte nach Vorrat auf und legen nacheinander.
+  minesOf(u, kind) { return Math.floor((kind === 'at' ? u.minesAT : u.minesAP) || 0) + Math.floor(u.mineStock || 0); }
+  layPoints(kind, x, z, x2, z2, max) {
+    const T = this.g.terrain, pts = [];
+    const ok = (px, pz) => { if (!T.inBounds(px, pz, -6)) return false; const k = T.cellIndex(px, pz); return k >= 0 && !T.gWater[k] && !(T.gBlocked[k] >= 1 && T.gBlocked[k] <= 3); };
+    const L = x2 === undefined ? 0 : Math.hypot(x2 - x, z2 - z);
+    if (L < 2) { if (ok(x, z)) pts.push([x, z]); return pts; }
+    const sp = LOGI.laySpacing[kind], n = Math.min(max, Math.floor(L / sp) + 1);
+    const ux = (x2 - x) / L, uz = (z2 - z) / L;
+    for (let i = 0; i < n; i++) {
+      const o = (i % 2 ? 1 : -1) * (kind === 'ap' ? 0.9 : 1.2); // versetzt (zwei Reihen)
+      const px = x + ux * sp * i - uz * o, pz = z + uz * sp * i + ux * o;
+      if (ok(px, pz)) pts.push([px, pz]);
+    }
+    return pts;
+  }
+  cmdLayMines(p, cmd, units, fin) {
+    const kind = cmd.kind === 'ap' ? 'ap' : cmd.kind === 'at' ? 'at' : null;
+    if (!kind || !fin(cmd.x) || !fin(cmd.z)) return false;
+    const eng = units.filter((u) => u.type.engineer && !u.abandoned && !u.garrison && this.minesOf(u, kind) > 0);
+    if (!eng.length) return false;
+    const total = eng.reduce((s, u) => s + this.minesOf(u, kind), 0);
+    const pts = this.layPoints(kind, cmd.x, cmd.z, fin(cmd.x2) && fin(cmd.z2) ? cmd.x2 : undefined, fin(cmd.z2) && fin(cmd.x2) ? cmd.z2 : undefined, Math.min(LOGI.layMax, total));
+    if (!pts.length) return false;
+    // nächster Pionier beginnt am Anfang der Reihe; Punkte zusammenhängend nach Vorrat verteilen
+    eng.sort((a, b) => d2(a.pos.x, a.pos.z, pts[0][0], pts[0][1]) - d2(b.pos.x, b.pos.z, pts[0][0], pts[0][1]) || a.id - b.id);
+    let i = 0;
+    for (const e of eng) {
+      if (i >= pts.length) { if (!e.queue?.length) e.job = e.job?.type === 'lay' ? null : e.job; continue; }
+      const share = Math.min(this.minesOf(e, kind), Math.ceil((pts.length - i) / Math.max(1, eng.length - eng.indexOf(e))));
+      const mine = pts.slice(i, i + share); i += share;
+      if (mine.length) this.assign(e, { type: 'lay', kind, pts: mine, t: 0 });
+    }
+    this.stats.layOrders = (this.stats.layOrders || 0) + 1;
+    return true;
   }
   cmdBuild(p, cmd, units, fin) {
     const g = this.g;
@@ -401,6 +517,7 @@ export class Logistics {
   updateJob(u, dt) {
     const g = this.g, job = u.job;
     const face = (t) => { const a = Math.atan2(t.pos.x - u.pos.x, t.pos.z - u.pos.z); u.heading = a; };
+    if (job.type === 'lay') { this.layStep(u, job, dt); return; } // V6-B
     const t = g.unitById(job.target);
     if (!t || !t.alive) { u.job = null; return; }
     const dist = Math.hypot(t.pos.x - u.pos.x, t.pos.z - u.pos.z);
@@ -472,6 +589,19 @@ export class Logistics {
         }
         return;
       }
+      case 'repair': { // V6-B: Bergepanzer an das Ziel heranfahren, Reparatur selbst läuft in repairTick
+        const def = u.type.repair;
+        if (!def || u.cantMove && dist > def.radius) { u.job = null; return; }
+        if ((t.side !== u.side && !t.abandoned) || !(t.hp < t.maxHp || g.tac?.damaged(t))) {
+          if (!job.auto && t.side === u.side) g.alertTo(u.owner, `${u.name}: ${t.name} repariert`, 2);
+          u.job = null; return;
+        }
+        const reach = Math.max(4, Math.min(def.radius * 0.6, def.radius - t.radius * 0.5));
+        if (dist > reach) { if (!u.order || u.order.type !== 'move' || d2(u.order.x, u.order.z, t.pos.x, t.pos.z) > 25) u._goto(t.pos.x, t.pos.z); return; }
+        if (u.order) { u.order = null; u.path = null; u.moving = false; }
+        u.working = g.time;
+        return;
+      }
       case 'crew': {
         if (!t.type.vehicle) { u.job = null; return; }
         const ownVeh = !t.abandoned && t.side === u.side;
@@ -486,6 +616,30 @@ export class Logistics {
     u.job = null;
   }
 
+  // V6-B: Minenleger-Auftrag – zum nächsten Punkt gehen, graben/scharf machen, Mine (Bauwerk mine_at/mine_ap) setzen
+  layStep(u, job, dt) {
+    const g = this.g;
+    const pt = job.pts[0];
+    if (!pt || this.minesOf(u, job.kind) <= 0) { u.job = null; if (pt) g.alertTo(u.owner, `${u.name}: keine ${job.kind === 'at' ? 'Panzer' : 'Schützen'}minen mehr – Nachschub am Versorgungs-Lkw`, 2.5); return; }
+    const dist = Math.hypot(pt[0] - u.pos.x, pt[1] - u.pos.z);
+    if (dist > 1.6) { if (!u.order || u.order.type !== 'move' || d2(u.order.x, u.order.z, pt[0], pt[1]) > 1) { u._goto(pt[0], pt[1]); if (!u.path) { job.pts.shift(); job.t = 0; } } return; }
+    if (u.order) { u.order = null; u.path = null; u.moving = false; }
+    u.working = g.time;
+    job.t += dt;
+    if (vrandom() < dt * 1.5) g.effects.smallHit(pt[0] + rand(-0.4, 0.4), g.terrain.surface(pt[0], pt[1]) + 0.2, pt[1] + rand(-0.4, 0.4));
+    if (job.t < LOGI.layTime[job.kind]) return;
+    job.t = 0; job.pts.shift();
+    // belegter Platz (Mine/Bauwerk sehr nah) → überspringen
+    for (const o of g.units) if (o.alive && o.type.build && d2(o.pos.x, o.pos.z, pt[0], pt[1]) < 1.2 * 1.2) return;
+    const key = job.kind === 'at' ? 'minesAT' : 'minesAP';
+    if (u[key] >= 1) u[key] -= 1; else u.mineStock = Math.max(0, (u.mineStock || 0) - 1);
+    const m = g.spawn(LAY_KINDS[job.kind], u.side, pt[0], pt[1], { owner: u.owner, noBlock: true, heading: u.heading, build: { progress: 1, time: 1, kind: LAY_KINDS[job.kind] }, mines: 1 });
+    if (m.side !== g.localSide) m.root.visible = false;
+    this.stats.laid = (this.stats.laid || 0) + 1;
+    g.emit('mineLaid', m, u);
+    if (!job.pts.length) { u.job = null; g.sayTo(u.owner, 'Pionier', job.kind === 'at' ? 'Panzerminen gelegt.' : 'Schützenminen gelegt.', 1.8); }
+  }
+
   // ---------- Minen ----------
   mineTick(step) {
     const g = this.g;
@@ -494,7 +648,7 @@ export class Logistics {
       const r = m.radius * 0.9, r2 = r * r;
       for (const u of g.units) {
         if (!u.alive || u.type.air || u.type.structure || u.type.naval || u.abandoned || u.side === m.side || u.side === 'N') continue;
-        if (d2(u.pos.x, u.pos.z, m.pos.x, m.pos.z) > r2) continue;
+        if (d2(u.pos.x, u.pos.z, m.pos.x, m.pos.z) > (m.type.laid && u.type.vehicle ? (r + u.radius * 0.45) ** 2 : r2)) continue; // V6-B: Einzelmine – Kettenbreite zählt
         if (!u.moving || (u.mineCd || 0) > g.time) continue; // nur Einheiten in Bewegung lösen Minen aus
         if (u.job?.type === 'clear' && u.job.target === m.id) continue; // Räumende Pioniere lösen nichts aus
         const veh = u.type.vehicle;

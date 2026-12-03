@@ -49,6 +49,10 @@ export default {
     g.spawnGroup([['rifle', 6], ['javelin', 2], ['stinger', 1], ['dronepilot', 1]], 'UA', -30, 104, { spacing: 3, cols: 5 });
     g.spawn('recon', 'UA', -10, 92); g.spawn('recon', 'UA', 15, 92);
     g.spawn('himars', 'UA', 30, 120);
+    // V6-B: Bergepanzer und Pioniertrupp (Minen räumen/legen) – Gegenoffensive durch Minenfelder
+    g.spawn('ua_recovery', 'UA', 16, 128, { heading: Math.PI });
+    g.spawnGroup([['ua_engineer', 2]], 'UA', -16, 116, { spacing: 3 });
+    g.later(25, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
 
     // Verteidigung im Dorf
     g.spawn('bunker', 'RU', -22, -46, { heading: Math.PI });

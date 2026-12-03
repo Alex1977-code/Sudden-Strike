@@ -428,7 +428,7 @@ export class Effects {
   }
 
   // --- Explosionen ---
-  explosion(x, y, z, size = 1, { crater = true, sound = true, water = false, air = false } = {}) {
+  explosion(x, y, z, size = 1, { crater = true, sound = true, water = false, air = false, kind } = {}) {
     const m = this.mul;
     const sc = Math.min(size, 5); // Zaehlbasis begrenzen
     if (water) this._waterExplosion(x, y, z, size, sc);
@@ -436,7 +436,7 @@ export class Effects {
     if (!water) this.pending.push({ t: 0.22, step: 0, x, y, z, size, sc, air });
     if (!water && !air && crater) this.addCrater(x, z, 1.2 + size * 1.6);
     this.flash(x, y + 2, z, 40 * size, 0.18 + 0.12 * size);
-    if (sound && this.audio) this.audio.explosion(x, z, size);
+    if (sound && this.audio) { if (water && this.audio.splash) this.audio.splash(x, z, size); else this.audio.explosion(x, z, size, air ? 'air' : kind); } // V6-D: Luft-/Fahrzeug-/Gebäude-/Wasserklang
     this.shake = Math.min(1.2, this.shake + 0.15 * size);
   }
   _blast(x, y, z, size, sc, air) {

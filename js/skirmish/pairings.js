@@ -225,8 +225,8 @@ export const ERA_PAIRINGS = {
         RU: A(['ww2_wespe', 1], ['ww2_nebelwerfer', 1], ['ww2_pak40', 1], ['ww2_flak37', 1], ['ww2_kubel', 1], ['ww2_de_rifle', 4], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1], ['ww2_de_engineer', 1], ['ww2_de_officer', 1]),
       },
       logistics: {
-        UA: A(['ww2_bedford', 2], ['ww2_cromwell', 1], ['ww2_carrier', 1], ['ww2_6pdr', 1], ['ww2_uk_engineer', 2], ['ww2_uk_medic', 1], ['ww2_uk_rifle', 3], ['ww2_uk_bren', 1], ['ww2_uk_piat', 1]),
-        RU: A(['ww2_opel', 2], ['ww2_pz4', 1], ['ww2_sdkfz251', 1], ['ww2_pak40', 1], ['ww2_de_engineer', 2], ['ww2_de_medic', 1], ['ww2_de_rifle', 3], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]),
+        UA: A(['ww2_bedford', 2], ['ww2_churchill_arv', 1], ['ww2_cromwell', 1], ['ww2_carrier', 1], ['ww2_6pdr', 1], ['ww2_uk_engineer', 2], ['ww2_uk_medic', 1], ['ww2_uk_rifle', 3], ['ww2_uk_bren', 1], ['ww2_uk_piat', 1]),
+        RU: A(['ww2_opel', 2], ['ww2_bergepanther', 1], ['ww2_pz4', 1], ['ww2_sdkfz251', 1], ['ww2_pak40', 1], ['ww2_de_engineer', 2], ['ww2_de_medic', 1], ['ww2_de_rifle', 3], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]),
       },
     },
     abil: {
@@ -239,7 +239,7 @@ export const ERA_PAIRINGS = {
       armor: { UA: ['ww2_sherman', 'ww2_us_rifle', 'ww2_m3ht', 'ww2_us_rifle', 'ww2_us_bazooka', 'ww2_sherman76', 'ww2_us_bar', 'ww2_m10', 'ww2_firefly'], RU: ['ww2_pz4', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_stug3', 'ww2_de_mg42', 'ww2_jagdpz4', 'ww2_panther'] },
       infantry: { UA: ['ww2_us_rifle', 'ww2_us_rifle', 'ww2_us_bazooka', 'ww2_us_bar', 'ww2_us_sniper', 'ww2_us_rifle', 'ww2_us_thompson', 'ww2_us_bazooka'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_de_mg42', 'ww2_de_sniper', 'ww2_de_rifle', 'ww2_de_mp40', 'ww2_de_panzer'] },
       support: { UA: ['ww2_us_rifle', 'ww2_us_57mm', 'ww2_us_bazooka', 'ww2_us_rifle', 'ww2_bofors_us', 'ww2_jeep'], RU: ['ww2_de_rifle', 'ww2_pak40', 'ww2_de_panzer', 'ww2_de_rifle', 'ww2_flak37', 'ww2_kubel'] },
-      logistics: { UA: ['ww2_bedford', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_engineer', 'ww2_uk_rifle', 'ww2_cromwell', 'ww2_uk_piat', 'ww2_uk_medic'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic'] },
+      logistics: { UA: ['ww2_bedford', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_engineer', 'ww2_uk_rifle', 'ww2_cromwell', 'ww2_uk_piat', 'ww2_uk_medic', 'ww2_churchill_arv'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic', 'ww2_bergepanther'] },
     },
     reserve: { UA: ['ww2_us_rifle', 'ww2_us_rifle', 'ww2_us_bazooka'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_gmc', RU: 'ww2_opel' }, crew: { UA: 'ww2_us_crew', RU: 'ww2_de_crew' },
@@ -268,8 +268,8 @@ export const ERA_PAIRINGS = {
         RU: A(['ww2_wespe', 1], ['ww2_nebelwerfer', 1], ['ww2_pak40', 1], ['ww2_flak37', 1], ['ww2_kubel', 1], ['ww2_de_rifle', 4], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1], ['ww2_de_engineer', 1], ['ww2_de_officer', 1]),
       },
       logistics: {
-        UA: A(['ww2_zis_truck', 2], ['ww2_t34_76', 1], ['ww2_su76', 1], ['ww2_zis3', 1], ['ww2_su_engineer', 2], ['ww2_su_medic', 1], ['ww2_su_rifle', 3], ['ww2_su_dp28', 1], ['ww2_su_ptrd', 1]),
-        RU: A(['ww2_opel', 2], ['ww2_pz4', 1], ['ww2_sdkfz251', 1], ['ww2_pak40', 1], ['ww2_de_engineer', 2], ['ww2_de_medic', 1], ['ww2_de_rifle', 3], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]),
+        UA: A(['ww2_zis_truck', 2], ['ww2_t34t', 1], ['ww2_t34_76', 1], ['ww2_su76', 1], ['ww2_zis3', 1], ['ww2_su_engineer', 2], ['ww2_su_medic', 1], ['ww2_su_rifle', 3], ['ww2_su_dp28', 1], ['ww2_su_ptrd', 1]),
+        RU: A(['ww2_opel', 2], ['ww2_bergepanther', 1], ['ww2_pz4', 1], ['ww2_sdkfz251', 1], ['ww2_pak40', 1], ['ww2_de_engineer', 2], ['ww2_de_medic', 1], ['ww2_de_rifle', 3], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]),
       },
     },
     abil: {
@@ -282,7 +282,7 @@ export const ERA_PAIRINGS = {
       armor: { UA: ['ww2_t34_76', 'ww2_su_rifle', 'ww2_t34_85', 'ww2_su_rifle', 'ww2_su_ptrd', 'ww2_t34_76', 'ww2_su_dp28', 'ww2_su100', 'ww2_is2'], RU: ['ww2_pz4', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_stug3', 'ww2_de_mg42', 'ww2_hetzer', 'ww2_panther'] },
       infantry: { UA: ['ww2_su_rifle', 'ww2_su_rifle', 'ww2_su_ptrd', 'ww2_su_dp28', 'ww2_su_ppsh', 'ww2_su_rifle', 'ww2_su_sniper', 'ww2_su_ppsh'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_de_mg42', 'ww2_de_sniper', 'ww2_de_rifle', 'ww2_de_mp40', 'ww2_de_panzer'] },
       support: { UA: ['ww2_su_rifle', 'ww2_zis3', 'ww2_su_ptrd', 'ww2_su_rifle', 'ww2_61k', 'ww2_ba64'], RU: ['ww2_de_rifle', 'ww2_pak40', 'ww2_de_panzer', 'ww2_de_rifle', 'ww2_flak37', 'ww2_kubel'] },
-      logistics: { UA: ['ww2_zis_truck', 'ww2_su_rifle', 'ww2_su76', 'ww2_su_engineer', 'ww2_su_rifle', 'ww2_t34_76', 'ww2_su_ptrd', 'ww2_su_medic'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic'] },
+      logistics: { UA: ['ww2_zis_truck', 'ww2_su_rifle', 'ww2_su76', 'ww2_su_engineer', 'ww2_su_rifle', 'ww2_t34_76', 'ww2_su_ptrd', 'ww2_su_medic', 'ww2_t34t'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic', 'ww2_bergepanther'] },
     },
     reserve: { UA: ['ww2_su_rifle', 'ww2_su_rifle', 'ww2_su_ptrd'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_zis_truck', RU: 'ww2_opel' }, crew: { UA: 'ww2_su_crew', RU: 'ww2_de_crew' },
@@ -311,8 +311,8 @@ export const ERA_PAIRINGS = {
         RU: A(['ww2_lefh18', 1], ['ww2_flak88', 1], ['ww2_pak40', 1], ['ww2_kubel', 1], ['ww2_de_rifle', 4], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1], ['ww2_de_engineer', 1], ['ww2_de_officer', 1]),
       },
       logistics: {
-        UA: A(['ww2_bedford', 2], ['ww2_cromwell', 1], ['ww2_carrier', 1], ['ww2_6pdr', 1], ['ww2_uk_engineer', 2], ['ww2_uk_medic', 1], ['ww2_uk_rifle', 3], ['ww2_uk_bren', 1], ['ww2_uk_piat', 1]),
-        RU: A(['ww2_opel', 2], ['ww2_pz4', 1], ['ww2_sdkfz251', 1], ['ww2_pak40', 1], ['ww2_de_engineer', 2], ['ww2_de_medic', 1], ['ww2_de_rifle', 3], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]),
+        UA: A(['ww2_bedford', 2], ['ww2_churchill_arv', 1], ['ww2_cromwell', 1], ['ww2_carrier', 1], ['ww2_6pdr', 1], ['ww2_uk_engineer', 2], ['ww2_uk_medic', 1], ['ww2_uk_rifle', 3], ['ww2_uk_bren', 1], ['ww2_uk_piat', 1]),
+        RU: A(['ww2_opel', 2], ['ww2_bergepanther', 1], ['ww2_pz4', 1], ['ww2_sdkfz251', 1], ['ww2_pak40', 1], ['ww2_de_engineer', 2], ['ww2_de_medic', 1], ['ww2_de_rifle', 3], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]),
       },
     },
     abil: {
@@ -325,7 +325,7 @@ export const ERA_PAIRINGS = {
       armor: { UA: ['ww2_cromwell', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_churchill', 'ww2_uk_bren', 'ww2_firefly', 'ww2_sherman'], RU: ['ww2_pz4', 'ww2_de_rifle', 'ww2_puma', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_stug3', 'ww2_de_mg42', 'ww2_pz4', 'ww2_sdkfz251'] },
       infantry: { UA: ['ww2_uk_rifle', 'ww2_uk_rifle', 'ww2_uk_piat', 'ww2_uk_bren', 'ww2_uk_sniper', 'ww2_uk_rifle', 'ww2_uk_sten', 'ww2_uk_piat'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer', 'ww2_de_mg42', 'ww2_de_sniper', 'ww2_de_rifle', 'ww2_de_mp40', 'ww2_de_panzer'] },
       support: { UA: ['ww2_uk_rifle', 'ww2_6pdr', 'ww2_uk_piat', 'ww2_uk_rifle', 'ww2_bofors_uk', 'ww2_carrier'], RU: ['ww2_de_rifle', 'ww2_pak40', 'ww2_de_panzer', 'ww2_de_rifle', 'ww2_flak37', 'ww2_kubel'] },
-      logistics: { UA: ['ww2_bedford', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_engineer', 'ww2_uk_rifle', 'ww2_cromwell', 'ww2_uk_piat', 'ww2_uk_medic'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic'] },
+      logistics: { UA: ['ww2_bedford', 'ww2_uk_rifle', 'ww2_carrier', 'ww2_uk_engineer', 'ww2_uk_rifle', 'ww2_cromwell', 'ww2_uk_piat', 'ww2_uk_medic', 'ww2_churchill_arv'], RU: ['ww2_opel', 'ww2_de_rifle', 'ww2_sdkfz251', 'ww2_de_engineer', 'ww2_de_rifle', 'ww2_pz4', 'ww2_de_panzer', 'ww2_de_medic', 'ww2_bergepanther'] },
     },
     reserve: { UA: ['ww2_uk_rifle', 'ww2_uk_rifle', 'ww2_uk_piat'], RU: ['ww2_de_rifle', 'ww2_de_rifle', 'ww2_de_panzer'] },
     supply: { UA: 'ww2_bedford', RU: 'ww2_opel' }, crew: { UA: 'ww2_uk_crew', RU: 'ww2_de_crew' },
@@ -398,7 +398,7 @@ export const ERA_PAIRINGS = {
         RU: A(['af_muj_mortar', 3], ['af_muj_zu23', 1], ['af_muj_zpu1', 1], ['af_muj_stinger', 2], ['af_muj_ak', 6], ['af_muj_rpg', 3], ['af_muj_commander', 1]),
       },
       logistics: {
-        UA: A(['af_sa_ural', 2], ['af_sa_uaz', 1], ['af_sa_bmp1', 1], ['af_sa_engineer', 2], ['af_sa_medic', 1], ['af_sa_rifle', 3], ['af_sa_pk', 1], ['af_sa_rpg', 1]),
+        UA: A(['af_sa_ural', 2], ['af_sa_brem', 1], ['af_sa_uaz', 1], ['af_sa_bmp1', 1], ['af_sa_engineer', 2], ['af_sa_medic', 1], ['af_sa_rifle', 3], ['af_sa_pk', 1], ['af_sa_rpg', 1]),
         RU: A(['af_muj_caravan', 2], ['af_muj_btr', 1], ['af_muj_ak', 7], ['af_muj_rifle', 2], ['af_muj_rpg', 3], ['af_muj_commander', 1]),
       },
     },
@@ -412,7 +412,7 @@ export const ERA_PAIRINGS = {
       armor: { UA: ['af_sa_bmp2', 'af_sa_rifle', 'af_sa_btr70', 'af_sa_rifle', 'af_sa_rpg', 'af_sa_btr80', 'af_sa_pk', 'af_sa_bmp1', 'af_sa_t62'], RU: ['af_muj_ak', 'af_muj_rpg', 'af_muj_ak', 'af_muj_btr', 'af_muj_rifle', 'af_muj_rpg', 'af_muj_ak', 'af_muj_zpu1', 'af_muj_ak'] },
       infantry: { UA: ['af_sa_rifle', 'af_sa_rifle', 'af_sa_rpg', 'af_sa_pk', 'af_sa_sniper', 'af_sa_vdv', 'af_sa_spg9', 'af_sa_vdv'], RU: ['af_muj_ak', 'af_muj_ak', 'af_muj_rpg', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rpg'] },
       support: { UA: ['af_sa_rifle', 'af_sa_btr70', 'af_sa_rpg', 'af_sa_rifle', 'af_sa_pk', 'af_sa_uaz'], RU: ['af_muj_ak', 'af_muj_mortar', 'af_muj_rpg', 'af_muj_ak', 'af_muj_stinger', 'af_muj_zpu1'] },
-      logistics: { UA: ['af_sa_ural', 'af_sa_rifle', 'af_sa_btr70', 'af_sa_engineer', 'af_sa_rifle', 'af_sa_bmp1', 'af_sa_rpg', 'af_sa_medic'], RU: ['af_muj_caravan', 'af_muj_ak', 'af_muj_rpg', 'af_muj_ak', 'af_muj_btr', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rpg'] },
+      logistics: { UA: ['af_sa_ural', 'af_sa_rifle', 'af_sa_btr70', 'af_sa_engineer', 'af_sa_rifle', 'af_sa_bmp1', 'af_sa_rpg', 'af_sa_medic', 'af_sa_brem'], RU: ['af_muj_caravan', 'af_muj_ak', 'af_muj_rpg', 'af_muj_ak', 'af_muj_btr', 'af_muj_rifle', 'af_muj_ak', 'af_muj_rpg'] },
     },
     reserve: { UA: ['af_sa_rifle', 'af_sa_rifle', 'af_sa_rpg'], RU: ['af_muj_ak', 'af_muj_ak', 'af_muj_rpg', 'af_muj_ak'] },
     supply: { UA: 'af_sa_ural', RU: 'af_muj_caravan' }, crew: { UA: 'af_sa_crew', RU: 'af_muj_crew' },

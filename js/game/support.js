@@ -56,13 +56,14 @@ export class Support {
         g.later(i * 0.25, () => {
           if (g.ended) return;
           const ux = x + rand(-9, 9) + dx * (i * 2.2 - n), uz = z + rand(-9, 9) + dz * (i * 2.2 - n);
-          const u = g.spawn(unit, p.team, ux, uz, { owner: p.id, heading });
+          const u = g.spawn(unit, p.team, ux, uz, { owner: p.id, heading, tags: o.tags }); // V6-B: tags (Missionen)
           this.chute(u, SUP.chuteH, SUP.chuteT + rand(-0.4, 0.6));
+          o.onUnit?.(u); // V6-B
           this.stats.paras++;
         });
       }
     };
-    try { f = airMission(g, p, x, z, { model, radio: 'Luftlande', dropAt: 8, onOverTarget: drop }); }
+    try { f = airMission(g, p, x, z, { model, radio: 'Luftlande', dropAt: 8, onOverTarget: drop, noFlak: !!o.noFlak }); } // V6-B: noFlak für geskriptete Verstärkung
     catch (e) { drop(); } // ohne Flugzeugmodell: nur Absprung
     return true;
   }

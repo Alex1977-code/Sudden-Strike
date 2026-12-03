@@ -389,7 +389,7 @@ export class Game {
     target.hp -= amount;
     target.lastHit = this.time;
     if (target.type.key === 'house' && target.hp > 0) this._houseDamageFx(target, w);
-    if (this.logistics && target.hp > 0 && target.type.vehicle && !target.type.structure) this.logi.onVehicleHit(target, amount, src);
+    if (target.hp > 0 && target.type.vehicle && !target.type.structure) this.logi.onVehicleHit(target, amount, src); // V6-A: Aussteigen bei schwerem Treffer in allen Modi
     if (amount > 5 && !target.type.structure) { if (this.isOwn(target)) this.emit('underAttack', target); else if (this.net?.isHost) this.net.attacked?.(target); }
     // KI reagiert auf Beschuss (teamneutral)
     if (target.ai && src && src.alive && src.side !== target.side && !target.order && target.ai.mode !== 'convoy' && !target.type.structure && target.moveMode !== 'hold') {
@@ -496,8 +496,9 @@ export class Game {
     }
     return best;
   }
-  byTag(tag, alive = true) { return this.units.filter((u) => u.tags.has(tag) && (!alive || u.alive)); }
-  countTag(tag) { return this.units.reduce((n, u) => n + (u.alive && u.tags.has(tag) ? 1 : 0), 0); }
+  // V6-A: verlassenes Gerät (Besatzung ausgestiegen) zählt für Missionsziele nicht mehr als „lebend“
+  byTag(tag, alive = true) { return this.units.filter((u) => u.tags.has(tag) && (!alive || (u.alive && !u.abandoned))); }
+  countTag(tag) { return this.units.reduce((n, u) => n + (u.alive && !u.abandoned && u.tags.has(tag) ? 1 : 0), 0); }
   // Eigene (lokaler Spieler) bzw. feindliche (aus Sicht des lokalen Teams) Einheiten
   playerUnits() { return this.units.filter((u) => u.owner === this._localPlayerId && u.side !== 'N' && u.alive && !u.type.structure); }
   enemyUnits() { return this.units.filter((u) => u.side !== this.localSide && u.side !== 'N' && u.alive); }
@@ -536,7 +537,7 @@ export class Game {
         const rail = units.filter((u) => u.train);
         if (rail.length) ok = this.rail.orderMove(rail, cmd.x, cmd.z);
         const rest = units.filter((u) => !u.train);
-        if (rest.length) ok = this.issueOrder(rest, cmd.x, cmd.z, null, { attackMove: !!cmd.attackMove, playerId: p.id, formation: cmd.formation }) || ok;
+        if (rest.length) ok = this.issueOrder(rest, cmd.x, cmd.z, null, { attackMove: !!cmd.attackMove, playerId: p.id, formation: cmd.formation, dir: fin(cmd.dir) ? cmd.dir : null }) || ok; // V6-B: dir = Ausrichtung
         break;
       }
       case 'attack': {
@@ -561,8 +562,12 @@ export class Game {
         ok = true;
         break;
       }
-      case 'build': case 'clearmines': case 'demolish': case 'bailout': case 'crew':
+      case 'build': case 'clearmines': case 'demolish':
         if (!this.logistics || !units.length) return false;
+        ok = this.logi.command(p, cmd, units);
+        break;
+      case 'bailout': case 'crew': // V6-A: Aussteigen/Besetzen von Gerät in allen Spielmodi
+        if (!units.length) return false;
         ok = this.logi.command(p, cmd, units);
         break;
       case 'garrison': case 'ungarrison':
@@ -582,7 +587,7 @@ export class Game {
         if (!fin(cmd.x) || !fin(cmd.z)) return false;
         ok = this.useAbility(p.id, cmd.ability, cmd.x, cmd.z);
         break;
-      case 'pickmines':
+      case 'pickmines': case 'laymines': case 'repair': // V6-B: Minen legen / Bergepanzer-Reparatur in allen Spielmodi
         ok = this.logi.command(p, cmd, units);
         break;
       default: {
@@ -593,13 +598,13 @@ export class Game {
       }
     }
     if (ok) {
-      if (p.id === this._localPlayerId && /^(stop|hold|ambush|dig|smoke|grenade|stance|retreat|formation|embark|unload|hitch|unhitch|pickmines|blowbridge|buildbridge)$/.test(cmd.t)) this.audio.ui('ack');
+      if (p.id === this._localPlayerId && /^(stop|hold|ambush|dig|smoke|grenade|stance|retreat|formation|embark|unload|hitch|unhitch|pickmines|laymines|repair|blowbridge|buildbridge|bailout|crew)$/.test(cmd.t)) this.audio.ui('ack');
       this.emit('command', p.id, cmd);
     }
     return !!ok;
   }
   // Interne Befehlslogik (Formation); Validierung erfolgt in command()
-  issueOrder(units, x, z, target, { attackMove = false, playerId = this._localPlayerId, formation = null } = {}) {
+  issueOrder(units, x, z, target, { attackMove = false, playerId = this._localPlayerId, formation = null, dir = null } = {}) {
     // Züge (V3-M2): Angriff ja (Turm), Bewegung nur über rail.orderMove
     if (target && target.side !== units[0]?.side) for (const u of units) if (u.train && u.alive) u.attack(target);
     units = units.filter((u) => u.alive && !u.type.structure && u.speed > 0 && !u.towedBy);
@@ -613,8 +618,8 @@ export class Game {
       return true;
     }
     // Formation um den Zielpunkt (V3-M2: Block/Reihe/Keil/Kolonne je Spieler bzw. Kommando, Abstände nach Einheitengröße)
-    const kind = formation || this.orders.formationOf(playerId);
-    for (const [u, px, pz] of this.orders.slots(units, x, z, kind)) { u.moveTo(px, pz, { attackMove }); if (u.moveMode) u.anchor = [px, pz]; }
+    const kind = formation || this.orders.formationOf(playerId, units);
+    this.orders.moveGroup(units, x, z, kind, { attackMove, dir }); // V6-B: Linie/Keil/Kolonne marschieren geschlossen (orders.js)
     if (fb) this.effects.marker(x, z, attackMove ? 0xe0a050 : 0xc8dc96, 0.8, 2); // V5-T9: gedämpfte Befehlsmarker
     return true;
   }

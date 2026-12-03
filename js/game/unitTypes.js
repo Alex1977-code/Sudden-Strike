@@ -3,14 +3,14 @@
 
 export const W = {
   rifle: { name: 'Sturmgewehr', kind: 'bullet', range: 24, dmg: 7, reload: 1.4, acc: 0.55, vs: { soft: 1, light: 0.06, heavy: 0, air: 0.5, struct: 0.02 }, canAir: true, airAcc: 0.12, sound: 'rifle', tracer: 'y', burst: 3, stock: 360, wt: 0.1 },
-  rifleRU: { name: 'AK-74', kind: 'bullet', range: 23, dmg: 7, reload: 1.5, acc: 0.5, vs: { soft: 1, light: 0.06, heavy: 0, air: 0.5, struct: 0.02 }, canAir: true, airAcc: 0.1, sound: 'rifle', tracer: 'r', burst: 3, stock: 360, wt: 0.1 },
+  rifleRU: { name: 'AK-74', kind: 'bullet', range: 23, dmg: 7, reload: 1.5, acc: 0.5, vs: { soft: 1, light: 0.06, heavy: 0, air: 0.5, struct: 0.02 }, canAir: true, airAcc: 0.1, sound: 'rifle', sfx: 'ak', tracer: 'r', burst: 3, stock: 360, wt: 0.1 },
   sso: { name: 'Karabiner', kind: 'bullet', range: 28, dmg: 11, reload: 1.1, acc: 0.7, vs: { soft: 1, light: 0.08, heavy: 0, air: 0.5, struct: 0.02 }, canAir: true, airAcc: 0.18, sound: 'rifle', tracer: 'y', burst: 3, stock: 300, wt: 0.1 },
   charge: { name: 'Sprengladung', kind: 'charge', range: 5, dmg: 900, reload: 8, acc: 1, vs: { soft: 0, light: 1, heavy: 0.8, air: 0, struct: 1 }, sound: 'cannon', splash: 4, onlyGround: true, groundTargetsOnly: true },
   mg: { name: 'MG', kind: 'bullet', range: 28, dmg: 6, reload: 0.9, acc: 0.45, vs: { soft: 1, light: 0.1, heavy: 0, air: 0.6, struct: 0.03 }, canAir: true, airAcc: 0.18, sound: 'mg', tracer: 'y', burst: 5, stock: 500, wt: 0.1 },
-  mgRU: { name: 'PKM', kind: 'bullet', range: 27, dmg: 6, reload: 0.95, acc: 0.42, vs: { soft: 1, light: 0.1, heavy: 0, air: 0.6, struct: 0.03 }, canAir: true, airAcc: 0.16, sound: 'mg', tracer: 'r', burst: 5, stock: 500, wt: 0.1 },
-  sniper: { name: 'Präzisionsgewehr', kind: 'bullet', range: 44, dmg: 75, reload: 3.2, acc: 0.85, vs: { soft: 1, light: 0.05, heavy: 0, air: 0.4, struct: 0 }, sound: 'rifle', tracer: null, stock: 60, wt: 0.3 },
+  mgRU: { name: 'PKM', kind: 'bullet', range: 27, dmg: 6, reload: 0.95, acc: 0.42, vs: { soft: 1, light: 0.1, heavy: 0, air: 0.6, struct: 0.03 }, canAir: true, airAcc: 0.16, sound: 'mg', sfx: 'pkm', tracer: 'r', burst: 5, stock: 500, wt: 0.1 },
+  sniper: { name: 'Präzisionsgewehr', kind: 'bullet', range: 44, dmg: 75, reload: 3.2, acc: 0.85, vs: { soft: 1, light: 0.05, heavy: 0, air: 0.4, struct: 0 }, sound: 'rifle', sfx: 'sniper', tracer: null, stock: 60, wt: 0.3 },
   javelin: { name: 'FGM-148 Javelin', kind: 'atgm', range: 46, dmg: 520, reload: 9, acc: 0.92, vs: { soft: 0.3, light: 1, heavy: 1, air: 0, struct: 0.35 }, topAttack: true, speed: 38, splash: 2.5, sound: 'missile', groundTargetsOnly: true, prefer: ['heavy', 'light'], stock: 4, wt: 14 },
-  rpg: { name: 'RPG-7', kind: 'atgm', range: 22, dmg: 280, reload: 6, acc: 0.6, vs: { soft: 0.4, light: 1, heavy: 0.7, air: 0, struct: 0.3 }, speed: 45, splash: 2, sound: 'missile', groundTargetsOnly: true, prefer: ['light', 'heavy'], straight: true, stock: 3, wt: 10 },
+  rpg: { name: 'RPG-7', kind: 'atgm', range: 22, dmg: 280, reload: 6, acc: 0.6, vs: { soft: 0.4, light: 1, heavy: 0.7, air: 0, struct: 0.3 }, speed: 45, splash: 2, sound: 'missile', sfx: 'rpg', groundTargetsOnly: true, prefer: ['light', 'heavy'], straight: true, stock: 3, wt: 10 },
   tank120: { name: '120-mm-Glattrohr', kind: 'shell', range: 46, dmg: 330, reload: 4.5, acc: 0.82, vs: { soft: 0.6, light: 1, heavy: 1, air: 0, struct: 0.5 }, splash: 2.5, sound: 'cannon', bigMuzzle: true, groundTargetsOnly: true, prefer: ['heavy', 'light'], stock: 40, wt: 8 },
   tank125: { name: '125-mm-Kanone', kind: 'shell', range: 42, dmg: 300, reload: 6, acc: 0.7, vs: { soft: 0.6, light: 1, heavy: 1, air: 0, struct: 0.5 }, splash: 2.5, sound: 'cannon', bigMuzzle: true, groundTargetsOnly: true, prefer: ['heavy', 'light'], stock: 40, wt: 8 },
   coax: { name: 'Koax-MG', kind: 'bullet', range: 30, dmg: 6, reload: 1.0, acc: 0.5, vs: { soft: 1, light: 0.08, heavy: 0, air: 0.3, struct: 0.02 }, canAir: true, airAcc: 0.12, sound: 'mg', tracer: 'y', burst: 4, prefer: ['soft'], stock: 800, wt: 0.1 },
@@ -160,6 +160,8 @@ function prepareType(k, t) {
   if (t.vehicle) t.speed *= 0.72;
   if (t.infantry) t.speed *= 0.95;
   t.engineer = t.engineer || null;
+  // V6-B: Minenvorrat der Pioniere (Panzer-/Schützenminen, {t:'laymines'}). Ottawa-Staaten (UA heute, Bundeswehr) ohne Schützenminen.
+  if (t.engineer && !t.engineer.mines) t.engineer.mines = { at: 3, ap: (k === 'ua_engineer' || t.faction === 'BW') ? 0 : 4 };
   t.era = t.era || 'modern';
   // V3-M1: Epochenfelder vereinheitlichen – medic:true (+healRate/healRadius) → { rate, radius }; Offiziere mit Fernglas
   if (t.medic === true) t.medic = { rate: t.healRate || 2.5, radius: t.healRadius || 10 };

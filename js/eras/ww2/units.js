@@ -84,6 +84,13 @@ veh('ww2_kubel', 'DE', { transport: 3, name: 'Kübelwagen', icon: '🚙', hp: 10
 veh('ww2_opel', 'DE', { transport: 12, name: 'Opel Blitz Lkw', icon: '🚚', hp: 190, armor: 'light', speed: 10, radius: 2.7, sight: 24, turnRate: 1.8, weapons: [], ...SUPPLY, desc: 'Nachschub-Lkw, zieht Geschütze.' });
 veh('ww2_wespe', 'DE', { name: 'Wespe (10,5-cm)', icon: '💥', hp: 280, armor: 'light', speed: 7.5, radius: 2.5, turretRate: 0.8, weapons: ['ww2_lefh18'], desc: 'Selbstfahrhaubitze.' });
 veh('ww2_puma', 'DE', { name: 'Sd.Kfz. 234/2 Puma', icon: '🚙', hp: 250, armor: 'light', speed: 12, radius: 2.7, sight: 42, turnRate: 2.4, weapons: ['ww2_kwk39', 'ww2_mg34'], desc: 'Schneller Spähwagen mit 5-cm-Kanone.' });
+// V6-B: Bergepanzer je Fraktion (repariert Fahrzeuge/Ketten im Umkreis; Befehl {t:'repair'} bzw. Rechtsklick auf beschädigtes Fahrzeug)
+const ARV = { icon: '🛠️', weapons: [], turnRate: 1.5, turretRate: 0.5, repair: { rate: 0.03, radius: 12 } };
+const ARV_DESC = ' Repariert beschädigte Fahrzeuge im Umkreis und setzt zerstörte Ketten instand – Rechtsklick auf ein beschädigtes Fahrzeug oder „Reparieren“; untätig fährt er beschädigte Fahrzeuge in der Nähe selbst an.';
+veh('ww2_m32', 'US', { ...ARV, name: 'M32 Bergepanzer (TRV)', hp: 560, speed: 7.5, radius: 2.9, desc: 'Sherman-Bergepanzer mit A-Bock-Kran und Seilwinde.' + ARV_DESC });
+veh('ww2_churchill_arv', 'UK', { ...ARV, name: 'Churchill ARV', hp: 720, speed: 5, radius: 3.4, desc: 'Bergepanzer auf Churchill-Wanne mit Kranausleger.' + ARV_DESC });
+veh('ww2_t34t', 'SU', { ...ARV, name: 'T-34-T Bergeschlepper', hp: 500, speed: 8.5, radius: 2.9, desc: 'Turmloser T-34 als Bergeschlepper der Panzertruppe.' + ARV_DESC });
+veh('ww2_bergepanther', 'DE', { ...ARV, name: 'Bergepanther', hp: 720, speed: 7, radius: 3.2, desc: 'Panther-Wanne mit offenem Aufbau, Kran und Erdsporn.' + ARV_DESC });
 
 // ---------- Gezogene Geschütze ----------
 const TOW = { US: ['ww2_gmc', 'ww2_jeep', 'ww2_m3ht'], UK: ['ww2_bedford', 'ww2_carrier'], SU: ['ww2_zis_truck', 'ww2_ba64'], DE: ['ww2_opel', 'ww2_sdkfz251', 'ww2_kubel'] };
@@ -146,10 +153,10 @@ registerUnitTypes(T);
 export const WW2_TYPES = T;
 const k = (...a) => a;
 export const ROSTERS = {
-  US: { infantry: [...Object.values(infKeys.US)], armor: ['ww2_sherman', 'ww2_sherman76', 'ww2_m10'], support: ['ww2_m7', 'ww2_m101', 'ww2_us_57mm', 'ww2_bofors_us', 'ww2_m3ht', 'ww2_jeep', 'ww2_p47', 'ww2_l4', 'ww2_c47', 'ww2_lcvp'], logistics: ['ww2_gmc'] },
-  UK: { infantry: [...Object.values(infKeys.UK)], armor: ['ww2_cromwell', 'ww2_firefly', 'ww2_churchill'], support: ['ww2_carrier', 'ww2_6pdr', 'ww2_bofors_uk', 'ww2_typhoon', 'ww2_auster', 'ww2_dakota'], logistics: ['ww2_bedford'] },
-  SU: { infantry: [...Object.values(infKeys.SU)], armor: ['ww2_t34_76', 'ww2_t34_85', 'ww2_kv1', 'ww2_is2', 'ww2_su76', 'ww2_su100'], support: ['ww2_bm13', 'ww2_zis3', 'ww2_61k', 'ww2_ba64', 'ww2_il2', 'ww2_po2', 'ww2_su_train_armor', 'ww2_su_train_flak'], logistics: ['ww2_zis_truck', 'ww2_su_train_loco', 'ww2_su_train_wagon'] },
-  DE: { infantry: [...Object.values(infKeys.DE)], armor: ['ww2_pz4', 'ww2_panther', 'ww2_tiger', 'ww2_stug3', 'ww2_hetzer', 'ww2_jagdpz4'], support: ['ww2_puma', 'ww2_sdkfz251', 'ww2_wespe', 'ww2_nebelwerfer', 'ww2_pak40', 'ww2_flak88', 'ww2_flak37', 'ww2_lefh18', 'ww2_kubel', 'ww2_ju87', 'ww2_storch', 'ww2_ju52', 'ww2_de_train_armor', 'ww2_de_train_flak'], logistics: ['ww2_opel', 'ww2_de_train_loco', 'ww2_de_train_wagon'] },
+  US: { infantry: [...Object.values(infKeys.US)], armor: ['ww2_sherman', 'ww2_sherman76', 'ww2_m10'], support: ['ww2_m7', 'ww2_m101', 'ww2_us_57mm', 'ww2_bofors_us', 'ww2_m3ht', 'ww2_jeep', 'ww2_p47', 'ww2_l4', 'ww2_c47', 'ww2_lcvp'], logistics: ['ww2_gmc', 'ww2_m32'] },
+  UK: { infantry: [...Object.values(infKeys.UK)], armor: ['ww2_cromwell', 'ww2_firefly', 'ww2_churchill'], support: ['ww2_carrier', 'ww2_6pdr', 'ww2_bofors_uk', 'ww2_typhoon', 'ww2_auster', 'ww2_dakota'], logistics: ['ww2_bedford', 'ww2_churchill_arv'] },
+  SU: { infantry: [...Object.values(infKeys.SU)], armor: ['ww2_t34_76', 'ww2_t34_85', 'ww2_kv1', 'ww2_is2', 'ww2_su76', 'ww2_su100'], support: ['ww2_bm13', 'ww2_zis3', 'ww2_61k', 'ww2_ba64', 'ww2_il2', 'ww2_po2', 'ww2_su_train_armor', 'ww2_su_train_flak'], logistics: ['ww2_zis_truck', 'ww2_t34t', 'ww2_su_train_loco', 'ww2_su_train_wagon'] },
+  DE: { infantry: [...Object.values(infKeys.DE)], armor: ['ww2_pz4', 'ww2_panther', 'ww2_tiger', 'ww2_stug3', 'ww2_hetzer', 'ww2_jagdpz4'], support: ['ww2_puma', 'ww2_sdkfz251', 'ww2_wespe', 'ww2_nebelwerfer', 'ww2_pak40', 'ww2_flak88', 'ww2_flak37', 'ww2_lefh18', 'ww2_kubel', 'ww2_ju87', 'ww2_storch', 'ww2_ju52', 'ww2_de_train_armor', 'ww2_de_train_flak'], logistics: ['ww2_opel', 'ww2_bergepanther', 'ww2_de_train_loco', 'ww2_de_train_wagon'] },
 };
 export const FORTIFICATIONS = ['ww2_barbedwire', 'ww2_antitank_ditch', 'ww2_foxhole', 'ww2_mgnest', 'ww2_bunker', 'ww2_tetrahedron', 'ww2_mines_at', 'ww2_mines_ap'];
 // Pionier-Baumenü der Epoche (V3-M1): alle WK2-Pioniere; Schützenloch gräbt jede Infanterie zusätzlich selbst ({t:'dig'})

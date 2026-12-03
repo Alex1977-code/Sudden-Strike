@@ -53,6 +53,8 @@ export default {
     g.spawnGroup([[de.rifle, 8], [de.lmg, 3], [de.smg, 2], [de.at, 1], [de.officer, 1], [de.medic, 1]], 'UA', 212, -8, { spacing: 3.4, cols: 5, heading: -Math.PI / 2 });
     g.spawnGroup([[de.engineer, 4]], 'UA', 212, 22, { spacing: 3.4, cols: 4, heading: -Math.PI / 2 });
     g.spawnGroup([['ww2_opel', 2]], 'UA', 224, -26, { spacing: 10, cols: 2, heading: -Math.PI / 2, tags: ['truck'] });
+    g.spawn('ww2_bergepanther', 'UA', 230, 8, { heading: -Math.PI / 2 }); // V6-B: Bergepanzer der Panzerwerkstatt
+    g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
     // Die Box: Minengürtel mit Gasse-freien Feldern, Draht, MG-Nester, Pak, Panzer in Reserve
     for (let a = 0; a < Math.PI * 2; a += 0.55) {
       const r = 58, x = BOX[0] + Math.cos(a) * r, z = BOX[1] + Math.sin(a) * r * 0.9;

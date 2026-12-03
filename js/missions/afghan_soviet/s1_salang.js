@@ -36,6 +36,8 @@ export default {
     g.spawn('af_sa_btr70', 'UA', -48, 250, { heading: Math.PI, cargo: [['af_sa_rifle', 4], ['af_sa_rpg', 1]] });
     g.spawn('af_sa_bmp1', 'UA', -26, 252, { heading: Math.PI, cargo: [['af_sa_rifle', 1], ['af_sa_pk', 1], ['af_sa_officer', 1], ['af_sa_medic', 1]] });
     g.spawn('af_sa_uaz', 'UA', -50, 228, { heading: Math.PI });
+    g.spawn('af_sa_brem', 'UA', -36, 272, { heading: Math.PI }); // V6-B: Bergepanzer am Ende der Kolonne
+    g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
     // Gegenseite in den Hängen
     post(g, [['af_muj_rifle', 3], ['af_muj_rpg', 1]], -84, 150, { r: 30, tags: ['amb'] });
     post(g, [['af_muj_ak', 2]], 86, 182, { r: 24, tags: ['amb'] });

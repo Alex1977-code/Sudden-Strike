@@ -81,7 +81,7 @@ export class HUD {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       const own = game.selected.filter((u) => u.alive && game.isOwn(u));
       const act = b.dataset.act;
-      if (act === 'bailout') { const ids = own.filter((u) => game.logi.canBail(u)).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'bailout', ids }); this.refreshBuildbar(true); }
+      if (act === 'bailout') { const ids = own.filter((u) => game.logi.canLeave(u)).map((u) => u.id); /* V6-A: jederzeit */ if (ids.length) game.issueCommand({ t: 'bailout', ids }); this.refreshBuildbar(true); }
       else if (act === 'ungarrison') { const ids = own.filter((u) => u.garrison).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'ungarrison', ids }); this.refreshBuildbar(true); }
       else if (act === 'garrison' || act === 'binoculars') this.input.startBuild(act);
       else if (act === 'build') this.input.startBuild('build', b.dataset.kind);
@@ -131,8 +131,8 @@ export class HUD {
     if (sel.length === 1) {
       const u = sel[0];
       const w = u.weapons.map((ws) => ws.def.name).join(', ') || 'unbewaffnet'; // MP-T7: Einheitenwaffen (Gefecht ggf. ergänzt)
-      const side = g.isOwn(u) ? '' : u.side === g.localSide ? `<span style="color:#5db8ff">Verbündet${g.playerById(u.owner) ? ' (' + g.playerById(u.owner).name + ')' : ''}</span> · ` : u.abandoned ? '<span style="color:#ffd500">Verlassen</span> · ' : u.side === 'N' ? '<span class="muted">Neutral</span> · ' : '<span style="color:#ff6b6b">Feind</span> · ';
-      this.selEl.innerHTML = `${this._unitBox(u, 1)}<div class="sel-detail"><b>${u.name}</b><br>${side}<span class="muted">${w}</span><br><span class="muted">${u.abandoned ? 'Verlassen – Infanterie kann das Fahrzeug übernehmen, Bergepanzer reparieren.' : (u.type.desc || '')}</span>${u.holdFire ? '<br><span style="color:#ffd500">Feuer halten</span>' : ''}<div class="logi"></div><div class="tac">${this.tacText(u)}</div><span class="hpnum"></span></div><div class="sel-mini"><b>${u.name}</b> <span class="logi-m">${this.logiShort(u)}</span></div>`;
+      const side = g.isOwn(u) ? '' : u.side === g.localSide ? `<span style="color:#5db8ff">Verbündet${g.playerById(u.owner) ? ' (' + g.playerById(u.owner).name + ')' : ''}</span> · ` : u.abandoned ? '<span style="color:#d8d8d0">Verlassen (neutral)</span> · ' : u.side === 'N' ? '<span class="muted">Neutral</span> · ' : '<span style="color:#ff6b6b">Feind</span> · ';
+      this.selEl.innerHTML = `${this._unitBox(u, 1)}<div class="sel-detail"><b>${u.name}</b><br>${side}<span class="muted">${w}</span><br><span class="muted">${u.abandoned ? 'Verlassen – eigene Infanterie wählen und das Gerät rechtsklicken/antippen: besetzen und übernehmen.' : (u.type.desc || '')}</span>${u.holdFire ? '<br><span style="color:#ffd500">Feuer halten</span>' : ''}<div class="logi"></div><div class="tac">${this.tacText(u)}</div><span class="hpnum"></span></div><div class="sel-mini"><b>${u.name}</b> <span class="logi-m">${u.abandoned ? '<span style="color:#c8c8c0">Verlassen – Infanterie: antippen = besetzen</span>' : this.logiShort(u)}</span></div>${this.ext?.cargoPanel(u) || ''}`; // V6-A: Insassen
       this.selEl.firstChild.onclick = () => g.camera.focus(u.pos.x, u.pos.z);
       return;
     }
@@ -262,7 +262,7 @@ export class HUD {
     for (const u of g.units) {
       if (!u.alive || !u.abandoned) continue;
       const [x, y] = toM(u.pos.x, u.pos.z);
-      ctx.strokeStyle = '#ffd500'; ctx.lineWidth = 1.5; ctx.strokeRect(x - 3, y - 3, 6, 6);
+      ctx.strokeStyle = '#d8d8d0'; ctx.lineWidth = 1.5; ctx.strokeRect(x - 3, y - 3, 6, 6); // V6-A: neutral grau
     }
     // Missionsmarker
     for (const m of g.mission?.markers || []) {
@@ -335,7 +335,7 @@ export class HUD {
         drawIcon(ctx, u.tags.has('protect') ? 'obj_protect' : 'obj_target', x - 26, y - 9, 11, ctx.fillStyle);
         ctx.textAlign = 'left'; ctx.fillText(u.tags.has('protect') ? 'SCHÜTZEN' : 'ZIEL', x - 19, y - 4); ctx.textAlign = 'center';
       }
-      if (u.abandoned) { ctx.fillStyle = '#ffd500'; ctx.font = '700 10px system-ui'; ctx.textAlign = 'left'; drawIcon(ctx, 'flag', x - 26, y - 9, 11, '#ffd500'); ctx.fillText('verlassen', x - 19, y - 4); ctx.textAlign = 'center'; }
+      if (u.abandoned) { ctx.fillStyle = '#d8d8d0'; ctx.font = '700 10px system-ui'; ctx.textAlign = 'left'; drawIcon(ctx, 'flag', x - 26, y - 9, 11, '#d8d8d0'); ctx.fillText('verlassen', x - 19, y - 4); ctx.textAlign = 'center'; } // V6-A: neutral grau
       if (building) { ctx.fillStyle = '#5dff8a'; ctx.font = '700 10px system-ui'; ctx.textAlign = 'left'; drawIcon(ctx, 'repair', x - 19, y - 9, 11, '#5dff8a'); ctx.fillText(`${Math.round(u.build.progress * 100)} %`, x - 12, y - 4); ctx.textAlign = 'center'; }
       // Logistik: Munitions-/Treibstoffbalken, Vorrat (Lkw), Baumaterial
       let yy = y + bh + 3;
@@ -524,6 +524,7 @@ export class HUD {
       if (lm) lm.innerHTML = this.logiShort(u);
       const tc = this.selEl.querySelector('.tac');
       if (tc) { const h = this.tacText(u); if (tc._h !== h) { tc._h = h; tc.innerHTML = h; } }
+      this.ext?.updateCargo(u); // V6-A: Insassen-Symbole/Lebensbalken
       const sb = this.selEl.querySelector('.sup i');
       if (sb && u.supply) sb.style.width = this._supplyFrac([u]) * 100 + '%';
     } else if (sel.length > 1) {
@@ -610,7 +611,7 @@ export class HUD {
     if (!el) return;
     const own = g.selected.filter((u) => u.alive && g.isOwn(u));
     const eng = g.logistics ? own.filter((u) => u.type.engineer) : [];
-    const bail = g.logistics ? own.filter((u) => g.logi.canBail(u)) : [];
+    const bail = g.logi ? own.filter((u) => g.logi.canLeave(u)) : []; // V6-A: Besatzung kann in allen Modi aussteigen
     const mat = eng.reduce((n, u) => n + u.material, 0);
     const pend = this.input?.pendingBuild;
     const tmode = pend && (pend.mode === 'grenade' || pend.mode === 'smoke');
@@ -644,7 +645,7 @@ export class HUD {
     if (obs.length) h += btn('binoculars', '', 'binoculars', 'Fernglas', false, pend?.mode === 'binoculars');
     if (inf.length) h += btn('garrison', '', 'garrison', 'Besetzen', false, pend?.mode === 'garrison');
     if (gar.length) h += btn('ungarrison', '', 'ungarrison', 'Verlassen', false, false);
-    if (bail.length) h += btn('bailout', '', 'bailout', 'Aussteigen', false, false);
+    if (bail.length) h += btn('bailout', '', 'bailout', 'Besatzung raus', false, false).replace('title="Besatzung raus"', 'title="Besatzung steigt aus (Y) – Gerät bleibt verlassen stehen"'); // V6-A
     if (gren) h += btn('grenade', '', 'grenade', 'Granate', false, pend?.mode === 'grenade');
     if (smk) h += btn('smoke', '', 'smoke', 'Nebel', false, pend?.mode === 'smoke');
     if (digg) h += btn('dig', '', 'dig', 'Eingraben', false, false);

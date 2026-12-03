@@ -7,10 +7,14 @@
 //   L  Bewegung: frei → Stellung halten → Verfolgen (begrenzt)                 C  Haltung: stehend ↔ kriechend
 //   K  Formation: Block → Reihe → Keil → Kolonne                              U  Absitzen (alle), Shift+U Absitzen am Ziel
 //   I  Aufprotzen (nächstes eigenes Geschütz) bzw. Abprotzen                 O  Gegenbatteriefeuer an/aus (Artillerie)
+//   Y  Besatzung steigt aus (Fahrzeug/Geschütz bleibt als verlassenes Gerät stehen) – V6-A
+// V6-A: Auswahlleiste eines eigenen Transporters zeigt die Insassen einzeln (Symbol + Lebensbalken, Klick/Tippen = genau dieser
+//   steigt aus), „Alle aussteigen“ und die Belegung n/Plätze; Hinweis am Mauszeiger/Gamepad-Cursor: „Besetzen“ / „Einsteigen n/m“.
 //   Rechtsklick Infanterie → eigenes Transportfahrzeug = aufsitzen; Zugfahrzeug → eigenes Geschütz = aufprotzen.
 import { icon, unitIconKey, drawIcon } from './icons.js';
 import { ORD, FORMATION_NAMES, FIRE_NAMES, MOVE_NAMES } from './orders.js';
 import { TR } from './transport.js';
+import { HudField } from './hudfield.js'; // V6-B: Minen legen, Formation (Knöpfe + Ausrichtung), Reparatur
 
 const FIRE_CYCLE = ['free', 'return', 'hold'];
 const MOVE_CYCLE = ['free', 'hold', 'pursue'];
@@ -23,7 +27,11 @@ export class HudExt {
     this.hud = hud;
     this.g = hud.game;
     this.installed = false;
+    this.b6 = new HudField(this); // V6-B
     queueMicrotask(() => this.install());
+    // V6-A: Insassen-Symbole in der Auswahlleiste (Ereignis-Delegation, da #selection neu aufgebaut wird)
+    hud.selEl?.addEventListener('click', (e) => this.onCargoClick(e));
+    this._hover = { t: 0, u: null };
   }
   get input() { return this.hud.input; }
 
@@ -55,7 +63,11 @@ export class HudExt {
     const q = queue || undefined;
     if (T.canCarry(u) && g.isOwn(u)) {
       const inf = own.filter((o) => o !== u && T.canBoard(o));
-      if (inf.length) { g.issueCommand({ t: 'embark', ids: inf.map((o) => o.id), target: u.id, queue: q }); return true; }
+      if (inf.length) {
+        // V6-A: voll → Hinweis statt stiller Ablehnung
+        if (!q && T.cargoCount(u) >= T.capacity(u)) { g.alert(`${u.name} ist voll (${T.cargoCount(u)}/${T.capacity(u)})`, 1.6); g.audio.ui('fail'); return true; }
+        g.issueCommand({ t: 'embark', ids: inf.map((o) => o.id), target: u.id, queue: q }); return true;
+      }
     }
     if (u.type.towable && g.isOwn(u) && !u.towedBy) {
       const tows = own.filter((o) => T.canTow(o));
@@ -73,6 +85,7 @@ export class HudExt {
     const map = { x: 'retreat', v: 'firemode', l: 'movemode', c: 'pose', k: 'formation', o: 'cb' };
     if (map[k]) { this.onAct(map[k], own); return; }
     if (k === 'u') { this.onAct(e.shiftKey ? 'unload_at' : 'unload', own); return; }
+    if (k === 'y') { const ids = own.filter((u) => g.logi?.canLeave(u)).map((u) => u.id); if (ids.length) { g.issueCommand({ t: 'bailout', ids }); this.hud.refreshBuildbar(true); } return; } // V6-A
     if (k === 'i') { this.onAct(own.some((u) => u.towing || u.towedBy) ? 'unhitch' : 'hitch', own); return; }
   }
 
@@ -113,7 +126,7 @@ export class HudExt {
     const c = this._cands(own), g = this.g;
     return [c.mob.map((u) => fireOf(u)[0] + moveOf(u)[0] + (u.prone ? 'p' : '') + (u.retreat ? 'r' : '') + (u.cbOff ? 'c' : '')).join(''),
       c.carriers.map((u) => g.trans.cargoCount(u)).join(','), c.boarders.length, c.towing.length, c.tows.length, c.arty.length, c.eng.map((u) => Math.floor(u.mineStock || 0)).join(','),
-      g.localPlayer?.formation || 'block', g.bridges.length, g.bridges.map((b) => b.state[0]).join('')].join('|');
+      g.localPlayer?.formation || 'block', g.bridges.length, g.bridges.map((b) => b.state[0]).join(''), this.b6.sig(own)].join('|'); // V6-B
   }
   buttons(own, pend, btn) {
     const g = this.g, c = this._cands(own);
@@ -130,12 +143,13 @@ export class HudExt {
       h += btn('retreat', '', 'retreat', 'Rückzug', false, c.mob.some((u) => u.retreat));
     }
     if (c.inf.length) { const pr = c.inf.every((u) => u.prone); h += btn('pose', '', pr ? 'stand' : 'prone', pr ? 'Aufstehen' : 'Kriechen', false, pr); }
-    if (c.mob.length > 1) { const fm = g.localPlayer?.formation || 'block'; h += btn('formation', '', 'formation_' + fm, FORMATION_NAMES[fm], false, fm !== 'block'); }
+    h += this.b6.formationButtons(c.mob, btn); // V6-B: Block/Linie/Keil/Kolonne als eigene Knöpfe (statt Umschalter)
     if (c.boarders.length && this.nearTransport(c.boarders)) h += btn('embark', '', 'embark', 'Aufsitzen', false, false);
-    if (c.carriers.length) { h += btn('unload', '', 'unload', 'Absitzen', false, false); h += btn('unload_at', '', 'unload_at', 'Absitzen am Ziel', false, ext('unload_at')); }
+    if (c.carriers.length) { h += btn('unload', '', 'unload', 'Alle aussteigen', false, false); h += btn('unload_at', '', 'unload_at', 'Aussteigen am Ziel', false, ext('unload_at')); } // V6-A: Bezeichnung wie im Spiel
     if (c.towing.length) h += btn('unhitch', '', 'unhitch', 'Abprotzen', c.towing.some((u) => u.limberT > 0), false);
     else if (c.tows.some((v) => this.nearGun(v))) h += btn('hitch', '', 'hitch', 'Aufprotzen', false, false);
     if (c.arty.length) { const off = c.arty.every((u) => u.cbOff); h += btn('cb', '', 'counterbattery', off ? 'Gegenfeuer aus' : 'Gegenfeuer an', false, !off); }
+    h += this.b6.buttons(own, pend, btn); // V6-B: Panzer-/Schützenminen legen, Reparieren
     if (c.eng.length) {
       h += btn('pickmines', '', 'pickmines', 'Minen aufn.', false, ext('pickmines'));
       if (g.bridges.some((b) => b.state !== 'destroyed')) h += btn('blowbridge', '', 'blowbridge', 'Brücke sprengen', false, ext('blowbridge'));
@@ -159,7 +173,9 @@ export class HudExt {
       }
       case 'pose': if (c.inf.length) g.issueCommand({ t: 'stance', ids: ids(c.inf), pose: c.inf.every((u) => u.prone) ? 'stand' : 'prone' }); break;
       case 'retreat': if (c.mob.length) { g.issueCommand({ t: 'retreat', ids: ids(c.mob) }); g.alert('Rückzug!', 1.2); } break;
-      case 'formation': {
+      case 'formation': if (this.b6) { this.b6.cycleFormation(own); return; } // V6-B: Gruppenformation (Taste K)
+      // falls through
+      case 'formation_legacy': {
         const cur = g.localPlayer?.formation || 'block', next = ORD.formations[(ORD.formations.indexOf(cur) + 1) % ORD.formations.length];
         g.issueCommand({ t: 'formation', value: next });
         if (g.net?.isClient && g.localPlayer) g.localPlayer.formation = next; // Anzeige sofort
@@ -171,7 +187,7 @@ export class HudExt {
       case 'hitch': { for (const v of c.tows) { const gun = this.nearGun(v); if (gun) { g.issueCommand({ t: 'hitch', ids: [v.id], target: gun.id }); break; } } break; }
       case 'cb': if (c.arty.length) { const on = c.arty.every((u) => u.cbOff); g.issueCommand({ t: 'stance', ids: ids(c.arty), cb: on }); } break;
       case 'unload_at': case 'pickmines': case 'blowbridge': case 'buildbridge': this.startTarget(act); return;
-      default: return;
+      default: if (this.b6?.onAct(act, own)) return; return; // V6-B
     }
     this.hud.refreshBuildbar(true); this.hud.refreshSelection();
   }
@@ -188,6 +204,7 @@ export class HudExt {
     this.hud.refreshBuildbar(true);
   }
   fireTarget(x, y) {
+    if (this.input.pendingBuild?.b6) return this.b6.fireTarget(x, y); // V6-B
     const g = this.g, inp = this.input, pb = inp.pendingBuild, own = inp.ownSelected(), c = this._cands(own);
     const p = inp.ground(x, y);
     if (!p) return;
@@ -204,16 +221,93 @@ export class HudExt {
     inp.cancelBuild();
   }
 
+  // ---------------- V6-A: Insassen in der Auswahlleiste ----------------
+  // Eigenes Transportfahrzeug (auch leer: Plätze sichtbar). Jeder Insasse = Knopf mit Typsymbol + Lebensbalken.
+  cargoPanel(u) {
+    const g = this.g, T = g.trans;
+    if (!T || !u?.alive || !g.isOwn(u)) return '';
+    const cap = T.capacity(u);
+    if (!cap) return '';
+    const list = T.cargoList(u), n = list.length;
+    const col = (hp) => (hp > 0.6 ? '#8cc06a' : hp > 0.3 ? '#d8b45a' : '#d8574c');
+    let h = `<div class="sel-cargo" data-v="${u.id}"><div class="cg-head" title="Insassen / Plätze">${icon('embark', { cls: 'ic-in' })} Insassen <b>${n}/${cap}</b></div><div class="cg-list">`;
+    for (const p of list) {
+      const dis = p.id === null || p.id === undefined;
+      h += `<button class="cg-p" data-pid="${dis ? '' : p.id}"${dis ? ' disabled' : ''} title="${p.type.name} aussteigen" aria-label="${p.type.name} aussteigen">${icon(unitIconKey(p.type))}<span class="cg-n">${p.type.name}</span><i class="cg-hp"><i style="width:${Math.round(p.hp * 100)}%;background:${col(p.hp)}"></i></i></button>`;
+    }
+    for (let i = n; i < Math.min(cap, 12); i++) h += '<span class="cg-free" aria-hidden="true"></span>';
+    h += '</div>';
+    h += n ? `<button class="cg-all" data-cgall="1" title="Alle aussteigen (U)" aria-label="Alle aussteigen">${icon('unload')}<span>Alle aussteigen</span></button>`
+      : `<span class="cg-hint">Infanterie wählen und ${document.body.classList.contains('touch') ? 'Fahrzeug antippen' : 'Fahrzeug rechtsklicken'} = einsteigen</span>`;
+    return h + '</div>';
+  }
+  cargoSig(u) {
+    const T = this.g.trans;
+    if (!T || !T.capacity(u)) return '';
+    return T.cargoList(u).map((p) => p.id + ':' + Math.round(p.hp * 20)).join(',');
+  }
+  // Auswahl-Detail (hud.update): Insassen geändert → nur das Insassen-Feld neu aufbauen
+  updateCargo(u) {
+    const el = this.hud.selEl?.querySelector('.sel-cargo');
+    const sig = this.cargoSig(u);
+    if (!el || el._sig === sig) { if (el) el._sig = sig; return; }
+    el._sig = sig;
+    const d = document.createElement('div');
+    d.innerHTML = this.cargoPanel(u);
+    if (d.firstChild) { d.firstChild._sig = sig; el.replaceWith(d.firstChild); }
+  }
+  onCargoClick(e) {
+    const g = this.g, T = g.trans;
+    const box = e.target.closest('.sel-cargo'); if (!box) return;
+    e.stopPropagation();
+    const v = g.unitById(+box.dataset.v) || g.selected.find((u) => String(u.id) === box.dataset.v);
+    if (!v || !v.alive || !g.isOwn(v)) return;
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.cgall) { g.issueCommand({ t: 'unload', ids: [v.id] }); }
+    else if (b.dataset.pid !== undefined && b.dataset.pid !== '') {
+      const p = T.cargoList(v).find((q) => String(q.id) === b.dataset.pid);
+      if (!p) return;
+      g.issueCommand({ t: 'unload', ids: [v.id], who: [p.id] });
+      b.disabled = true; b.classList.add('out');
+    } else return;
+    g.audio.ui('click');
+    this.hud.refreshBuildbar(true);
+  }
+  // Hinweis am Zeiger (Maus bzw. Gamepad-Cursor) bei gewählter Infanterie: verlassenes Gerät „Besetzen“, eigener Transporter „Einsteigen n/m“
+  _hoverHint(ctx) {
+    const g = this.g, inp = this.input, T = g.trans;
+    if (!inp || !T || inp.pendingAbility || inp.pendingBuild) return;
+    const gp = document.body.classList.contains('gp-active') && inp.gpHover;
+    const mx = gp ? inp.gpHover.x : inp.mouse.x, my = gp ? inp.gpHover.y : inp.mouse.y;
+    if (!gp && (!inp.mouse.inside || inp.touch)) return;
+    const own = inp.ownSelected();
+    const inf = own.filter((o) => o.type.infantry && !o.type.kamikaze);
+    if (!own.length) return;
+    const now = performance.now();
+    if (now - this._hover.t > 110) { this._hover.t = now; this._hover.u = g.pickUnit(mx, my); }
+    const u = this._hover.u;
+    if (!u || !u.alive) return;
+    let txt = null, ic = null, colr = '#e8eef5';
+    if (u.abandoned && inf.length) { txt = 'Besetzen'; ic = 'takeover'; colr = '#d8d8d0'; }
+    else if (u.abandoned) { txt = 'Verlassen'; ic = 'flag'; colr = '#b8b8b0'; }
+    else if (g.isOwn(u) && T.capacity(u) && inf.some((o) => o !== u && T.canBoard(o))) {
+      const n = T.cargoCount(u), cap = T.capacity(u);
+      txt = n >= cap ? `Voll ${n}/${cap}` : `Einsteigen ${n}/${cap}`; ic = 'embark'; colr = n >= cap ? '#ff8a5a' : '#9ec5ff';
+    }
+    if (!txt) return;
+    ctx.font = '700 12px system-ui';
+    const w = ctx.measureText(txt).width + 26, x = mx + 14, y = my + 16;
+    ctx.fillStyle = 'rgba(12,14,10,0.78)'; ctx.fillRect(x, y, w, 20);
+    ctx.strokeStyle = colr; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 19);
+    drawIcon(ctx, ic, x + 10, y + 10, 13, colr);
+    ctx.fillStyle = colr; ctx.textAlign = 'left'; ctx.fillText(txt, x + 19, y + 14); ctx.textAlign = 'center';
+  }
+
   // ---------------- Auswahl-Detail ----------------
   tacText(u, own) {
     const g = this.g, T = g.trans, p = [];
     if (!own) return '';
-    const cap = T.capacity(u);
-    if (cap) {
-      const types = T.cargoTypes(u), n = T.cargoCount(u);
-      const ic = types.slice(0, 12).map((t) => icon(unitIconKey(t), { cls: 'ic-in' })).join('');
-      p.push(`<span style="color:#9ec5ff" title="Insassen">${icon('embark', { cls: 'ic-in' })} Insassen ${n}/${cap}</span>${ic ? ' ' + ic : ''}`);
-    }
+    // V6-A: Insassen stehen als eigene Zeile mit Einzelsymbolen in der Auswahlleiste (cargoPanel)
     if (u.towing || u.towingId) { const gun = u.towing || g.unitById(u.towingId); p.push(`<span style="color:#ffd500">${icon('hitch', { cls: 'ic-in' })} zieht ${gun?.name || 'Geschütz'}</span>`); }
     if (u.towedBy) p.push('<span style="color:#ffd500">aufgeprotzt</span>');
     if (u.limberT > 0) p.push(`<span style="color:#ffb347">Protzen ${Math.ceil(u.limberT)} s</span>`);
@@ -231,6 +325,7 @@ export class HudExt {
 
   // ---------------- Overlay ----------------
   drawOverlay(ctx, W, H, cam, v) {
+    this.b6?.drawOverlay(ctx, W, H, cam, v); // V6-B: eigene Minen, Reparatur-/Legefortschritt, Zieh-Vorschau
     const g = this.g, ls = g.localSide, T = g.trans;
     if (!T) return;
     const proj = (x, y, z) => { v.set(x, y, z).project(cam); if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return null; return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H]; };
@@ -240,7 +335,8 @@ export class HudExt {
       const n = T.cargoCount(u);
       if (n > 0) {
         const s = proj(u.pos.x, u.pos.y + (u.model.height || 2) + (u.type.air ? 0 : 2.6), u.pos.z);
-        if (s) { ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(s[0] + 10, s[1] - 9, 30, 14); drawIcon(ctx, 'embark', s[0] + 17, s[1] - 2, 11, '#9ec5ff'); ctx.fillStyle = '#9ec5ff'; ctx.textAlign = 'left'; ctx.fillText(String(n), s[0] + 25, s[1] + 2); ctx.textAlign = 'center'; }
+        const cap = T.capacity(u), lab = cap ? `${n}/${cap}` : String(n); // V6-A: Belegung n/Plätze
+        if (s) { ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(s[0] + 10, s[1] - 9, 18 + lab.length * 7, 14); drawIcon(ctx, 'embark', s[0] + 17, s[1] - 2, 11, '#9ec5ff'); ctx.fillStyle = '#9ec5ff'; ctx.textAlign = 'left'; ctx.fillText(lab, s[0] + 25, s[1] + 2); ctx.textAlign = 'center'; }
       }
       if (u.limberT > 0 && !u.towedBy) {
         const s = proj(u.pos.x, u.pos.y + 4, u.pos.z);
@@ -255,6 +351,7 @@ export class HudExt {
         }
       }
     }
+    this._hoverHint(ctx); // V6-A
     // Brücken: Zustand / Wiederaufbau
     for (const b of g.bridges) {
       if (b.state === 'intact' && b.hp >= b.maxHp) continue;
