@@ -311,7 +311,8 @@ const KEY_MAP = {
   recon: 'recon', fpv: 'fpv', orlan: 'uav', lancet: 'loiter', shahed: 'delta', ka52: 'heli', seadrone: 'seadrone', boat: 'boat',
   hq: 'hq', depot: 'depot', fuel: 'fuel_depot', powerplant: 'powerplant', substation: 'substation', radar: 'radar', bunker: 'bunker',
   railcar: 'railcar', bridge_road: 'bridge', bridge_rail: 'bridge', house: 'house', tanktrap: 'tanktrap', sandbag: 'sandbag',
-  trench: 'trench', minefield: 'mine', cp_zeppelin: 'zeppelin', cp_aerostat: 'aerostat', cp_airfield: 'airfield', cp_depot: 'depot',
+  trench: 'trench', minefield: 'mine', mine_at: 'mine', mine_ap: 'mine', // V6-B
+  cp_zeppelin: 'zeppelin', cp_aerostat: 'aerostat', cp_airfield: 'airfield', cp_depot: 'depot',
   cp_radio: 'radio', cp_railway: 'railway', cp_village: 'village',
   // V3-M2
   m_d30: 'arty_tube', m_m119: 'arty_tube', m_mt12: 'at', m_tpq36: 'radar_veh', m_zoopark: 'radar_veh', m_mi8: 'heli', m_mi8ru: 'heli',

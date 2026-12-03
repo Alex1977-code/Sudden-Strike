@@ -164,13 +164,13 @@ function synthKernel() {
   }
   function lowpassAll(out, fc, q = 0.6) { const f = new SVF(), g = new SVF(); f.set(fc, q); g.set(fc, q); for (let i = 0; i < out.length; i++) out[i] = g.run(f.run(out[i])); }
   // DC entfernen, weich begrenzen (tanh, D = Sättigung), auf Pegel lv normieren (lv <= 0.88 = -1.1 dBFS), kurz ausblenden
-  function finish(out, lv, D = 1.8) {
+  function finish(out, lv, D = 1.8, fade) {
     const a = Math.exp(-TAU * 28 / SR); let px = 0, py = 0, peak = 0;
     for (let i = 0; i < out.length; i++) { const x = out[i]; py = a * (py + x - px); px = x; out[i] = py; const v = Math.abs(py); if (v > peak) peak = v; }
     if (!(peak > 1e-9)) { out.fill(0); return out; }
     const k = 1 / peak, nrm = Math.min(lv, 0.88) / Math.tanh(D);
     for (let i = 0; i < out.length; i++) out[i] = Math.tanh(D * out[i] * k) * nrm;
-    const fl = Math.min(out.length, Math.max((0.01 * SR) | 0, Math.min((0.4 * SR) | 0, (out.length * 0.2) | 0)));   // weiches Ausblenden (Nachhall läuft aus)
+    const fl = Math.min(out.length, fade !== undefined ? Math.max(1, (fade * SR) | 0) : Math.max((0.01 * SR) | 0, Math.min((0.4 * SR) | 0, (out.length * 0.2) | 0)));   // weiches Ausblenden (Nachhall läuft aus)
     for (let i = 0; i < fl; i++) { const u = i / fl; out[out.length - 1 - i] *= u * u * (3 - 2 * u); }
     return out;
   }
@@ -326,7 +326,7 @@ function synthKernel() {
       else y = (Math.sin(ph) * 0.55 + 0.12 * Math.sin(2 * ph + 0.4) + f.bp * 0.9 + nf.lp * 0.12 * u) * (k === 'm' ? 0.75 + 0.25 * Math.sin(TAU * 19 * t) : 1);
       out[i] = y * env;
     }
-    return finish(out, k === 'm' ? 0.4 : 0.5, 1.4);
+    return finish(out, k === 'm' ? 0.4 : 0.5, 1.4, 0.012);   // kein langes Ausblenden: endet mit dem Einschlag
   }
   function synthImpact(k, seed) {
     const r = rng(seed);
@@ -736,7 +736,12 @@ export class Audio {
       this._worker = w; this._wOk = false;
       w.onmessage = (e) => { this._wOk = true; const m = e.data, cb = this._wcb.get(m.id); this._wcb.delete(m.id); this.workerMs += m.ms || 0; if (cb) cb(m.d); };
       w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); this._workerFail(); };
-      setTimeout(() => { if (this._worker === w && !this._wOk && this._wcb.size) this._workerFail(); }, 4000);   // Worker antwortet nicht (z. B. CSP) -> Leerlauf-Erzeugung
+      // Worker antwortet nicht (z. B. CSP) -> Leerlauf-Erzeugung. Mehrfach prüfen: ein beschäftigter Haupt-Thread (Missionsstart)
+      // stellt Antworten verspätet zu – erst nach 12 Prüfungen im Abstand von je >= 0,4 s ohne Antwort aufgeben.
+      let tries = 0, last = performance.now();
+      const chk = () => { if (this._worker !== w || this._wOk) return; const n = performance.now(); if (n - last >= 400) tries++; last = n;
+        if (tries >= 12 && this._wcb.size) this._workerFail(); else setTimeout(chk, 500); };
+      setTimeout(chk, 4000);
     } catch (e) { this._worker = null; }
   }
   _workerFail() {
@@ -752,17 +757,17 @@ export class Audio {
   }
   _add(type, key, b) { const id = type + ':' + key; let arr = this.bank.get(id); if (!arr) { arr = []; this.bank.set(id, arr); } arr.push(b); }
   // asynchron eine weitere Variante erzeugen (Worker, sonst Leerlauf-Warteschlange)
-  _request(type, key, force) {
-    const id = type + ':' + key; if (!this.ctx || this.manual || (!force && this._pend.get(id))) return;
+  _request(type, key, force, cb, urgent) {
+    const id = type + ':' + key; if (!this.ctx || this.manual || (!force && (this._pend.get(id) || this._queue.some((q) => q[0] === type && q[1] === key)))) { if (cb) cb(); return; }
     const unpend = () => { const n = (this._pend.get(id) || 1) - 1; if (n > 0) this._pend.set(id, n); else this._pend.delete(id); };
     if (this._worker) {
       this._pend.set(id, (this._pend.get(id) || 0) + 1);
-      const mid = ++this._wid; this._wcb.set(mid, (d) => { unpend(); if (d && this.ctx) { try { this._add(type, key, this._buf(d)); } catch (e) { this._err(e); } } else if (!d) this._queue.push([type, key]); });
+      const mid = ++this._wid; this._wcb.set(mid, (d) => { unpend(); if (d && this.ctx) { try { this._add(type, key, this._buf(d)); } catch (e) { this._err(e); } } else if (!d) this._queue.push([type, key]); if (cb) cb(); });
       try { this._worker.postMessage({ id: mid, type, key, seed: this._seed(type, key) }); return; } catch (e) { this._wcb.delete(mid); unpend(); }
     }
-    this._queue.push([type, key]);
+    if (urgent) this._queue.unshift([type, key]); else this._queue.push([type, key]); if (cb) cb();
   }
-  _idle() {   // Leerlauf-Erzeugung (nur ohne Worker): je Schritt ein Sample
+  _idle() {   // Leerlauf-Erzeugung (nur ohne Worker): je Schritt ein Sample, im Gefecht seltener
     this._idleT = null; if (!this.ctx) return;
     const q = this._queue;
     while (q.length) {
@@ -771,31 +776,42 @@ export class Audio {
       try { this._add(type, key, this._make(type, key)); } catch (e) { this._err(e); }
       break;
     }
-    this._idleT = setTimeout(() => this._idle(), q.length ? 45 : 400);
+    const busy = this.ctx && this._now() - (this._act || -9) < 2, ms = !q.length ? 400 : busy ? 350 : 60;
+    const go = () => { this._idleT = 1; if (typeof requestIdleCallback === 'function') requestIdleCallback(() => this._idle(), { timeout: 1500 }); else this._idle(); };
+    this._idleT = setTimeout(go, ms);
   }
-  // Puffer holen: fehlt eine Variante, wird sie asynchron nachgefordert; ist gar keine da: lazy -> null, sonst synchron erzeugen
+  // Puffer holen. Spiel: fehlt ein Klang, wird er asynchron (Worker/Leerlauf) erzeugt und diesmal übersprungen –
+  // nie Synthese mitten im Gefecht (Ausnahme: UI/Funk/Umgebung). Offline-Test (manual): synchron.
   _get(type, key, nv = 3, lazy = false) {
+    if (this.mobile && nv > 2) nv = 2;
     const id = type + ':' + key, arr = this.bank.get(id), n = arr ? arr.length : 0;
-    if (n < nv && !this.manual && (n === 0 || Math.random() < 0.3) && !this._queue.length) this._request(type, key);
+    if (this.manual) {
+      if (!n) { this._add(type, key, this._make(type, key)); while (this.bank.get(id).length < nv) this._add(type, key, this._make(type, key)); return this.bank.get(id)[(Math.random() * nv) | 0]; }
+      return arr[(Math.random() * n) | 0];
+    }
+    if (n < nv && (n === 0 || Math.random() < 0.3)) this._request(type, key, false, null, n === 0);
     if (!n) {
-      if (lazy && !this.manual) return null;
-      if (this.manual) { const b = this._make(type, key); this._add(type, key, b); while (this.bank.get(id).length < nv) this._add(type, key, this._make(type, key)); return this.bank.get(id)[(Math.random() * nv) | 0]; }
+      if (lazy || (type !== 'ui' && type !== 'radio' && type !== 'amb')) return null;
       const b = this._make(type, key); this._add(type, key, b); return b;
     }
     return arr[(Math.random() * n) | 0];
   }
-  _warmList() {   // Vorberechnung (Worker bzw. Leerlauf), häufige Klänge zuerst
-    const L = [], add = (type, key, nv) => { for (let i = 0; i < nv; i++) L.push([type, key]); };
+  _warmList() {   // Vorberechnung (Worker bzw. Leerlauf), häufige Klänge zuerst; Rest bei Bedarf
+    const L = [], mob = this.mobile, add = (type, key, nv) => { for (let i = 0; i < Math.min(nv, mob ? 2 : nv); i++) L.push([type, key]); };   // Handy: max. 2 Varianten (Speicher)
     ['click', 'ack'].forEach((k) => add('ui', k, 1));
     ['rifle', 'mg', 'ak', 'k98', 'mg42', 'ww2_mg', 'ww2_rifle'].forEach((k) => add('shot', k, 3)); add('expl', '0g', 2); add('expl', '1g', 3); add('expl', '2g', 2);
-    ['cannon', 'tank75', 'pkm', 'autocannon', 'tank88', 'howitzer', 'mortar', 'ww2_smg', 'flak', 'browning', 'mg34', 'ppsh', 'garand'].forEach((k) => add('shot', k, 2));
-    add('impact', 'ricochet', 3); add('impact', 'metal', 2); add('whistle', 's', 2); add('whistle', 'm', 2); add('whistle', 'r', 1); add('expl', '1v', 2); add('expl', '2v', 2); add('expl', '2b', 2);
-    ['rifle', 'mg', 'k98', 'mg42', 'cannon', 'tank75', 'howitzer', 'ww2_mg', 'ak', 'pkm', 'mortar'].forEach((k) => add('shotf', k, 2));
-    for (let i = 0; i < 8; i++) add('shout', '' + i, 1);
-    ['tracked', 'tank_ww2', 'truck', 'wheeled', 'jeep_ww2', 'heli', 'fpv', 'shahed', 'prop_plane', 'jet', 'boat'].forEach((k) => add('eng', k, 1)); add('squeal', 'q', 4);
-    ['radio', 'siren', 'boom'].forEach((k) => add(k, k, 1));
-    ['pistol', 'smg', 'sniper', 'missile', 'dshk', 'hmg', 'rocket_salvo', 'rpg', 'bazooka', 'atgm', 'grenade'].forEach((k) => add('shot', k, 1));
-    add('expl', '3g', 1); add('expl', '0a', 1); add('expl', '1a', 1); add('expl', '3v', 1); add('expl', '1b', 1); add('splash', '0', 1); add('splash', '1', 1); ['obj', 'fail', 'warn', 'select', 'done'].forEach((k) => add('ui', k, 1));
+    ['cannon', 'tank75', 'pkm', 'tank88', 'howitzer', 'mortar', 'autocannon', 'ww2_smg'].forEach((k) => add('shot', k, 2));
+    add('impact', 'ricochet', 2); add('impact', 'metal', 2); add('whistle', 's', 2); add('whistle', 'm', 1); add('expl', '1v', mob ? 1 : 2); add('expl', '2v', mob ? 1 : 2); add('expl', '2b', 1);
+    (mob ? ['mg', 'mg42', 'tank75'] : ['rifle', 'mg', 'k98', 'mg42', 'cannon', 'tank75', 'howitzer', 'ww2_mg', 'ak', 'pkm', 'mortar']).forEach((k) => add('shotf', k, mob ? 1 : 2));
+    for (let i = 0; i < 6; i++) add('bird', '' + i, 1); add('owl', 'o', 1);
+    for (let i = 0; i < (mob ? 4 : 8); i++) add('shout', '' + i, 1);
+    ['tracked', 'tank_ww2', 'truck', 'wheeled', 'jeep_ww2', 'heli', 'fpv', 'shahed', 'prop_plane', 'jet', 'boat'].forEach((k) => add('eng', k, 1)); add('squeal', 'q', mob ? 2 : 4);
+    ['radio', 'siren', 'boom'].forEach((k) => add(k, k, 1)); ['obj', 'fail', 'warn', 'select', 'done'].forEach((k) => add('ui', k, 1));
+    if (!mob) {
+      ['flak', 'browning', 'mg34', 'ppsh', 'garand'].forEach((k) => add('shot', k, 2)); add('whistle', 'r', 1);
+      ['pistol', 'smg', 'sniper', 'missile', 'dshk', 'hmg', 'rocket_salvo', 'rpg', 'bazooka', 'atgm', 'grenade'].forEach((k) => add('shot', k, 1));
+      add('expl', '3g', 1); add('expl', '0a', 1); add('expl', '1a', 1); add('expl', '3v', 1); add('expl', '1b', 1); add('splash', '0', 1); add('splash', '1', 1);
+    }
     return L;
   }
 
@@ -859,7 +875,7 @@ export class Audio {
       const sp = this._sp(x, z); if (!sp || sp.g < 0.03) return;
       const k = resolveShot(kind), P = SHOT[k], gk = x === undefined ? '' : ((x / 30) | 0) + ',' + ((z / 30) | 0);
       if (!this._throttle('s' + k + gk, P.gap)) return;
-      this._shotPlay(k, sp, 1, 'w', 'weap');
+      this._act = this._now(); this._shotPlay(k, sp, 1, 'w', 'weap');
       if (P.inf && sp.dn < 0.9 && Math.random() < 0.05 && this._throttle('shout', 2600)) this._shout(sp);   // V6-D: Zurufe in der Nähe
     } catch (e) { this._err(e); }
   }
@@ -1002,6 +1018,12 @@ export class Audio {
   // ------------------------------------------------------------------ Umgebung
   ambient() {
     if (!this.ctx || this._ambOn) return; this._ambOn = true;
+    if (this._worker && !this.manual) {   // V6-D: Umgebungsschleifen im Worker erzeugen (kein Ruckeln beim ersten Klick)
+      let left = 3; const done = () => { if (--left === 0) this._ambBuild(); };
+      for (const k of ['wind', 'cricket', 'rain']) this._request('amb', k, true, done);
+    } else this._ambBuild();
+  }
+  _ambBuild() {
     try {
       const c = this.ctx, mkLoop = (key, gain) => { const src = c.createBufferSource(); src.buffer = this._get('amb', key, 1); src.loop = true; const g = c.createGain(); g.gain.value = gain; src.connect(g); return { src, g }; };
       const w = mkLoop('wind', 0.0001), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
@@ -1055,9 +1077,9 @@ export class Audio {
       const A = this.amb, t = this._now(), N = this._next, winter = A.season === 'winter';
       if (!A.night && !winter && t > N.bird) {
         N.bird = t + (2.5 + Math.random() * 5) * (1 + 3 * A.intensity);
-        this._play(this._get('bird', '' + ((Math.random() * 6) | 0), 1), { cat: 'f', bus: 'amb', g: 0.1 + Math.random() * 0.1, cut: 9000 + Math.random() * 5000, pan: Math.random() * 1.6 - 0.8, wet: 0.3, rate: 0.9 + Math.random() * 0.25 });
+        this._play(this._get('bird', '' + ((Math.random() * 6) | 0), 1, true), { cat: 'f', bus: 'amb', g: 0.1 + Math.random() * 0.1, cut: 9000 + Math.random() * 5000, pan: Math.random() * 1.6 - 0.8, wet: 0.3, rate: 0.9 + Math.random() * 0.25 });
       }
-      if (A.night && !winter && t > N.owl) { N.owl = t + 20 + Math.random() * 30; this._play(this._get('owl', 'o', 1), { cat: 'f', bus: 'amb', g: 0.15, cut: 3000, pan: Math.random() * 1.6 - 0.8, wet: 0.5, delay: 0.1 }); }
+      if (A.night && !winter && t > N.owl) { N.owl = t + 20 + Math.random() * 30; this._play(this._get('owl', 'o', 1, true), { cat: 'f', bus: 'amb', g: 0.15, cut: 3000, pan: Math.random() * 1.6 - 0.8, wet: 0.5, delay: 0.1 }); }
       if (A.intensity > 0.05 && t > N.far) { N.far = t + (6 + Math.random() * 14) / (0.3 + A.intensity * 1.7); this._distant(); }
     } catch (e) { this._err(e); }
   }

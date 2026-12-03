@@ -199,7 +199,7 @@ export class Logistics {
   autoRepair(repairers) {
     const g = this.g, R2 = LOGI.autoRepairR ** 2;
     for (const rp of repairers) {
-      if (rp.job || rp.order || rp.moving || rp.path?.length || rp.queue?.length || rp.ai || rp.retreat || rp.cantMove || rp.side === 'N') continue;
+      if (rp.job || rp.order || rp.moving || rp.path?.length || rp.queue?.length || rp.ai || rp.retreat || rp.cantMove || rp.side === 'N' || rp.moveMode === 'hold') continue; // „Stellung halten“: bleibt stehen
       let best = null, bd = R2;
       for (const u of g.units) {
         if (u === rp || !u.alive || !u.type.vehicle || u.type.structure || u.type.air || u.side !== rp.side || u.towedBy) continue;

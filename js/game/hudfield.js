@@ -24,6 +24,13 @@ export class HudField {
     this.lay = null;     // laufendes Ziehen einer Minenreihe { id, sx, sy, start, cur }
     this.orient = null;  // Rechtsklick-Ziehen { id, sx, sy, t, on, start, cur, ctrl }
     queueMicrotask(() => this.install());
+    // einmaliger Bedienhinweis je Sitzung, sobald Pioniere mit Minen bzw. ein Bergepanzer gewählt werden
+    this.g.on?.('selection', () => {
+      const own = this.g.selected.filter((u) => u.alive && this.g.isOwn(u));
+      const touch = this.input?.touch;
+      if (!this._hm && own.some((u) => u.type.engineer && (u.minesAT >= 1 || u.minesAP >= 1))) { this._hm = true; this.g.say('Hinweis', `Pioniere: „Panzermine“/„Schützenmine“ in der Befehlsleiste – ${touch ? 'antippen' : 'klicken'} legt eine Mine, Ziehen eine Minenreihe.`, 5); }
+      else if (!this._hr && own.some((u) => u.type.repair)) { this._hr = true; this.g.say('Hinweis', `Bergepanzer: ${touch ? 'beschädigtes Fahrzeug antippen' : 'Rechtsklick auf ein beschädigtes Fahrzeug'} = Reparatur (Ketten, Module, Schaden).`, 5); }
+    });
   }
   get input() { return this.hud.input; }
 
@@ -37,6 +44,8 @@ export class HudField {
   formationButtons(mob, btn) {
     if (mob.length < 2) return '';
     const cur = fmOf(this.g, mob);
+    // schmale Bildschirme (Handy): ein Umschalter mit aktueller Formation statt vier Knöpfen (Leiste bleibt kompakt)
+    if (window.innerWidth < 700) return btn('formation', '', 'formation_' + cur, 'Form.: ' + FORMATION_NAMES[cur], false, cur !== 'block');
     return ORD.formations.map((f) => btn('fm_' + f, '', 'formation_' + f, FORMATION_NAMES[f], false, f === cur)).join('');
   }
   buttons(own, pend, btn) {

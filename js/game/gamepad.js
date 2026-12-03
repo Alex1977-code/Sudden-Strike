@@ -19,6 +19,7 @@ export const GAMEPAD_BINDINGS = [
   ['LB (L1) + A', 'Zur Auswahl hinzufügen / Rahmen ergänzend'],
   ['RB (R1)', 'Fähigkeitenmenü: Stick/Steuerkreuz wählen, A bestätigt, B bricht ab, dann A auf das Ziel'],
   ['LB + RB', 'Befehlsring: Insassen einzeln aussteigen, „Alle aussteigen“, „Besatzung raus“ und alle Knöpfe der Befehlsleiste (Kriechen, Formation, Nebel, Hinterhalt, Minen räumen, Brücke, Haltungen, Rückzug …) – Stick wählt, A führt aus'],
+  ['Minen / Reparatur / Formation', 'LB+RB-Ring: „Panzermine“/„Schützenmine“ → A am Cursor legt je eine Mine · „Reparieren“ → A auf das beschädigte Fahrzeug (oder Bergepanzer gewählt + B darauf) · Block/Linie/Keil/Kolonne für die Gruppe'], // V6-B
   ['Steuerkreuz', 'Gruppen 1–4 wählen (2x = Kamera hin) · LB + Steuerkreuz = Gruppe speichern'],
   ['Start (Options)', 'Pausemenü'],
   ['Back (Share)', 'Kurz: alle auswählen · Lang halten: diese Hilfe'],

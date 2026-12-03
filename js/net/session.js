@@ -411,6 +411,7 @@ export class HostSession {
       if (u.retreat) b |= ST.retreat;
       if (u.cbOff) b |= ST.cbOff;
       b += Math.min(31, Math.floor(u.mineStock || 0)) << ST.mineShift;
+      if (u.type.engineer) b += (Math.min(31, Math.floor(u.minesAT || 0)) << (ST.mineShift + 5)) + (Math.min(31, Math.floor(u.minesAP || 0)) << (ST.mineShift + 10)); // V6-B: Minenvorrat (Legen)
     }
     if (u.prone) b |= ST.prone;
     if (u.limberT > 0) b |= ST.limber;
@@ -655,7 +656,8 @@ export class ClientSession {
       u.moveMode = [null, 'hold', 'pursue'][(sb & ST.move) >> 2] || null;
       u.retreat = sb & ST.retreat ? (u.retreat || {}) : null;
       u.cbOff = !!(sb & ST.cbOff);
-      u.mineStock = sb >> ST.mineShift;
+      u.mineStock = (sb >> ST.mineShift) & 31;
+      if (u.type.engineer) { u.minesAT = (sb >> (ST.mineShift + 5)) & 31; u.minesAP = (sb >> (ST.mineShift + 10)) & 31; } // V6-B
     }
     if (u.side === g.localSide) { u.smokeN = ((mod || 0) >> 6) & 3; u.ambush = f & F.ambush ? { on: true, range: u.ambush?.range ?? 25 } : (u.ambush ? { ...u.ambush, on: false } : null); u.ledT = f & F.led ? g.time + 0.6 : -99; }
     if (stock >= 0) { const ws = u.weapons.find((w) => w.stockMax !== Infinity); if (ws) ws.stock = stock; }
