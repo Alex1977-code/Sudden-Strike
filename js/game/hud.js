@@ -84,6 +84,7 @@ export class HUD {
       if (act === 'bailout') { const ids = own.filter((u) => game.logi.canLeave(u)).map((u) => u.id); /* V6-A: jederzeit */ if (ids.length) game.issueCommand({ t: 'bailout', ids }); this.refreshBuildbar(true); }
       else if (act === 'ungarrison') { const ids = own.filter((u) => u.garrison).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'ungarrison', ids }); this.refreshBuildbar(true); }
       else if (act === 'garrison' || act === 'binoculars') this.input.startBuild(act);
+      else if (act === 'buildmenu') { this.buildOpen = !this.buildOpen; this.refreshBuildbar(true); } // V6-E: Baumenü auf-/zuklappen (Handy)
       else if (act === 'build') this.input.startBuild('build', b.dataset.kind);
       else if (act === 'clearmines' || act === 'demolish') this.input.startBuild(act);
       // Kampfmechaniken (V3-M1): Granate/Nebel per Zielwahl, Fahrzeug-Nebel sofort, Eingraben, Hinterhalt/Feuer frei
@@ -188,7 +189,13 @@ export class HUD {
   }
   showTargetHint(text, onCancel) {
     const el = $('target-hint');
-    el.textContent = text + (document.body.classList.contains('touch') ? ' – hier tippen zum Abbrechen' : ' – Rechtsklick/Esc bricht ab');
+    // V6-E: Hinweis selbst lässt Eingaben zur Karte durch (Minenreihe ziehen/Ziel antippen unter dem Hinweis am Handy); abbrechen
+    // über den eigenen Knopf „✕“ (Touch) bzw. Rechtsklick/Esc. Vorher fing der bis zu 3-zeilige Hinweis Tipps/Ziehen in der Bildmitte ab.
+    const touch = document.body.classList.contains('touch');
+    el.textContent = '';
+    const t = document.createElement('span'); t.className = 'th-t'; t.textContent = text + (touch ? '' : ' – Rechtsklick/Esc bricht ab');
+    const x = document.createElement('button'); x.className = 'th-x'; x.type = 'button'; x.title = 'Abbrechen'; x.setAttribute('aria-label', 'Abbrechen'); x.textContent = touch ? '✕ Abbrechen' : '✕';
+    el.append(t, x);
     el.classList.remove('hidden');
     el.onclick = onCancel;
   }
@@ -208,10 +215,15 @@ export class HUD {
   _placeSub() {
     const el = this.subEl, bb = $('bottombar');
     if (!el || !bb) return;
-    el.style.bottom = '';
+    el.style.bottom = ''; el.style.top = '';
     const top = bb.getBoundingClientRect().top, cssB = parseFloat(getComputedStyle(el).bottom) || 0;
     const need = innerHeight - top + 8;
-    if (need > cssB && top > 0) el.style.bottom = Math.min(need, innerHeight - 120) + 'px';
+    if (!(need > cssB && top > 0)) return;
+    if (need < innerHeight * 0.4) { el.style.bottom = need + 'px'; return; }
+    // sehr hohe Leiste (Handy hochkant, viele Knöpfe): Funkzeile oben unter Zielen/Gefechtsleiste statt mitten über dem Schlachtfeld
+    let t = 0;
+    for (const id of ['topbar', 'objectives', 'skbar']) { const e = $(id); if (e && !e.classList.contains('hidden') && e.offsetParent !== null) t = Math.max(t, e.getBoundingClientRect().bottom); }
+    el.style.bottom = 'auto'; el.style.top = Math.round(t + 6) + 'px';
   }
   showAlert(text, dur) { this.alertEl.textContent = text; this.alertEl.classList.remove('hidden'); this.alertT = dur; }
 
@@ -637,8 +649,14 @@ export class HUD {
     const digg = tinf.filter((u) => !u.garrison).length;
     const ambOn = own.filter((u) => u.ambush?.on).length;
     const kinds = eng.length ? [...new Set(eng.flatMap((u) => buildKindsFor(u.type)))] : [];
+    // V6-E: Handy (schmal oder niedrig) – Bauarten, Räumen, Sprengen hinter einem Knopf „Bauen“ zusammenfassen; aufgeklappt bleibt es,
+    // solange gebaut/geräumt/gesprengt wird. Sonst nahm die Leiste mit Pionieren (WK2: 12 Bauarten) bis zu 80 % des Handybilds ein.
+    const compact = typeof matchMedia === 'function' && matchMedia('(max-width: 760px), (max-height: 500px)').matches;
+    const fold = compact && kinds.length > 2;
+    if (!eng.length) this.buildOpen = false;
+    const bOpen = !fold || this.buildOpen || pend?.mode === 'build' || pend?.mode === 'clearmines' || pend?.mode === 'demolish';
     const extSig = this.ext ? this.ext.sig(own) : '';
-    const sig = `${inf.length ? 1 : 0}|${gar.length}|${obs.length}|${eng.length}|${bail.length}|${Math.floor(mat + 1e-6)}|${pend ? pend.mode + (pend.kind || '') : ''}|${tinf.length}|${gren}|${smk}|${digg}|${ambOn}|${kinds.join(',')}|${extSig}`;
+    const sig = `${inf.length ? 1 : 0}|${gar.length}|${obs.length}|${eng.length}|${bail.length}|${Math.floor(mat + 1e-6)}|${pend ? pend.mode + (pend.kind || '') : ''}|${tinf.length}|${gren}|${smk}|${digg}|${ambOn}|${kinds.join(',')}|${fold ? (bOpen ? 'o' : 'c') : ''}|${extSig}`;
     if (!force && sig === this.buildSig) return;
     this.buildSig = sig;
     if (!eng.length && !bail.length && !inf.length && !gar.length && !obs.length && !tinf.length && !smk && !(this.ext && own.length)) { el.classList.add('hidden'); el.innerHTML = ''; return; }
@@ -646,12 +664,15 @@ export class HUD {
     let h = '';
     if (eng.length) {
       h += `<div class="mat" title="Baumaterial-Ladungen der gewählten Pioniere (Nachschub am Versorgungs-Lkw)">${icon('material', { cls: 'ic-in' })} ${Math.floor(mat + 1e-6)}/${eng.reduce((n, u) => n + u.maxMaterial, 0)}</div>`;
+      if (fold) h += btn('buildmenu', '', 'build', bOpen ? 'Bauen ▾' : `Bauen (${kinds.length + 2}) ▸`, false, bOpen); // V6-E
+      if (bOpen) {
       for (const k of kinds) {
         const d = UNIT_TYPES[k];
         h += btn('build', k, unitIconKey(d), `${d.name.replace('Schützengraben', 'Graben').replace('Sandsackwall', 'Sandsäcke').replace('Panzersperre', 'Sperre')} ${d.build.cost}`, mat + 1e-6 < d.build.cost, pend?.mode === 'build' && pend.kind === k);
       }
       h += btn('clearmines', '', 'clearmines', 'Räumen', false, pend?.mode === 'clearmines');
       h += btn('demolish', '', 'demolish', 'Sprengen 2', mat + 1e-6 < 2, pend?.mode === 'demolish');
+      } // V6-E: bOpen
     }
     if (obs.length) h += btn('binoculars', '', 'binoculars', 'Fernglas', false, pend?.mode === 'binoculars');
     if (inf.length) h += btn('garrison', '', 'garrison', 'Besetzen', false, pend?.mode === 'garrison');

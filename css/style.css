@@ -139,7 +139,13 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 #abilities button .key { position: absolute; top: 2px; left: 4px; font-size: 9px; color: var(--muted); }
 #target-hint {
   position: absolute; top: calc(70px + var(--safe-t)); left: 50%; transform: translateX(-50%);
-  background: rgba(226, 184, 74, .94); color: #111; padding: 8px 14px; border-radius: 8px; font-weight: 700; pointer-events: auto;
+  background: rgba(226, 184, 74, .94); color: #111; padding: 8px 14px; border-radius: 8px; font-weight: 700; pointer-events: none; /* V6-E: Karte darunter bleibt bedienbar */
+  display: flex; align-items: center; gap: 10px;
+}
+/* V6-E: Abbrechen-Knopf im Zielhinweis (einziger klickbarer Teil) */
+#target-hint .th-x { pointer-events: auto; flex: 0 0 auto; background: rgba(17,17,17,.82); color: #f2e3b0; border: 0; border-radius: 6px; padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; min-height: 30px; }
+@media (max-width: 760px), (max-height: 500px) {
+  #target-hint { font-size: 12px; padding: 5px 6px 5px 10px; max-width: min(92vw, 560px); line-height: 1.3; }
 }
 #selbox { position: fixed; border: 1px solid #e6dcb0; background: rgba(230, 220, 170, .12); z-index: 11; pointer-events: none; }
 
