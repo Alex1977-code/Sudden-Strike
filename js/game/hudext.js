@@ -51,6 +51,16 @@ export class HudExt {
       g.issueCommand = (c) => iss.call(g, { ...c, queue: true });
       try { return baseOrderAt(own, x, y, u, attackMove); } finally { g.issueCommand = iss; }
     };
+    // V6-E: Touch – Antippen des eigenen Transporters (Infanterie gewählt) = einsteigen, eines Geschützes (Zugmittel gewählt) = ankoppeln.
+    // Vorher wählte der Tipp nur das Fahrzeug aus (input.tap behandelt eigene Einheiten immer als Auswahl) → Einsteigen am Handy unmöglich.
+    const baseTap = inp.tap.bind(inp);
+    inp.tap = function (x, y) {
+      if (!inp.pendingAbility && !inp.pendingBuild) {
+        const own = inp.ownSelected(), u = own.length ? g.pickUnit(x, y, 34) : null;
+        if (u && !own.includes(u) && self.specialOrder(own, u, !!inp.queueMode)) { g.audio.ui('ack'); return; }
+      }
+      return baseTap(x, y);
+    };
     const baseFire = inp.fireBuild.bind(inp);
     inp.fireBuild = function (x, y, keep) { if (inp.pendingBuild?.ext) return self.fireTarget(x, y); return baseFire(x, y, keep); };
     const baseKey = inp.onKey.bind(inp);

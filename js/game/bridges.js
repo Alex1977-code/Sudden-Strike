@@ -108,7 +108,7 @@ class Batch {
       if (!list.length) continue;
       const im = new THREE.InstancedMesh(BOX, mat, list.length);
       list.forEach((a, i) => { e.set(a[7], a[6], a[8], 'YXZ'); q.setFromEuler(e); im.setMatrixAt(i, m4.compose(p.set(a[3], a[4], a[5]), q, s.set(a[0], a[1], a[2]))); });
-      im.castShadow = true; im.receiveShadow = true;
+      im.castShadow = !(_m && (mat === _m.asphalt || mat === _m.marking || mat === _m.ballast)); im.receiveShadow = true; // V6-E: Belag/Markierung/Schotter liegen flach auf der Fahrbahnplatte – ihr Schatten ist unsichtbar (spart Schatten-Draw-Calls)
       im.computeBoundingSphere();
       g.add(im);
     }

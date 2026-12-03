@@ -973,6 +973,7 @@ export class Terrain {
     const mud = pal === 'mud', arid = pal === 'desert' || pal === 'afghan', spring = pal === 'spring';
     const TP = TEX_PAL[pal] || TEX_PAL.summer;
     const snowLine = this.snowLine, modern = this.modernRelief;
+    const WEED = [0, 1, 2].map((i) => TP.lush[i] * 0.55 + TP.dry[i] * 0.45); // V6-E: staubiges Wildkraut (Feldsaum Trockenland)
     // V5-T7b: Fels nur, wo er natürlich ist (Gebirgs-/Hügel-/Wüstenstil, nahe Berg-/Klippen-Features). In Flachland-Karten
     // werden steile Böschungen (Bahn-/Straßeneinschnitte, Dämme, Hügelflanken, Ufer) zu Gras-/Erdböschungen statt grauer Bänder
     const rockOK = this._rockOK();
@@ -1072,10 +1073,10 @@ export class Terrain {
     });
     fields.forEach((fd, idx) => rasterPoly(fd.f.poly, R, px, half, (k) => { FI[k] = idx; }));
     // V5-LAND: Abstand zum Feldrand (Chamfer 3-4, Texel×3) → Feldrain mit ausgefranstem, natürlichem Übergang statt Messerkante
-    let FD = null;
+    let FD = null, FO = null; // V6-E: FO = Abstand außerhalb der Felder (Trockenland)
     if (fields.length) {
       FD = new Uint16Array(RR);
-      const CAP = Math.ceil(3.5 / px) * 3;
+      const CAP = Math.ceil((arid ? 9 : 3.5) / px) * 3; // V6-E: Trockenland – breiterer, ausgefranster Übergang Feld → Wüste
       for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
         const k = j * R + i, f = FI[k];
         if (f < 0) continue;
@@ -1095,6 +1096,30 @@ export class Terrain {
         if (i < R - 1) m = Math.min(m, FD[k + 1] + 3);
         if (j < R - 1) { m = Math.min(m, FD[k + R] + 3); if (i < R - 1) m = Math.min(m, FD[k + R + 1] + 4); if (i > 0) m = Math.min(m, FD[k + R - 1] + 4); }
         FD[k] = m;
+      }
+      // V6-E: Trockenland – Abstand AUSSERHALB der Felder (bis 6 m) für einen Saum aus Sickerfeuchte/Wildkraut in die Wüste hinein
+      if (arid) {
+        FO = new Uint16Array(RR);
+        const CAPO = Math.ceil(6 / px) * 3;
+        for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
+          const k = j * R + i; if (FI[k] >= 0) continue;
+          FO[k] = ((i > 0 && FI[k - 1] >= 0) || (i < R - 1 && FI[k + 1] >= 0) || (j > 0 && FI[k - R] >= 0) || (j < R - 1 && FI[k + R] >= 0)) ? 1 : CAPO;
+        }
+        for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
+          const k = j * R + i; if (FI[k] >= 0 || FO[k] <= 1) continue;
+          let m = FO[k];
+          if (i > 0) m = Math.min(m, FO[k - 1] + 3);
+          if (j > 0) { m = Math.min(m, FO[k - R] + 3); if (i > 0) m = Math.min(m, FO[k - R - 1] + 4); if (i < R - 1) m = Math.min(m, FO[k - R + 1] + 4); }
+          FO[k] = m;
+        }
+        for (let j = R - 1; j >= 0; j--) for (let i = R - 1; i >= 0; i--) {
+          const k = j * R + i; if (FI[k] >= 0 || FO[k] <= 1) continue;
+          let m = FO[k];
+          if (i < R - 1) m = Math.min(m, FO[k + 1] + 3);
+          if (j < R - 1) { m = Math.min(m, FO[k + R] + 3); if (i < R - 1) m = Math.min(m, FO[k + R + 1] + 4); if (i > 0) m = Math.min(m, FO[k + R - 1] + 4); }
+          FO[k] = m;
+        }
+        for (let k = 0; k < RR; k++) if (FI[k] >= 0) FO[k] = 0;
       }
     }
 
@@ -1423,12 +1448,32 @@ export class Terrain {
           // Mähdrescher-/Traktorspuren
           const lq = u / 22, lane = Math.abs(lq - Math.floor(lq) - 0.5) * 22; // Fahrgassen alle 22 m
           if (!winter && crop !== 'plowed') mul(1 - 0.16 * (1 - smoothstep(0.12, 0.28, Math.abs(lane - 0.9))));
+          // V6-E: Trockenland – bewässerte Kultur gedeckter (Staub, fleckig), kein sattes Grün auf Ocker
+          if (arid && !winter && crop !== 'plowed') {
+            const L = C[0] * 0.3 + C[1] * 0.55 + C[2] * 0.15;
+            C[0] = L + (C[0] - L) * 0.72; C[1] = L + (C[1] - L) * 0.72; C[2] = L + (C[2] - L) * 0.72;
+            mx(TP.dry, 0.1 + 0.22 * smoothstep(0.5, 0.85, vn(x * 0.17 - 4.4, z * 0.17 + 6.6)));
+          }
           // V5-LAND: Feldrain – Kultur dünnt zum Rand hin unregelmäßig aus, dazwischen Wildkraut/trockenes Gras
-          const dm = (FD[k] / 3) * px, wE = smoothstep(0.1, 0.8 + 1.3 * nm, dm + (nf - 0.5) * 1.2 + (nf2 - 0.5) * 0.4);
+          // V6-E: Trockenland – breiter, gelappter Übergang (großräumiges Rauschen) statt gerader Kante
+          const dm = (FD[k] / 3) * px, wE = arid
+            ? smoothstep(0.15, 3.0 + 3.5 * nm, dm + (nf - 0.5) * 2.4 + (nf2 - 0.5) * 0.8 + (vn(x * 0.21 + 3.3, z * 0.21 - 8.1) - 0.5) * 6.5 + (vn(x * 0.55 - 9.2, z * 0.55 + 1.7) - 0.5) * 2.2)
+            : smoothstep(0.1, 0.8 + 1.3 * nm, dm + (nf - 0.5) * 1.2 + (nf2 - 0.5) * 0.4);
           if (wE < 1) {
             C[0] = G0[0] + (C[0] - G0[0]) * wE; C[1] = G0[1] + (C[1] - G0[1]) * wE; C[2] = G0[2] + (C[2] - G0[2]) * wE;
             if (!winter) mx(TP.dry, (1 - wE) * wE * 1.2 * (0.3 + 0.5 * nf2));
             bm = MB[kn] + (bm - MB[kn]) * wE;
+          }
+        } else if (FO && FO[k] > 0) {
+          // V6-E: Trockenland – Saum aus Sickerfeuchte/Wildkraut außerhalb des Feldes, ausgefranst und fleckig, läuft in die Wüste aus
+          const dmo = (FO[k] / 3) * px;
+          if (dmo < 6) {
+            const lobe = vn(x * 0.21 + 3.3, z * 0.21 - 8.1), patch = smoothstep(0.3, 0.8, nf * 0.55 + nf2 * 0.45);
+            const w = (1 - smoothstep(0.0, 1.0 + 4.0 * lobe * lobe + 1.0 * nm, dmo + (nf - 0.5) * 1.6 + (vn(x * 0.55 - 9.2, z * 0.55 + 1.7) - 0.5) * 1.6)) * (0.3 + 0.7 * patch);
+            if (w > 0) {
+              mx(TP.moss, w * 0.4);                                                                  // feuchter, dunklerer Boden
+              mx(WEED, w * w * 0.55); // staubiges Wildkraut
+            }
           }
         }
 
@@ -1689,7 +1734,7 @@ export class Terrain {
     const fresh = GRASS_FRESH[pal] || GRASS_FRESH.summer;
     // Winter: unter Kronen dünnere, graublau verschattete Schneedecke, unter Nadelbäumen ausgeaperte Baumscheibe mit Nadelstreu
     const sh = winter ? [0, 1, 2].map((i) => (TP.snowShade[i] * 0.75 + TP.snowDirty[i] * 0.85) / 2) : arid ? (pal === 'afghan' ? TP.lush : TP.dirt) : TP.moss;
-    const shK = winter ? 0.9 : arid ? (pal === 'afghan' ? 0.25 : 0.1) : 0.62, dk = winter ? 0.22 : arid ? 0.45 : 0.3; // Winter kräftiger: Schneefall-Auflage im Geländeshader hellt wieder auf
+    const shK = winter ? 0.9 : arid ? (pal === 'afghan' ? 0.25 : 0.1) : 0.62, dk = winter ? 0.34 : arid ? 0.45 : 0.3; // V6-E: Winter 0.22 → 0.34 (Schatten unter Bäumen sichtbarer). Winter kräftiger: Schneefall-Auflage im Geländeshader hellt wieder auf
     const lit1 = winter ? TP.snowDirty : TP.forestFloor, lit2 = TP.needle, lk = winter ? 0.42 : 0.45;
     for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) {
       const o = j * R + i, a0 = A[o], l1 = LL[o], l2 = LN[o];

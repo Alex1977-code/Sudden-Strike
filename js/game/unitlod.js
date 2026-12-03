@@ -23,6 +23,7 @@ export class UnitLod {
   constructor(game) {
     this.game = game;
     this.dist = PERF_LEGACY ? Infinity : (LOD_UNIT[game.settings?.quality] ?? Infinity);
+    this.zoomK = game.settings?.quality === 'low' ? 0.3 : 1; // V6-E
     this.stats = { far: 0, built: 0 };
     this.on = new Set(); // Einheiten in Fernform
     if (this.dist < Infinity) { hookScene(game.scene); _cur = this; }
@@ -30,7 +31,10 @@ export class UnitLod {
   update(cam) {
     if (this.game.unitLod !== this) { if (_cur === this) _cur = null; return; }
     // Schwelle = LOD_UNIT + Kameraabstand zum Blickpunkt: der Bereich um den Blickpunkt bleibt in jeder Zoomstufe in voller Form
-    const D = this.dist + (this.game.camera?.dist || 0);
+    // V6-E: niedrig – beim Herauszoomen (> 100 m) wächst die Schwelle nur noch mit 30 % des Kameraabstands (Seelow fern: Draw Calls
+    // über 350); bis 100 m Zoom unverändert, Fahrzeuge am Blickpunkt bleiben auch herausgezoomt bis ~230 m in voller Form
+    const cd = this.game.camera?.dist || 0;
+    const D = this.dist + (this.zoomK < 1 ? Math.min(cd, 100) + Math.max(0, cd - 100) * this.zoomK : cd);
     const p = cam.position, dOn = D * D, dOff = (D * 0.9) * (D * 0.9);
     let far = 0;
     const seen = new Set();

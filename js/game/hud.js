@@ -202,6 +202,16 @@ export class HUD {
     this.subEl.innerHTML = `<b>${s.speaker}:</b> ${s.text}`;
     this.subEl.classList.remove('hidden');
     this.sayT = Math.max(2.5, s.dur) * (this.sayQueue.length > 2 ? 0.6 : 1);
+    this._placeSub(); // V6-E
+  }
+  // V6-E: Funkzeile immer über der (mit V6 höheren) Befehls-/Auswahlleiste, nie über Knöpfen/Insassenleiste
+  _placeSub() {
+    const el = this.subEl, bb = $('bottombar');
+    if (!el || !bb) return;
+    el.style.bottom = '';
+    const top = bb.getBoundingClientRect().top, cssB = parseFloat(getComputedStyle(el).bottom) || 0;
+    const need = innerHeight - top + 8;
+    if (need > cssB && top > 0) el.style.bottom = Math.min(need, innerHeight - 120) + 'px';
   }
   showAlert(text, dur) { this.alertEl.textContent = text; this.alertEl.classList.remove('hidden'); this.alertT = dur; }
 
@@ -437,6 +447,7 @@ export class HUD {
     const g = this.game;
     if (!g.active) return;
     if (this.sayT > 0) { this.sayT -= dt; if (this.sayT <= 0) this._nextSay(); }
+    if (this.sayT > 0 && (this._subPosT = (this._subPosT || 0) - dt) <= 0) { this._subPosT = 0.25; this._placeSub(); } // V6-E
     if (this.alertT > 0) { this.alertT -= dt; if (this.alertT <= 0) this.alertEl.classList.add('hidden'); }
     if (this.attackPing) { this.attackPing.t -= dt; if (this.attackPing.t <= 0) this.attackPing = null; }
     this.mmT -= dt;

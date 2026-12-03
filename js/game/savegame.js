@@ -200,7 +200,7 @@ export class SimRecorder {
   canSave() { const g = this.game; return this.on && !this.replaying && g.active && !g.ended && !g.demo && !g.net && !g.replayDriver; }
   // ---------- Prüf-Snapshot ----------
   snapshot() {
-    const g = this.game, u = [], h = [], hx = [], gr = [], bd = [], cg = [], an = [];
+    const g = this.game, u = [], h = [], hx = [], gr = [], bd = [], cg = [], an = [], mn = []; // V6-E: mn = Minenvorrat
     for (const x of g.units) {
       if (x.type.key === 'house') {
         if (!x.alive) continue;
@@ -215,6 +215,8 @@ export class SimRecorder {
       // V6-A: Insassen (nicht in g.units) und verlassenes Gerät (Vorbesitzer)
       if (x.cargo?.length) cg.push([x.id, x.cargo.map((q) => [q.id, q.type.key, Math.round(q.hp * 10) / 10])]);
       if (x.abandoned) an.push([x.id, x.prevSide ?? null, x.prevOwner ?? null]);
+      // V6-E: Minenvorrat der Pioniere (Legen) und aufgenommene Minen (Reserve)
+      if (x.type.engineer || x.mineStock) mn.push([x.id, r2(x.minesAT || 0), r2(x.minesAP || 0), r2(x.mineStock || 0)]);
     }
     // zerstörte Häuser: Häuser erhalten beim Laden die ids 1..H (resetUnitIds, vor allen anderen Einheiten); fehlende = zerstört
     const H = g.terrain?.objects?.houses?.length || 0;
@@ -229,7 +231,7 @@ export class SimRecorder {
       ab: g.players.map((p) => [p.id, p.abilities.map((a) => [a.id, r2(a.cd), a.charges === Infinity ? -1 : a.charges])]),
       cd: g.countdown ? [r2(g.countdown.t), g.countdown.label] : null,
       // V3-R1: Welt- und Systemzustände
-      hx, gr, bd, cg, an,
+      hx, gr, bd, cg, an, mn,
       br: (g.bridges || []).map((b) => [b.id, b.state, Math.round(b.hp || 0), r3(b.build || 0)]),
       tr: (g.rail?.trains || []).map((t) => [t.id, t.alive ? 1 : 0, r3(t.s), r3(t.v), t.target === null || t.target === undefined ? null : r3(t.target), r2(t.stopT || 0), t.cars.map((c) => c.id), plainOf(t.load)]),
       sn: satnetState(g),
@@ -344,6 +346,10 @@ export class SimRecorder {
       if (fix) rep.builds = (rep.builds || 0) + 1;
     }
     if (s.cg || s.an) this._fixCargo(s, rep); // V6-A
+    if (s.mn) for (const [id, at, ap, st] of s.mn) { // V6-E: Minenvorrat
+      const u = g.unitById(id); if (!u || !u.alive) continue;
+      if (Math.abs((u.minesAT || 0) - at) > 0.01 || Math.abs((u.minesAP || 0) - ap) > 0.01 || Math.abs((u.mineStock || 0) - st) > 0.01) { u.minesAT = at; u.minesAP = ap; u.mineStock = st; rep.mines = (rep.mines || 0) + 1; }
+    }
     if (s.br) this._fixBridges(s.br, rep);
     if (s.tr) this._fixTrains(s.tr, rep);
     if (s.sn) this._fixSatnet(s.sn, rep);
@@ -364,7 +370,7 @@ export class SimRecorder {
     if (Math.abs(g.time - s.t) > 1e-6) { rep.dt = r2(g.time - s.t); g.time = s.t; }
     // Sim-Zufallsstrom: gleicher Stand ⇔ gleicher Verbrauch; danach auf den gespeicherten Stand setzen (Fortsetzung identisch)
     if (s.rs !== undefined && (SIM_RNG.s >>> 0) !== s.rs) { rep.rng = 1; SIM_RNG.s = s.rs; }
-    rep.exact = !(rep.moved || rep.hp || rep.spawned || rep.removed || rep.objectives || rep.mv || rep.dt || rep.houses || rep.garrison || rep.builds || rep.bridges || rep.trains || rep.satnet || rep.weather || rep.rng || rep.cargo || rep.abandoned);
+    rep.exact = !(rep.moved || rep.hp || rep.spawned || rep.removed || rep.objectives || rep.mv || rep.dt || rep.houses || rep.garrison || rep.builds || rep.bridges || rep.trains || rep.satnet || rep.weather || rep.rng || rep.cargo || rep.abandoned || rep.mines); // V6-E: mines
     if (!rep.exact) console.info('[savegame] Abweichung nach dem Vorspulen korrigiert', JSON.stringify(rep));
     return rep;
   }
@@ -378,11 +384,12 @@ export class SimRecorder {
       if (w && !u.abandoned) {
         u.abandoned = true; u.prevSide = w[1]; u.prevOwner = w[2]; u.side = 'N'; u.owner = null; u.ai = null; u.crew = 0;
         u.order = null; u.path = null; u.moving = false; u.job = null; u.seenBy = { UA: true, RU: true }; if (u.root) u.root.visible = true;
+        u.holdFire = false; if (u.ring) u.ring.visible = false; if (g.selected?.includes(u)) g.select(g.selected.filter((q) => q !== u)); // V6-E: wie logistics.bailOut
         for (const ws of u.weapons) ws.target = null;
         rep.abandoned = (rep.abandoned || 0) + 1;
       } else if (!w && u.abandoned) {
         const r = s.u.find((q) => q[0] === u.id);
-        if (r && r[2] !== 'N') { u.abandoned = false; u.side = r[2]; u.owner = r[3]; u.crew = 1; u.seenBy = { UA: u.side === 'UA', RU: u.side === 'RU' }; rep.abandoned = (rep.abandoned || 0) + 1; }
+        if (r && r[2] !== 'N') { u.abandoned = false; u.side = r[2]; u.owner = r[3]; u.crew = 1; u.seenBy = { UA: u.side === 'UA', RU: u.side === 'RU' }; if (u.ring && g.ringMatFor) u.ring.material = g.ringMatFor(u); rep.abandoned = (rep.abandoned || 0) + 1; } // V6-E: Ringfarbe der neuen Seite
       }
     }
     if (!T) return;

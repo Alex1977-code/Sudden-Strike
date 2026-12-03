@@ -51,7 +51,7 @@ export const UNIT_CODEC = createCodec([
 ]);
 // V3-M2 Haltungs-/Zustandsbits (st): Feuermodus 0..2 (Bit 0-1), Bewegung 0..2 (Bit 2-3) und Rest nur fürs eigene Team;
 // kriechend, aufgeprotzt, protzt, gelandet für alle (sichtbar). Minenvorrat (eigenes Team) ab Bit 10.
-export const ST = { fire: 3, move: 12, prone: 16, retreat: 32, cbOff: 64, limber: 128, towed: 256, landed: 512, mineShift: 10 };
+export const ST = { fire: 3, move: 12, prone: 16, retreat: 32, cbOff: 64, limber: 128, towed: 256, landed: 512, mineShift: 10, rep: 1 << 25, repShift: 26 }; // V6-E: rep = wird repariert, Bit 26-29 Modul-Fortschritt 0..15
 const FIRE_C = { free: 0, return: 1, hold: 2 }, MOVE_C = { free: 0, hold: 1, pursue: 2 };
 // ambush/led nur für das eigene Team (Hinterhalt bleibt dem Gegner verborgen); burn = brennende Einheit bzw. brennendes Haus
 export const F = { moving: 1, hold: 2, immob: 4, abandoned: 8, bino: 16, garrison: 32, dive: 64, UA: 128, RU: 256, hot: 512, fired: 1024, work: 2048, ambush: 4096, panic: 8192, led: 16384, burn: 32768 };
@@ -153,10 +153,10 @@ export class HostSession {
   _tap() {
     const g = this.game, fx = g.effects, au = g.audio, self = this;
     this._fx = fx; this._au = au;
-    const o = this._orig = { explosion: fx.explosion, muzzle: fx.muzzle, tracer: fx.tracer, smallHit: fx.smallHit, shot: au.shot, drone: au.drone, boom: au.boom, addReveal: g.addReveal, throwable: fx.throwable, firePool: fx.firePool, smokeScreen: fx.smokeScreen };
+    const o = this._orig = { explosion: fx.explosion, muzzle: fx.muzzle, tracer: fx.tracer, smallHit: fx.smallHit, shot: au.shot, drone: au.drone, boom: au.boom, addReveal: g.addReveal, throwable: fx.throwable, firePool: fx.firePool, smokeScreen: fx.smokeScreen, incoming: au.incoming, impact: au.impact };
     fx.explosion = function (x, y, z, size = 1, opt = {}) {
       o.explosion.call(this, x, y, z, size, opt);
-      if (!g._inDie) self._fxAt(x, z, ['x', r1(x), r1(y), r1(z), r1(size), (opt.crater === false ? 1 : 0) | (opt.sound === false ? 2 : 0) | (opt.water ? 4 : 0) | (opt.air ? 8 : 0)]);
+      if (!g._inDie) self._fxAt(x, z, ['x', r1(x), r1(y), r1(z), r1(size), (opt.crater === false ? 1 : 0) | (opt.sound === false ? 2 : 0) | (opt.water ? 4 : 0) | (opt.air ? 8 : 0) | (opt.kind === 'vehicle' ? 16 : opt.kind === 'building' ? 32 : 0)]); // V6-E: Fahrzeug-/Gebäudeklang auch beim Client
     };
     fx.muzzle = function (x, y, z, big = false) { o.muzzle.call(this, x, y, z, big); if (!g._inDie) self._fxAt(x, z, ['m', r1(x), r1(y), r1(z), big ? 1 : 0]); };
     fx.tracer = function (a, b, color = 'y', speed = 300) { o.tracer.call(this, a, b, color, speed); self._fxAt(a.x, a.z, ['t', r1(a.x), r1(a.y), r1(a.z), r1(b.x), r1(b.y), r1(b.z), color, speed], b.x, b.z); };
@@ -167,6 +167,9 @@ export class HostSession {
     fx.smokeScreen = function (c) { o.smokeScreen.call(this, c); const ev = ['sm', r1(c.x), r1(c.z), r1(c.r), c.dur, r1(c.age)]; self.spec?.ev(ev); for (const t of ['UA', 'RU']) if (self._teamHasRemote(t)) self.teamQ[t].push(ev); };
     au.shot = function (kind, x, z) { o.shot.call(this, kind, x, z); self._fxAt(x, z, ['s', kind, r1(x), r1(z)]); };
     au.drone = function (x, z) { o.drone.call(this, x, z); self._fxAt(x, z, ['d', r1(x), r1(z)]); };
+    // V6-E: Anflug-Pfeifen und Treffergeräusche (Querschläger/Panzerstahl) entstehen in der Host-Simulation → an Clients weitergeben
+    if (o.incoming) au.incoming = function (x, z, kind) { o.incoming.call(this, x, z, kind); self._fxAt(x, z, ['wi', kind || '', r1(x), r1(z)]); };
+    if (o.impact) au.impact = function (x, z, kind) { o.impact.call(this, x, z, kind); self._fxAt(x, z, ['im', kind === 'metal' ? 1 : 0, r1(x), r1(z)]); };
     au.boom = function () { o.boom.call(this); self.spec?.ev(['b']); for (const t of ['UA', 'RU']) self.teamQ[t].push(['b']); };
     g.addReveal = function (x, z, r, t, team = g.localSide) { o.addReveal.call(g, x, z, r, t, team); self._teamEvent(team, ['rv', r1(x), r1(z), r, t]); };
   }
@@ -174,7 +177,7 @@ export class HostSession {
     const o = this._orig; if (!o) return;
     delete this._fx.explosion; delete this._fx.muzzle; delete this._fx.tracer; delete this._fx.smallHit; // Prototyp-Methoden wieder wirksam
     delete this._fx.throwable; delete this._fx.firePool; delete this._fx.smokeScreen;
-    delete this._au.shot; delete this._au.drone; delete this._au.boom;
+    delete this._au.shot; delete this._au.drone; delete this._au.boom; delete this._au.incoming; delete this._au.impact; // V6-E
     delete this.game.addReveal;
     this._orig = null;
   }
@@ -412,6 +415,7 @@ export class HostSession {
       if (u.cbOff) b |= ST.cbOff;
       b += Math.min(31, Math.floor(u.mineStock || 0)) << ST.mineShift;
       if (u.type.engineer) b += (Math.min(31, Math.floor(u.minesAT || 0)) << (ST.mineShift + 5)) + (Math.min(31, Math.floor(u.minesAP || 0)) << (ST.mineShift + 10)); // V6-B: Minenvorrat (Legen)
+      if (u.lastRepaired !== undefined && this.game.time - u.lastRepaired < 0.7) b += ST.rep + (Math.min(15, Math.round((u.fixT || 0) / 6 * 15)) << ST.repShift); // V6-E: Reparaturanzeige beim Client
     }
     if (u.prone) b |= ST.prone;
     if (u.limberT > 0) b |= ST.limber;
@@ -658,6 +662,10 @@ export class ClientSession {
       u.cbOff = !!(sb & ST.cbOff);
       u.mineStock = (sb >> ST.mineShift) & 31;
       if (u.type.engineer) { u.minesAT = (sb >> (ST.mineShift + 5)) & 31; u.minesAP = (sb >> (ST.mineShift + 10)) & 31; } // V6-B
+      if (sb & ST.rep) { // V6-E: Reparatur (Bergepanzer) – Anzeige + Schweißfunken wie beim Host (nur Optik)
+        u.lastRepaired = g.time; u.fixT = ((sb >> ST.repShift) & 15) / 15 * 6;
+        if (g.effects?.fire && Math.random() < 0.5) { const a = Math.random() * 6.28, r = u.radius * 0.7, x = u.pos.x + Math.sin(a) * r, z = u.pos.z + Math.cos(a) * r, y = u.pos.y + 0.8 + Math.random(); g.effects.fire.emit(x, y, z, 0, 0.2, 0, 0.9, 0.18, 0.7, 0.85, 1, 1, { heat: 1 }); for (let i = 0; i < 5; i++) g.effects.fire.emit(x, y, z, (Math.random() - 0.5) * 8, 1.5 + Math.random() * 3.5, (Math.random() - 0.5) * 8, 0.22 + Math.random() * 0.18, 0.25 + Math.random() * 0.25, 1, 0.85, 0.5, 1, { drag: 0.4, grav: 14, heat: 0.8 }); }
+      }
     }
     if (u.side === g.localSide) { u.smokeN = ((mod || 0) >> 6) & 3; u.ambush = f & F.ambush ? { on: true, range: u.ambush?.range ?? 25 } : (u.ambush ? { ...u.ambush, on: false } : null); u.ledT = f & F.led ? g.time + 0.6 : -99; }
     if (stock >= 0) { const ws = u.weapons.find((w) => w.stockMax !== Infinity); if (ws) ws.stock = stock; }
@@ -704,7 +712,9 @@ export class ClientSession {
   _applyEvent(ev) {
     const g = this.game, fx = g.effects;
     switch (ev[0]) {
-      case 'x': fx.explosion(ev[1], ev[2], ev[3], ev[4], { crater: !(ev[5] & 1), sound: !(ev[5] & 2), water: !!(ev[5] & 4), air: !!(ev[5] & 8) }); break;
+      case 'x': fx.explosion(ev[1], ev[2], ev[3], ev[4], { crater: !(ev[5] & 1), sound: !(ev[5] & 2), water: !!(ev[5] & 4), air: !!(ev[5] & 8), kind: ev[5] & 16 ? 'vehicle' : ev[5] & 32 ? 'building' : undefined }); break; // V6-E: kind
+      case 'wi': g.audio.incoming?.(ev[2], ev[3], ev[1]); break; // V6-E: Anflug-Pfeifen
+      case 'im': g.audio.impact?.(ev[2], ev[3], ev[1] ? 'metal' : 'ricochet'); break; // V6-E: Querschläger / Panzerstahl
       case 'm': fx.muzzle(ev[1], ev[2], ev[3], !!ev[4]); break;
       case 't': fx.tracer(new THREE.Vector3(ev[1], ev[2], ev[3]), new THREE.Vector3(ev[4], ev[5], ev[6]), ev[7], ev[8]); break;
       case 'h': fx.smallHit(ev[1], ev[2], ev[3]); break;
