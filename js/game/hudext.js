@@ -173,7 +173,7 @@ export class HudExt {
       }
       case 'pose': if (c.inf.length) g.issueCommand({ t: 'stance', ids: ids(c.inf), pose: c.inf.every((u) => u.prone) ? 'stand' : 'prone' }); break;
       case 'retreat': if (c.mob.length) { g.issueCommand({ t: 'retreat', ids: ids(c.mob) }); g.alert('Rückzug!', 1.2); } break;
-      case 'formation': if (this.b6) { this.b6.cycleFormation(own); return; } // V6-B: Gruppenformation (Taste K)
+      case 'formation': if (this.b6) { this.b6.formationAct(own, arguments[2]?.dataset?.kind); return; } // V6-B: Knopf mit data-kind = diese Formation, sonst (Taste K) weiterschalten
       // falls through
       case 'formation_legacy': {
         const cur = g.localPlayer?.formation || 'block', next = ORD.formations[(ORD.formations.indexOf(cur) + 1) % ORD.formations.length];

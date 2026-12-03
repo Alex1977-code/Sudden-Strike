@@ -46,7 +46,7 @@ export class HudField {
     const cur = fmOf(this.g, mob);
     // schmale Bildschirme (Handy): ein Umschalter mit aktueller Formation statt vier Knöpfen (Leiste bleibt kompakt)
     if (window.innerWidth < 700) return btn('formation', '', 'formation_' + cur, 'Form.: ' + FORMATION_NAMES[cur], false, cur !== 'block');
-    return ORD.formations.map((f) => btn('fm_' + f, '', 'formation_' + f, FORMATION_NAMES[f], false, f === cur)).join('');
+    return ORD.formations.map((f) => btn('formation', f, 'formation_' + f, FORMATION_NAMES[f], false, f === cur)).join('');
   }
   buttons(own, pend, btn) {
     const eng = own.filter((u) => u.type.engineer && !u.garrison);
@@ -76,6 +76,9 @@ export class HudField {
     }
     if (LAY[act] || act === 'repair') { this.startTarget(act); return true; }
     return false;
+  }
+  formationAct(own, kind) {
+    if (kind && ORD.formations.includes(kind)) this.onAct('fm_' + kind, own); else this.cycleFormation(own);
   }
   cycleFormation(own) {
     const mob = own.filter((u) => !u.type.structure && !u.type.kamikaze);
