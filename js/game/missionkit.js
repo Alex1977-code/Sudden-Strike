@@ -123,7 +123,10 @@ export class MissionAI {
       if (u.side === ps) { if (!u.type.structure && !u.type.build && !(u.type.air && u.curAlt > 6) && !u.garrison) { pl.push(u); if (u.visibleTo(as)) plVis.push(u); } }
       else if (this.isAIUnit(u)) ai.push(u);
     }
-    for (const u of ai) if (!this.sq.has(u.id)) this._assign(u);
+    for (const u of ai) {
+      if (!this.sq.has(u.id)) this._assign(u);
+      else if (u._maiHold && u.ai && MOB.has(u.ai.mode)) { u.moveMode = null; u._maiHold = false; } // Skript schickt Verteidiger los
+    }
     // Trupps auffrischen
     for (const s of this.squads) {
       if (s.done) continue;
@@ -179,7 +182,7 @@ export class MissionAI {
     if (s.setupI >= s.units.length) { s.setup = true; s.reserved = null; }
     return used;
   }
-  _hold(u) { if (!u.ai || u.ai.mode === 'guard' || u.ai.mode === 'hold') { u.moveMode = 'hold'; u.anchor = null; } }
+  _hold(u) { if (!u.ai || u.ai.mode === 'guard' || u.ai.mode === 'hold') { u.moveMode = 'hold'; u.anchor = null; u._maiHold = true; } }
   _ambushSetup(u, o = {}) {
     const L = this.L;
     const k = o.ambushK ?? L.ambushK;
@@ -250,7 +253,7 @@ export class MissionAI {
     if (!this.L.relocate) return;
     const T = this.g.time;
     for (const u of s.units) {
-      if (!u.type.infantry || u.garrison || u.garrisonGoal || u.retreat || u.panicT > 0 || u.cantMove || (u._maiR || 0) > T) continue;
+      if (!u.type.infantry || u.garrison || u.garrisonGoal || u.retreat || u.panicT > 0 || u.cantMove || (u._maiR || 0) > T || (u.ai && MOB.has(u.ai.mode))) continue;
       const pinned = u.supp >= 50 && u.hp < u.maxHp * 0.95;
       const blind = T - (u.lastHit ?? -99) < this.L.tick + 0.2 && !plVis.some((e) => d2(e.pos.x, e.pos.z, u.pos.x, u.pos.z) < 55 * 55);
       if (!pinned && !blind) continue;
