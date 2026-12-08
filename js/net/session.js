@@ -403,7 +403,8 @@ export class HostSession {
     if (own && u.camoWork > 0) f |= F.camoWork;
     const am = own ? u.ammoInfo() : null;
     return [u.id, TYPE_IDX.get(u.type.key), u.owner ?? -1, u.pos.x, u.pos.z, u.heading, Math.max(0, u.hp), u.maxHp, u.bino ? u.bino.yaw : u.turretYaw, f,
-      u.type.air ? u.curAlt : 0, am ? Math.floor(am.cur + 1e-6) : own && u.supply && isFinite(u.supply.ammo) ? Math.round(u.supply.ammo) : -1, // V7-M: Lkw: Munitionsvorrat im stock-Feld own && u.maxFuel ? Math.round(u.fuel) : 0,
+      u.type.air ? u.curAlt : 0, am ? Math.floor(am.cur + 1e-6) : own && u.supply && isFinite(u.supply.ammo) ? Math.round(u.supply.ammo) : -1, // V7-M: Lkw: Munitionsvorrat im stock-Feld
+      own && u.maxFuel ? Math.round(u.fuel) : 0, // V7-T: Zeile wiederhergestellt – der V7-M-Kommentar hatte das Treibstoff-Feld verschluckt (Snapshot um ein Feld verschoben)
       own && u.maxMaterial ? Math.round(u.material * 10) : 0, u.build ? Math.round(Math.min(1, u.build.progress) * 250) : 0, u.garrison ? u.garrison.id : 0,
       Math.round(u.supp || 0), u.vet || 0, packMods(u.mods) | (own ? (u.smokeN & 3) << 6 : 0),
       own ? (u.cargo?.length || 0) : 0, u.towing ? u.towing.id : 0, this.stanceBits(u, own)];
