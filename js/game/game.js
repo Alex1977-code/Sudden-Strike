@@ -107,7 +107,7 @@ export class Game {
     this.ringMatEnemy = new THREE.MeshBasicMaterial({ color: 0xe0705a, transparent: true, opacity: 0.9, depthWrite: false });
     this.listeners = {};
     this.rng = srandom; // V3-R1: Sim-Zufall für Missionsskripte (g.rng()) – Seed-Strom beim Speichern/Laden, sonst nativ
-    this.logistics = false; this.logi = null; this.charges = [];
+    this.logistics = false; this.ammoOn = false; this.ammoOnly = false; this.logi = null; this.charges = [];
     this.net = null; // wird von der Netzwerkschicht gesetzt ({ isClient, isHost, sendCommand(cmd) })
     this.unitMap = new Map();
     this._applyPlayers(DEFAULT_PLAYERS);
@@ -175,6 +175,11 @@ export class Game {
     this.demo = demo;
     // Logistik (Munition, Treibstoff, Bergung, Pioniere, Besatzungen) nur auf Wunsch der Mission (Gefecht); Kampagne unverändert
     this.logistics = mission.logistics === true;
+    // V7-M: Kampagnen-Standard „nur Munition“: begrenzter Munitionsvorrat + Nachschub über Versorgungs-Lkw, aber KEIN Treibstoff (maxFuel 0),
+    // keine Bau-/Räumbefehle. Voller Logistikmodus (mission.logistics === true, Gefecht, c3/c5/c6, Tutorial t2/t3) bleibt unverändert.
+    // Aus: mission.ammo === false (z. B. Tutorial t1: Einsteiger lernen erst Bewegen/Schießen, ohne Vorrat). Eigene Karten/Editor: unverändert.
+    this.ammoOn = this.logistics || (mission.ammo !== false && !!mission.campaignId && mission.campaignId !== 'tutorial' && !mission.custom);
+    this.ammoOnly = this.ammoOn && !this.logistics;
     this.charges = [];
     const q = this.settings.quality;
     setTextureQuality(q); // V4-BLD
@@ -254,6 +259,7 @@ export class Game {
     else {
       this.emit('preSetup', mission); // V3-X: Seed-RNG neu setzen (savegame.js), Schwierigkeitsgrad (difficulty.js)
       mission.setup(this);
+      this.logi.ensureTruck(); // V7-M: Kampagne „nur Munition“: mindestens ein Versorgungs-Lkw beim Spieler
       if (mission.abilities) this.setAbilities(mission.abilities);
     }
     this.houseBatch = batchHouses(this); // V3-R2: intakte Häuser je Viertel/Material zu einem Mesh (Auslösen bei Schaden)

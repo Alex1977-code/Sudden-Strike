@@ -27,6 +27,7 @@ const mission = placeMission(PLACE, {
   forces: ['10× Fallschirmjäger', '6× Rifleman', '4× Sten-Schütze', '4× Bren-Gunner', '4× PIAT-Team', '2× Sapper', '1× Scharfschütze', '1× Offizier', '1× Sanitäter', '1× Mörsertrupp', '3× 6-pdr', 'Fähigkeiten: Artillerie, Nebel, Fallschirmabwurf der zweiten Welle (1×)'],
   weather: { type: 'overcast', intensity: 0.35 }, time: { start: '10:30', speed: 3 },
   camera: { x: 62, z: 50, dist: 110 },
+  supplyTruck: false, // V7-M: kein automatischer Versorgungs-Lkw (eigene Abwurf-/Nachschubskripte (limitAmmo/refill))
   abilities: [{ id: 'ww2_artillery', charges: 3 }, { id: 'smoke', charges: 3 }, { id: 'ww2_paradrop_uk', charges: 1 }], // V6-B: zweite Welle per Fallschirm
 
   setup(g) {

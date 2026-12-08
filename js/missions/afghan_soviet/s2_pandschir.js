@@ -24,6 +24,7 @@ export default {
   weather: { type: 'clear' }, time: { start: '10:30', speed: 6 },
   camera: { x: -120, z: 60, dist: 120, yaw: 0 },
   friendlyEdge: [-292, 200],
+  supplyTruck: false, stockMul: 1.5, // V7-M: kein automatischer Versorgungs-Lkw (Hubschrauberlandung) – dafür größerer Startvorrat
   abilities: [{ id: 'af_sa_hind', charges: 2 }, { id: 'af_sa_su25', charges: 1 }, { id: 'af_c2_arty_sa', charges: 3 }],
   noDefaultDefeat: true,
 

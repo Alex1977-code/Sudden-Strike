@@ -125,6 +125,7 @@ function matchInto(g, res, fallback = true) {
   return res.matched.length - n0;
 }
 function assign(u, e) {
+  // V7-M: Munition/Vorrat wird nicht in der Kernarmee gespeichert – die Einheit der nächsten Mission startet mit vollem Munitionsvorrat (aufgefüllt)
   u.coreId = e.c; u.callsign = e.cs;
   u.xp = Math.max(u.xp || 0, e.xp || 0);
   let v = 0; while (v < 3 && u.xp >= TAC.vet.xp[v]) v++;

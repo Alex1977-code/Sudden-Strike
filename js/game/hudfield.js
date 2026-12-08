@@ -133,7 +133,6 @@ export class HudField {
     const g = this.g, inp = this.input, f = able(g, 'face', this.ownSel());
     if (!f.length) return false;
     const cmd = { t: 'face', ids: f.map((u) => u.id), dir: Math.round(dir * 1000) / 1000 };
-    if (inp.keys.has('Shift') || inp.queueMode) cmd.queue = undefined;
     const ok = g.issueCommand(cmd);
     if (ok === false) { g.audio.ui('fail'); return false; }
     if (mx !== undefined) g.effects.marker(mx, mz, 0x9ec5ff, 0.8, 1.6);
@@ -195,27 +194,46 @@ export class HudField {
       const pb = inp.pendingBuild;
       if (pb?.b6 && LAY[pb.mode] && (e.button === 0 || e.pointerType === 'touch')) {
         self.lay = { id: e.pointerId, sx: e.clientX, sy: e.clientY, start: inp.ground(e.clientX, e.clientY), cur: null };
+      } else if (pb?.b6 && pb.mode === 'face' && (e.button === 0 || e.pointerType === 'touch')) { // V7-R: Blickrichtung ziehen
+        self.faceDrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, start: inp.ground(e.clientX, e.clientY), cur: null };
       } else if (e.pointerType === 'mouse' && e.button === 2 && !pb && !inp.pendingAbility) {
-        const own = inp.ownSelected().filter((u) => !u.type.structure && u.speed > 0);
-        if (own.length) self.orient = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), on: false, start: inp.ground(e.clientX, e.clientY), cur: null, ctrl: e.ctrlKey, shift: e.shiftKey };
+        const own = inp.ownSelected().filter((u) => canDo(g, 'face', u) || (!u.type.structure && u.speed > 0)); // V7-R: auch Einzel-/Geschützauswahl
+        const hit = own.length ? g.pickUnit(e.clientX, e.clientY) : null;
+        if (own.length && !(hit && hit.side !== g.localSide && !hit.abandoned) && !(hit && hit.type.key === 'house')) self.orient = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), on: false, start: inp.ground(e.clientX, e.clientY), cur: null, ctrl: e.ctrlKey, shift: e.shiftKey, thr: 200 };
+      } else if (e.pointerType === 'touch' && !pb && !inp.pendingAbility && inp.pointers.size === 1) { // V7-R Touch: Ziel halten (≈0,28 s), dann ziehen = Bewegen mit Ausrichtung
+        const own = inp.ownSelected().filter((u) => canDo(g, 'face', u) || (!u.type.structure && u.speed > 0));
+        const hit = own.length ? g.pickUnit(e.clientX, e.clientY, 34) : null;
+        if (own.length && !hit && !inp.boxMode) self.orient = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), on: false, start: inp.ground(e.clientX, e.clientY), cur: null, touch: true, thr: 280, queue: inp.queueMode, ctrl: inp.amoveMode };
       }
     };
     inp.onMove = function (e) {
-      const L = self.lay, O = self.orient;
+      const L = self.lay, O = self.orient, F = self.faceDrag;
+      if (O && inp.pointers.size > 1) self.orient = null; // V7-R: zweiter Finger = Kamerageste
+      if (F && !F.pad && e.pointerId === F.id) { // V7-R: Blickrichtung ziehen (Maus links / Finger)
+        if (Math.hypot(e.clientX - F.sx, e.clientY - F.sy) > 12) F.cur = inp.ground(e.clientX, e.clientY);
+        if (e.pointerType === 'touch') { self._touchPointer(e); return; }
+      }
       if (L && e.pointerId === L.id) {
         if (Math.hypot(e.clientX - L.sx, e.clientY - L.sy) > 12) L.cur = inp.ground(e.clientX, e.clientY);
         if (e.pointerType === 'touch') { self._touchPointer(e); return; } // Finger zieht die Reihe statt die Kamera zu schieben
       }
-      if (O && e.pointerId === O.id) {
+      if (self.orient && e.pointerId === O.id) {
         const far = Math.hypot(e.clientX - O.sx, e.clientY - O.sy) > 8;
-        if (!O.on && far) { if (performance.now() - O.t >= 200) O.on = true; else self.orient = null; }
+        if (!O.on && far) { if (performance.now() - O.t >= (O.thr || 200)) O.on = true; else self.orient = null; }
         if (O.on) { O.cur = inp.ground(e.clientX, e.clientY); self._touchPointer(e); return; } // keine Kamerafahrt
       }
       baseMove(e);
     };
     inp.onUp = function (e, cancel) {
-      const L = self.lay, O = self.orient;
+      const L = self.lay, O = self.orient, F = self.faceDrag;
       baseUp(e, cancel);
+      if (F && !F.pad && e.pointerId === F.id) { // V7-R
+        self.faceDrag = null;
+        if (!cancel && F.start && Math.hypot(e.clientX - F.sx, e.clientY - F.sy) > 12) {
+          const end = inp.ground(e.clientX, e.clientY);
+          if (end && Math.hypot(end.x - F.start.x, end.z - F.start.z) > 0.5) self.issueFace(Math.atan2(end.x - F.start.x, end.z - F.start.z), end.x, end.z);
+        }
+      }
       if (L && e.pointerId === L.id) {
         self.lay = null;
         const pb = inp.pendingBuild;
@@ -228,12 +246,11 @@ export class HudField {
         self.orient = null;
         if (!cancel && O.on && O.start) {
           const end = inp.ground(e.clientX, e.clientY);
-          const own = inp.ownSelected().filter((u) => !u.type.structure && u.speed > 0);
+          const own = inp.ownSelected().filter((u) => canDo(g, 'face', u) || (!u.type.structure && u.speed > 0));
           if (end && own.length && Math.hypot(end.x - O.start.x, end.z - O.start.z) > 1.5) {
-            const dir = Math.atan2(end.x - O.start.x, end.z - O.start.z);
-            g.issueCommand({ t: 'move', ids: own.map((u) => u.id), x: O.start.x, z: O.start.z, dir, attackMove: O.ctrl || undefined, queue: O.shift || inp.queueMode || undefined });
-            g.effects.marker(O.start.x, O.start.z, 0xc8dc96, 0.8, 2);
-          } else if (end) inp.rightClick(O.sx, O.sy, O.ctrl);
+            const dir = Math.round(Math.atan2(end.x - O.start.x, end.z - O.start.z) * 1000) / 1000;
+            self.issueOrient(O.start, dir, { ctrl: O.ctrl, shift: O.shift });
+          } else if (end && !O.touch) inp.rightClick(O.sx, O.sy, O.ctrl);
         }
       }
     };
@@ -339,6 +356,63 @@ export class HudField {
         if (s) { ctx.strokeStyle = 'rgba(200,255,93,0.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s[0], s[1], 4, 0, 6.29); ctx.stroke(); }
       }
     }
+    this._drawFacing(ctx, proj, T, g); // V7-R
     ctx.restore();
+  }
+  // V7-R: Pfeil-Vorschau beim Ziehen, Blickrichtungs-Pfeile/Feuersektor der gewählten Einheiten, Halte-Ring (Touch/Maus)
+  _drawFacing(ctx, proj, T, g) {
+    const inp = this.input, now = performance.now();
+    const arrow = (a, b, col, w) => {
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = 6 + w * 2.2;
+      ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - h * Math.cos(ang - 0.45), b[1] - h * Math.sin(ang - 0.45)); ctx.lineTo(b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45)); ctx.closePath(); ctx.fill();
+    };
+    const gp = (x, z, dy = 0.5) => proj(x, T.surface(x, z) + dy, z);
+    // Halte-Ring: ab hier ziehen = Ausrichtung
+    const O = this.orient;
+    if (O && !O.on && O.start && now - O.t >= (O.thr || 200) && Math.hypot(inp.mouse.x - O.sx, inp.mouse.y - O.sy) < 9) {
+      const s = gp(O.start.x, O.start.z); if (s) { ctx.strokeStyle = 'rgba(200,255,93,0.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(s[0], s[1], 14, 0, 6.29); ctx.stroke(); ctx.fillStyle = '#e8f5c8'; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('ziehen = Blickrichtung', s[0], s[1] - 20); }
+    }
+    const own = this.ownSel();
+    const mode = inp.pendingBuild?.b6 && inp.pendingBuild.mode === 'face';
+    // Pfeile der gewählten Einheiten: gesetzte Blickrichtung (grünblau); im Modus „Blickrichtung“ auch die aktuelle Richtung (grau)
+    let n = 0;
+    for (const u of own) {
+      if (n++ > 40 || !u.alive) break;
+      const fac = u.facing !== null && u.facing !== undefined;
+      if (!fac && !mode) continue;
+      const d = fac ? u.facing : u.heading, len = u.radius + 5.5;
+      const a = gp(u.pos.x, u.pos.z, 0.6), b = gp(u.pos.x + Math.sin(d) * len, u.pos.z + Math.cos(d) * len, 0.6);
+      if (!a || !b) continue;
+      arrow(a, b, fac ? 'rgba(130,200,255,0.95)' : 'rgba(210,210,210,0.6)', fac ? 2.2 : 1.5);
+      if (fac && u.weapons?.length && own.length <= 6) { // Feuersektor (Bogen ±30°)
+        const R = Math.min(u.weapons[0].def.range || 30, 26);
+        ctx.strokeStyle = 'rgba(130,200,255,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath();
+        let first = true;
+        for (let k = -6; k <= 6; k++) { const aa = d + (k / 6) * 0.52, s = gp(u.pos.x + Math.sin(aa) * R, u.pos.z + Math.cos(aa) * R, 0.4); if (!s) continue; if (first) { ctx.moveTo(s[0], s[1]); first = false; } else ctx.lineTo(s[0], s[1]); }
+        ctx.stroke();
+      }
+    }
+    // Vorschau beim Ziehen (Modus Blickrichtung bzw. Gamepad-Stick bzw. Rechtsklick/Finger halten + ziehen)
+    const F = this.faceDrag, src = F?.start && F.cur ? F : O?.on && O.start && O.cur ? O : null;
+    if (src) {
+      const dir = Math.atan2(src.cur.x - src.start.x, src.cur.z - src.start.z);
+      const a = gp(src.start.x, src.start.z), b = gp(src.cur.x, src.cur.z);
+      if (a && b) arrow(a, b, '#9ee0ff', 3.5);
+      if (src === F) for (const u of able(g, 'face', own).slice(0, 40)) { // kleine Richtungsstriche an den Einheiten
+        const a2 = gp(u.pos.x, u.pos.z, 0.6), b2 = gp(u.pos.x + Math.sin(dir) * (u.radius + 4), u.pos.z + Math.cos(dir) * (u.radius + 4), 0.6);
+        if (a2 && b2) arrow(a2, b2, 'rgba(158,224,255,0.9)', 2);
+      }
+    }
+    // kurzes Aufleuchten nach dem Befehl
+    const FF = this.faceFlash;
+    if (FF && now - FF.t < 900) {
+      const k = 1 - (now - FF.t) / 900;
+      for (const id of FF.ids.slice(0, 30)) {
+        const u = g.unitById(id); if (!u?.alive) continue;
+        const a = gp(u.pos.x, u.pos.z, 0.7), b = gp(u.pos.x + Math.sin(FF.dir) * (u.radius + 8), u.pos.z + Math.cos(FF.dir) * (u.radius + 8), 0.7);
+        if (a && b) arrow(a, b, `rgba(158,224,255,${(0.9 * k).toFixed(2)})`, 2.5);
+      }
+    }
   }
 }

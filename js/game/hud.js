@@ -153,7 +153,7 @@ export class HUD {
     for (const [k, list] of groups) {
       const avg = list.reduce((s, u) => s + u.hp / u.maxHp, 0) / list.length;
       const d = document.createElement('div');
-      d.innerHTML = this._unitBox(list[0], avg, list.length, g.logistics && list[0].supply ? this._supplyFrac(list) : null);
+      d.innerHTML = this._unitBox(list[0], avg, list.length, g.ammoOn && list[0].supply ? this._supplyFrac(list) : null);
       const el = d.firstChild;
       el.dataset.k = k;
       el.title = list[0].name;
@@ -163,7 +163,7 @@ export class HUD {
   }
   _unitBox(u, hp, cnt, sup = null) {
     const col = hp > 0.6 ? '#46c46b' : hp > 0.3 ? '#e5b93e' : '#e5484d';
-    if (sup === null && cnt === undefined && this.game.logistics && u.supply) sup = this._supplyFrac([u]);
+    if (sup === null && cnt === undefined && this.game.ammoOn && u.supply) sup = this._supplyFrac([u]); // V7-M: ammoOn
     const supBar = sup !== null ? `<div class="sup" title="Lkw-Vorrat"><i style="width:${Math.max(0, sup * 100)}%"></i></div>` : '';
     const tc = SK_COL[u.side] || SK_COL.N;
     return `<div class="sel-unit" title="${u.name}" role="button" aria-label="${u.name}" style="--tc:${tc}">${icon(unitIconKey(u.type), { color: tc })}${cnt > 1 ? `<span class="cnt">${cnt}</span>` : ''}${supBar}<div class="hp"><i style="width:${Math.max(0, hp * 100)}%;background:${col}"></i></div></div>`;
@@ -346,7 +346,8 @@ export class HUD {
       const target = u.tags.has('target') || u.tags.has('protect');
       const building = u.build && u.build.progress < 1;
       // Kampfzustand (V3-M1): Winkel (Veteranen), Niederhalten/Panik, Hinterhalt, Brand/Kette auch ohne Auswahl anzeigen
-      const tacMark = !u.type.structure && (u.vet > 0 || u.supp >= TAC.supp.crouch || u.panicT > 0 || u.burnT > 0 || u.mods?.eng === 2 || (u.ambush?.on && u.side === ls));
+      const am0 = g.ammoOn && u.side === ls && !u.type.structure ? u.ammoInfo() : null, lowAm = !!am0 && am0.cur / am0.max < 0.25, fed = !!am0 && u.lastSupplied !== undefined && g.time - u.lastSupplied < 0.9; // V7-M: Munition knapp auch ohne Auswahl markieren
+      const tacMark = !u.type.structure && (lowAm || fed || u.vet > 0 || u.supp >= TAC.supp.crouch || u.panicT > 0 || u.burnT > 0 || u.mods?.eng === 2 || (u.ambush?.on && u.side === ls));
       const plain = !sel && u.hp >= u.maxHp && !target && !u.abandoned && !building;
       if (plain && !tacMark) continue;
       if (u.type.build && !sel && !building) continue;
@@ -372,17 +373,19 @@ export class HUD {
       if (building) { ctx.fillStyle = '#5dff8a'; ctx.font = '700 10px system-ui'; ctx.textAlign = 'left'; drawIcon(ctx, 'repair', x - 19, y - 9, 11, '#5dff8a'); ctx.fillText(`${Math.round(u.build.progress * 100)} %`, x - 12, y - 4); ctx.textAlign = 'center'; }
       // Logistik: Munitions-/Treibstoffbalken, Vorrat (Lkw), Baumaterial
       let yy = y + bh + 3;
-      if (sel && g.logistics && u.side === ls) {
+      if ((sel || lowAm || fed) && g.ammoOn && u.side === ls) { // V7-M: ammoOn (Kampagne: nur Munition; g.logistics = + Treibstoff/Material)
         const bar = (frac, col) => { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - bw / 2 - 1, yy - 1, bw + 2, 5); ctx.fillStyle = col; ctx.fillRect(x - bw / 2, yy, bw * Math.max(0, Math.min(1, frac)), 3); yy += 6; };
         const am = u.ammoInfo();
         if (am) bar(am.cur / am.max, am.cur < 1 ? '#ff5a5a' : '#6fb7ff');
         if (u.maxFuel) bar(u.fuel / u.maxFuel, u.fuel <= 0 ? '#ff5a5a' : '#ffb347');
-        if (u.supply) { bar(u.supply.ammo / u.type.supply.ammo, '#6fb7ff'); bar(u.supply.fuel / u.type.supply.fuel, '#ffb347'); }
+        if (u.supply) { bar(u.supply.ammo / u.type.supply.ammo, '#6fb7ff'); if (g.logistics) bar(u.supply.fuel / u.type.supply.fuel, '#ffb347'); }
         ctx.font = '10px system-ui'; ctx.textAlign = 'center';
-        if (u.maxMaterial || u.supply) { ctx.fillStyle = '#ffd500'; drawIcon(ctx, 'material', x - 8, yy + 4, 10, '#ffd500'); ctx.textAlign = 'left'; ctx.fillText(`${Math.floor((u.maxMaterial ? u.material : u.supply.material) + 1e-6)}`, x - 1, yy + 8); ctx.textAlign = 'center'; yy += 11; }
+        if (g.logistics && (u.maxMaterial || u.supply)) { ctx.fillStyle = '#ffd500'; drawIcon(ctx, 'material', x - 8, yy + 4, 10, '#ffd500'); ctx.textAlign = 'left'; ctx.fillText(`${Math.floor((u.maxMaterial ? u.material : u.supply.material) + 1e-6)}`, x - 1, yy + 8); ctx.textAlign = 'center'; yy += 11; }
+        if (fed) { ctx.fillStyle = '#7dff9a'; ctx.font = '700 10px system-ui'; ctx.fillText('+ Nachschub', x, yy + 8); yy += 11; } // V7-M: wird gerade versorgt
         if (u.immobilized) { ctx.fillStyle = '#ff8a8a'; ctx.fillText('Kette zerstört', x, yy + 8); yy += 11; }
         else if (u.maxFuel && u.fuel <= 0) { ctx.fillStyle = '#ff8a8a'; ctx.fillText('Tank leer', x, yy + 8); yy += 11; }
-        else if (am && am.cur < 1) { ctx.fillStyle = '#ff8a8a'; ctx.fillText('Munition leer', x, yy + 8); yy += 11; }
+        else if (am && am.cur < 1) { ctx.fillStyle = '#ff8a8a'; ctx.font = '700 10px system-ui'; drawIcon(ctx, 'ammo', x - 27, yy + 4, 10, '#ff5a5a'); ctx.fillText('Munition leer', x + 3, yy + 8); yy += 11; }
+        else if (am && am.cur / am.max < 0.25) { ctx.fillStyle = '#ffb347'; ctx.font = '700 10px system-ui'; drawIcon(ctx, 'ammo', x - 27, yy + 4, 10, '#ffb347'); ctx.fillText('Munition knapp', x + 3, yy + 8); yy += 11; } // V7-M
       }
       // Munition (Flugabwehr)
       if (sel && u.side === ls) {
@@ -572,13 +575,14 @@ export class HUD {
   }
   // Logistik-Zustand einer Einheit als Text (Auswahl-Detail)
   logiText(u) {
-    if (!this.game.logistics) return '';
+    if (!this.game.ammoOn) return ''; // V7-M
     const parts = [];
     const am = u.ammoInfo();
     if (am) parts.push(`Munition ${Math.floor(am.cur)}/${am.max}`);
     if (u.maxFuel) parts.push(`Treibstoff ${Math.round(u.fuel / u.maxFuel * 100)} %`);
     if (u.maxMaterial) parts.push(`Material ${Math.floor(u.material + 1e-6)}/${u.maxMaterial}`);
-    if (u.supply) parts.push(`Vorrat: Mun ${Math.round(u.supply.ammo / u.type.supply.ammo * 100)} % · Sprit ${Math.round(u.supply.fuel / u.type.supply.fuel * 100)} % · Mat ${Math.floor(u.supply.material)}`);
+    if (u.supply) parts.push(this.game.logistics ? `Vorrat: Mun ${Math.round(u.supply.ammo / u.type.supply.ammo * 100)} % · Sprit ${Math.round(u.supply.fuel / u.type.supply.fuel * 100)} % · Mat ${Math.floor(u.supply.material)}` : `Munitionsvorrat ${Math.round(u.supply.ammo / u.type.supply.ammo * 100)} %`);
+    if (am && am.cur >= 1 && am.cur / am.max < 0.25) parts.push('<span style="color:#ffb347">Munition knapp</span>'); else if (am && am.cur < 1) parts.push('<span style="color:#ff8a8a">Munition leer</span>'); // V7-M
     if (u.immobilized) parts.push('<span style="color:#ff8a8a">Kette zerstört</span>');
     else if (u.maxFuel && u.fuel <= 0) parts.push('<span style="color:#ff8a8a">Tank leer</span>');
     if (u.build && u.build.progress < 1) parts.push(`Bau ${Math.round(u.build.progress * 100)} %`);
@@ -614,13 +618,13 @@ export class HUD {
   // Kompakte Logistikzeile für die Handy-Auswahl (MP-T7): Munition, Treibstoff, Material, Lkw-Vorrat
   logiShort(u) {
     if (u.side !== this.game.localSide) return '';
-    if (!this.game.logistics) return this._tacShort(u);
+    if (!this.game.ammoOn) return this._tacShort(u);
     const p = [];
     const am = u.ammoInfo();
-    if (am) p.push(`<span title="Munition">${icon('ammo', { cls: 'ic-in' })}${Math.floor(am.cur)}/${am.max}</span>`);
+    if (am) p.push(`<span title="Munition" ${am.cur / am.max < 0.25 ? 'style="color:' + (am.cur < 1 ? '#ff8a8a' : '#ffb347') + '"' : ''}>${icon('ammo', { cls: 'ic-in' })}${Math.floor(am.cur)}/${am.max}</span>`); // V7-M: rot/amber bei knapp
     if (u.maxFuel) p.push(`<span title="Treibstoff">${icon('fuel', { cls: 'ic-in' })}${Math.round(u.fuel / u.maxFuel * 100)}%</span>`);
     if (u.maxMaterial) p.push(`<span title="Material">${icon('material', { cls: 'ic-in' })}${Math.floor(u.material + 1e-6)}/${u.maxMaterial}</span>`);
-    if (u.supply) p.push(`<span class="sup-txt" title="Lkw-Vorrat Munition · Treibstoff · Material">${icon('supply', { cls: 'ic-in' })} M${Math.round(u.supply.ammo / u.type.supply.ammo * 100)}% S${Math.round(u.supply.fuel / u.type.supply.fuel * 100)}% B${Math.floor(u.supply.material)}</span>`);
+    if (u.supply) p.push(`<span class="sup-txt" title="Lkw-Vorrat Munition · Treibstoff · Material">${icon('supply', { cls: 'ic-in' })} M${Math.round(u.supply.ammo / u.type.supply.ammo * 100)}%${this.game.logistics ? ` S${Math.round(u.supply.fuel / u.type.supply.fuel * 100)}% B${Math.floor(u.supply.material)}` : ''}</span>`);
     if (u.immobilized) p.push('<span style="color:#ff8a8a">Kette!</span>');
     else if (u.maxFuel && u.fuel <= 0) p.push('<span style="color:#ff8a8a">Tank leer</span>');
     if (u.mods?.eng === 2) p.push('<span style="color:#ff5a5a">Brand!</span>');
@@ -638,7 +642,7 @@ export class HUD {
     if (u.ambush?.on) p.push('<span style="color:#c8a2ff">Hinterhalt</span>');
     return p.join(' ');
   }
-  _supplyFrac(list) { return list.reduce((s, u) => s + (u.supply ? (u.supply.ammo / u.type.supply.ammo + u.supply.fuel / u.type.supply.fuel) / 2 : 0), 0) / list.length; }
+  _supplyFrac(list) { const am = !this.game.logistics; return list.reduce((s, u) => s + (u.supply ? (am ? u.supply.ammo / u.type.supply.ammo : (u.supply.ammo / u.type.supply.ammo + u.supply.fuel / u.type.supply.fuel) / 2) : 0), 0) / list.length; } // V7-M: nur Munition → nur Munitionsbalken
   // V7-C: Grundbefehle (#orders) nur zeigen, wenn mindestens eine gewählte Einheit sie ausführen kann (Rahmen/Alle/Sicht bleiben)
   refreshOrders(own) {
     const el = $('orders'); if (!el) return;

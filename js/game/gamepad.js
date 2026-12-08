@@ -21,6 +21,7 @@ export const GAMEPAD_BINDINGS = [
   ['RB (R1)', 'Fähigkeitenmenü: Stick/Steuerkreuz wählen, A bestätigt, B bricht ab, dann A auf das Ziel'],
   ['LB + RB', 'Befehlsring: Insassen einzeln aussteigen, „Alle aussteigen“, „Besatzung raus“ und alle Knöpfe der Befehlsleiste (Kriechen, Formation, Nebel, Hinterhalt, Minen räumen, Brücke, Haltungen, Rückzug …) – Stick wählt, A führt aus'],
   ['Minen / Reparatur / Formation', 'LB+RB-Ring: „Panzermine“/„Schützenmine“ → A am Cursor legt je eine Mine · „Reparieren“ → A auf das beschädigte Fahrzeug (oder Bergepanzer gewählt + B darauf) · Block/Linie/Keil/Kolonne für die Gruppe'], // V6-B
+  ['Blickrichtung', 'LB+RB-Ring: „Blickrichtung“ → rechten Stick in die gewünschte Richtung halten und loslassen (oder A auf einen Punkt) – Einheiten drehen sich auf der Stelle'], // V7-R
   ['Steuerkreuz', 'Gruppen 1–4 wählen (2x = Kamera hin) · LB + Steuerkreuz = Gruppe speichern'],
   ['Start (Options)', 'Pausemenü'],
   ['Back (Share)', 'Kurz: alle auswählen · Lang halten: diese Hilfe'],
@@ -159,9 +160,11 @@ export class GamepadControl {
     if (this.cy >= innerHeight - 1 - m && s.ly > 0.2) dz += s.ly;
     if (dx || dz) cam.pan(dx * sp, dz * sp);
     // Kamera: rechter Stick + Trigger
-    if (s.rx) cam.rotate(-s.rx * dt * 2);
+    const faceMode = !!(inp.pendingBuild?.b6 && inp.pendingBuild.mode === 'face'); // V7-R: rechter Stick = Blickrichtung (Loslassen bestätigt)
+    if (faceMode) this.hud.ext?.b6?.padFace(s.rx, s.ry, s.rm, dt); else if (this.hud.ext?.b6?.faceDrag?.pad) this.hud.ext.b6.faceDrag = null;
+    if (s.rx && !(faceMode && s.rm > 0.15)) cam.rotate(-s.rx * dt * 2);
     const zin = s.val(BTN.RT), zout = s.val(BTN.LT);
-    const z = s.ry * 1.4 + (zout - zin) * 1.6;
+    const z = (faceMode && s.rm > 0.15 ? 0 : s.ry * 1.4) + (zout - zin) * 1.6;
     if (z) cam.zoom(Math.exp(z * dt));
     // A: auswählen / Rahmen
     if (s.edge(BTN.A)) {

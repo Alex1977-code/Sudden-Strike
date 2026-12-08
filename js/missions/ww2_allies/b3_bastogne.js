@@ -26,6 +26,7 @@ const mission = placeMission(PLACE, {
   forces: ['16× Rifleman', '8× Fallschirmjäger', '4× BAR-Schütze', '5× Bazooka-Team', '2× Pionier', '2× Sanitäter', '1× Offizier', '2× Mörsertrupp', '1× Scharfschütze', '3× 57-mm-Pak', '2× M101-Haubitze', '3× Sherman', '2× M10', 'Fähigkeiten: Artillerie, Nebel; später Jabo-Angriff'],
   weather: { type: 'fog', intensity: 0.55, changes: [{ at: 120, type: 'snow', intensity: 0.6, fade: 30 }, { at: CLEAR, type: 'clear', intensity: 0, fade: 45 }] }, time: { start: '07:30', speed: 3 },
   camera: { x: 0, z: 20, dist: 120 },
+  supplyTruck: false, // V7-M: kein automatischer Versorgungs-Lkw (eigene Nachschubskripte (limitAmmo/refill))
   abilities: [{ id: 'ww2_artillery', charges: 3 }, { id: 'smoke', charges: 2 }, { id: 'ww2_airstrike_us', charges: 0 }],
 
   setup(g) {

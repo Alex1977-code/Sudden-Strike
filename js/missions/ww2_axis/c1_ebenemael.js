@@ -45,6 +45,7 @@ export default placeMission(PLACE, {
   time: { start: '04:25', speed: 6 },
   env: { season: 'summer', sunElev: 5, sunAzim: 80, fogDensity: 0.0032 },
   camera: { x: -2, z: -22, dist: 120 },
+  supplyTruck: false, stockMul: 2, // V7-M: kein automatischer Versorgungs-Lkw (Luftlandung per Lastensegler) – dafür größerer Startvorrat
   abilities: [{ id: 'ww2_airstrike_de', charges: 2 }, { id: 'ww2_paradrop_de', charges: 1 }, { id: 'smoke', charges: 2 }], // V6-B: Fallschirm-Verstärkung
 
   setup(g) {

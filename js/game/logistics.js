@@ -77,6 +77,41 @@ export class Logistics {
   }
   get on() { return this.g.logistics; }
 
+  // V7-M: Kampagne „nur Munition“ – hat der Spieler keinen Versorgungs-Lkw, stellt das Spiel einen epochenpassenden zum Start hinter die Truppe
+  // (Opt-out: mission.supplyTruck === false, z. B. Luftlande-/Marinemissionen; dort gilt mission.stockMul = größerer Startvorrat).
+  // Kein Zufall (deterministisch), Kernarmee ignoriert ihn (_coreSkip), Tag 'ammoTruck'.
+  ensureTruck() {
+    const g = this.g, m = g.mission, ls = g.localSide;
+    if (!g.ammoOnly || !m || m.supplyTruck === false) return null;
+    const own = g.units.filter((u) => u.alive && u.side === ls && !u.type.structure && !u.abandoned && !u.type.rail);
+    if (this._truckDone) return null;
+    if (own.some((u) => u.supply)) { this._truckDone = true; return null; }
+    const ground = own.filter((u) => !u.type.air && !u.type.naval && !u.type.cp);
+    if (ground.length < 2) return null; // Truppe erscheint erst per Skript: update() versucht es nach 5 s noch einmal
+    this._truckDone = true;
+    if (ground.length < own.length * 0.5) return null;
+    // Typ: Epoche/Fraktion der meisten eigenen Bodeneinheiten
+    const cnt = new Map(); let best = null;
+    for (const u of ground) { const k = (u.type.era || 'modern') + '|' + (u.type.faction || (/^(e_|ru_|m_ru)/.test(u.type.key) ? 'RU' : 'UA')); cnt.set(k, (cnt.get(k) || 0) + 1); if (!best || cnt.get(k) > cnt.get(best)) best = k; }
+    const [era, fac] = best.split('|');
+    let key = null;
+    if (era === 'modern') key = fac === 'RU' ? 'ru_supply' : 'ua_supply';
+    else key = Object.keys(UNIT_TYPES).sort().find((k) => { const t = UNIT_TYPES[k]; return t.supply && t.era === era && t.faction === fac && t.vehicle && !t.rail && !t.air && !t.unmanned; });
+    if (!key || !UNIT_TYPES[key]) return null;
+    // Standort: Schwerpunkt der Bodentruppe, 18 m abgewandt vom Gegner-Schwerpunkt, auf begehbarem Gelände (Ring-Suche, feste Reihenfolge)
+    const cx = ground.reduce((a, u) => a + u.pos.x, 0) / ground.length, cz = ground.reduce((a, u) => a + u.pos.z, 0) / ground.length;
+    const en = g.units.filter((u) => u.alive && u.side !== ls && u.side !== 'N' && !u.type.structure && !u.type.air);
+    let ex = 0, ez = 0; if (en.length) { ex = en.reduce((a, u) => a + u.pos.x, 0) / en.length; ez = en.reduce((a, u) => a + u.pos.z, 0) / en.length; }
+    let dx = cx - ex, dz = cz - ez; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl; if (!en.length) { dx = 0; dz = 1; }
+    const T = g.terrain, ok = (x, z) => { const k = T.cellIndex(x, z); return k >= 0 && !T.gWater[k] && !T.gBlocked[k] && T.inBounds(x, z, -12); };
+    let px = cx + dx * 18, pz = cz + dz * 18;
+    search: for (let r = 0; r <= 60; r += 6) for (let a = 0; a < 12; a++) { const x = cx + dx * 18 + Math.cos(a * 0.5236) * r, z = cz + dz * 18 + Math.sin(a * 0.5236) * r; if (ok(x, z)) { px = x; pz = z; break search; } }
+    const head = Math.atan2(ex - px, ez - pz) || 0;
+    const u = g.spawn(key, ls, px, pz, { heading: head, tags: ['ammoTruck'] });
+    u._coreSkip = true; u.autoTruck = true;
+    return u;
+  }
+
   // ---------- Hauptschleife (4×/s) ----------
   update(dt) {
     const g = this.g;
@@ -94,7 +129,8 @@ export class Logistics {
       if (t.repair) repairers.push(u);
       if (t.medic) medics.push(u);
     }
-    if (this.on) {
+    if (g.ammoOnly && !this._truckDone && g.time >= 5) { this.ensureTruck(); this._truckDone = true; } // V7-M: Spätstarter (Truppe per Skript)
+    if (g.ammoOn) { // V7-M: Munition-Nachschub auch im Kampagnenmodus „nur Munition“ (Treibstoff: nur maxFuel > 0, also nur im vollen Logistikmodus)
       this.supplyTick(step, trucks);
       this.pointTick(step, trucks);
     }

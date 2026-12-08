@@ -47,6 +47,7 @@ export default {
     { x: AF[0], z: AF[1], r: 40, label: 'Flugplatz Maleme', color: '#5db8ff' },
     { x: -174, z: -131, r: 10, label: 'Tavronitis-Brücke', color: '#ffe9a8' },
   ],
+  supplyTruck: false, stockMul: 1.8, // V7-M: kein automatischer Versorgungs-Lkw (Fallschirmabsprung) – dafür größerer Startvorrat
   abilities: [{ id: 'ww2_paradrop_de', charges: 2 }, { id: 'ww2_airstrike_de', charges: 1 }, { id: 'ww2_artillery', charges: 2 }],
 
   setup(g) {

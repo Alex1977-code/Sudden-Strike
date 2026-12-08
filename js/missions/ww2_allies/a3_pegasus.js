@@ -23,6 +23,7 @@ const mission = placeMission(PLACE, {
   forces: ['15× Fallschirmjäger (Sten)', '11× Rifleman', '4× Bren-Gunner', '3× PIAT-Team', '4× Sapper', '2× Offizier', '1× Sanitäter', '1× Mörsertrupp', '1× 6-pdr (Lastensegler)', 'Fähigkeiten: Artillerie, Fallschirmabwurf, Nebel'],
   weather: { type: 'clear' }, time: { start: '00:16', speed: 24 },
   camera: { x: 10, z: -20, dist: 100 },
+  supplyTruck: false, stockMul: 2, // V7-M: kein automatischer Versorgungs-Lkw (Luftlandung per Lastensegler) – dafür größerer Startvorrat
   abilities: [{ id: 'ww2_artillery', charges: 2 }, { id: 'ww2_paradrop_uk', charges: 1 }, { id: 'smoke', charges: 2 }],
 
   setup(g) {

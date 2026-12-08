@@ -27,6 +27,7 @@ const mission = placeMission(PLACE, {
   forces: ['4× LCVP-Landungsboot mit je 12 Mann', '1× LCVP der Rangers', '4× Pionier', '2× Bazooka', '2× BAR', '1× Offizier', '1× Sanitäter', 'Verstärkung: Sherman auf dem Strand', 'Fähigkeiten: Artillerie (Zerstörer), Jabo-Angriff, Nebel'],
   weather: { type: 'overcast', intensity: 0.25 }, time: { start: '07:00', speed: 3 },
   camera: { x: -20, z: -228, dist: 120 },
+  supplyTruck: false, stockMul: 1.6, // V7-M: kein automatischer Versorgungs-Lkw (Anlandung über den Strand) – dafür größerer Startvorrat
   abilities: [{ id: 'ww2_artillery', charges: 5 }, { id: 'ww2_airstrike_us', charges: 3 }, { id: 'smoke', charges: 4 }],
 
   setup(g) {

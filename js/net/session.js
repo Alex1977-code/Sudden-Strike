@@ -403,7 +403,7 @@ export class HostSession {
     if (own && u.camoWork > 0) f |= F.camoWork;
     const am = own ? u.ammoInfo() : null;
     return [u.id, TYPE_IDX.get(u.type.key), u.owner ?? -1, u.pos.x, u.pos.z, u.heading, Math.max(0, u.hp), u.maxHp, u.bino ? u.bino.yaw : u.turretYaw, f,
-      u.type.air ? u.curAlt : 0, am ? Math.floor(am.cur + 1e-6) : -1, own && u.maxFuel ? Math.round(u.fuel) : 0,
+      u.type.air ? u.curAlt : 0, am ? Math.floor(am.cur + 1e-6) : own && u.supply && isFinite(u.supply.ammo) ? Math.round(u.supply.ammo) : -1, // V7-M: Lkw: Munitionsvorrat im stock-Feld own && u.maxFuel ? Math.round(u.fuel) : 0,
       own && u.maxMaterial ? Math.round(u.material * 10) : 0, u.build ? Math.round(Math.min(1, u.build.progress) * 250) : 0, u.garrison ? u.garrison.id : 0,
       Math.round(u.supp || 0), u.vet || 0, packMods(u.mods) | (own ? (u.smokeN & 3) << 6 : 0),
       own ? (u.cargo?.length || 0) : 0, u.towing ? u.towing.id : 0, this.stanceBits(u, own)];
@@ -671,7 +671,7 @@ export class ClientSession {
       }
     }
     if (u.side === g.localSide) { u.smokeN = ((mod || 0) >> 6) & 3; u.ambush = f & F.ambush ? { on: true, range: u.ambush?.range ?? 25 } : (u.ambush ? { ...u.ambush, on: false } : null); u.ledT = f & F.led ? g.time + 0.6 : -99; }
-    if (stock >= 0) { const ws = u.weapons.find((w) => w.stockMax !== Infinity); if (ws) ws.stock = stock; }
+    if (stock >= 0) { const ws = u.weapons.find((w) => w.stockMax !== Infinity); if (ws) ws.stock = stock; else if (u.supply) u.supply.ammo = stock; } // V7-M
     if (u.maxFuel) u.fuel = fuel;
     if (u.maxMaterial && (u.side === g.localSide)) u.material = mat / 10;
     if (u.build && Math.abs(u.build.progress - build / 250) > 1e-3) g.logi.setProgress(u, build / 250);

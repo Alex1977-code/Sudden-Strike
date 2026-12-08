@@ -135,12 +135,12 @@ export class MissionAI {
     }
     // Baustein-Steuerungen (alle Schwierigkeiten)
     if (this.ctl.length) this.ctl = this.ctl.filter((c) => { try { return c.step(this, step, pl, plVis) !== false; } catch (e) { console.warn('[missionkit]', e); return false; } });
+    let budget = 5; // Deckung beziehen gestaffelt (Wegsuche teuer – Handy); Bausteine mit cover/garrison auch auf Leicht
+    if (T > 0.5) for (const s of this.squads) if (!s.done && !s.setup && budget > 0 && (this.autoOn || s.opts?.cover !== undefined)) budget -= this._setupSquad(s, budget);
     if (!this.autoOn || !L.auto) return;
     this.phase++;
-    let budget = 2; // Deckung beziehen gestaffelt (Wegsuche teuer – Handy)
     for (const s of this.squads) {
       if (s.done) continue;
-      if (!s.setup && T > 0.5 && budget > 0) { budget--; this._setupSquad(s); }
       if (s.role === 'def' || s.role === 'reserve') this._defend(s, pl, plVis);
       else if (s.role === 'mob' && L.escort) this._escort(s, plVis);
       if (L.retreatAt > 0 && s.state !== 'retreat' && s.role !== 'counter') this._checkRetreat(s, pl);
@@ -155,28 +155,29 @@ export class MissionAI {
   }
 
   // ---- Deckung beziehen (einmal je Trupp) ----
-  _setupSquad(s) {
-    s.setup = true;
+  // gestaffelt: je Takt höchstens `budget` Wegsuchen (Haus/Deckung), Rest im nächsten Takt (Handy-CPU)
+  _setupSquad(s, budget) {
     const L = this.L, o = s.opts || {};
-    if (s.role === 'mob') return;
     const forced = o.cover !== undefined || o.garrison !== undefined;
-    if (!L.auto && !forced) return;
-    const gFrac = o.garrison ?? L.garrison;
+    if (s.role === 'mob' || (!L.auto && !forced)) { s.setup = true; return 0; }
     const coverOn = o.cover ?? L.cover;
-    const reserved = [];
-    let gLeft = Math.round(s.units.filter((u) => u.type.infantry).length * gFrac);
-    for (const u of s.units) {
+    if (s.setupI === undefined) { s.setupI = 0; s.reserved = []; s.gLeft = Math.round(s.units.filter((u) => u.type.infantry).length * (o.garrison ?? L.garrison)); }
+    let used = 0;
+    while (s.setupI < s.units.length && used < budget) {
+      const u = s.units[s.setupI++];
       if (u.cantMove || !u.speed) { this._ambushSetup(u, o); continue; }
-      if (u.type.infantry) {
-        if (u.garrison || u.garrisonGoal) continue;
-        if (gLeft > 0 && !u.type.officer && this._garrisonNear(u, 30)) { gLeft--; continue; }
-        if (!coverOn) continue;
-        if (this._inCover(u)) { this._hold(u); continue; }
-        const p = this.coverPoint(u, u.pos.x, u.pos.z, 22, null, reserved);
-        if (p) { reserved.push(p); u.moveTo(p[0], p[1]); this._hold(u); if (u.ai?.mode === 'guard') u.ai.home = [p[0], p[1]]; this.stats.cover++; }
-        if (o.dig && this.g.tac) this.g.later(8 + srandom() * 4, () => { if (u.alive && !u.moving && !u.garrison) this.g.command(u.owner, { t: 'dig', ids: [u.id] }); });
-      } else this._ambushSetup(u, o);
+      if (!u.type.infantry) { this._ambushSetup(u, o); continue; }
+      if (u.garrison || u.garrisonGoal) continue;
+      used++;
+      if (s.gLeft > 0 && !u.type.officer && this._garrisonNear(u, 30)) { s.gLeft--; continue; }
+      if (!coverOn) continue;
+      if (this._inCover(u)) { this._hold(u); continue; }
+      const p = this.coverPoint(u, u.pos.x, u.pos.z, 22, null, s.reserved);
+      if (p) { s.reserved.push(p); u.moveTo(p[0], p[1]); this._hold(u); if (u.ai?.mode === 'guard') u.ai.home = [p[0], p[1]]; this.stats.cover++; }
+      if (o.dig && this.g.tac) this.g.later(8 + srandom() * 4, () => { if (u.alive && !u.moving && !u.garrison) this.g.command(u.owner, { t: 'dig', ids: [u.id] }); });
     }
+    if (s.setupI >= s.units.length) { s.setup = true; s.reserved = null; }
+    return used;
   }
   _hold(u) { if (!u.ai || u.ai.mode === 'guard' || u.ai.mode === 'hold') { u.moveMode = 'hold'; u.anchor = null; } }
   _ambushSetup(u, o = {}) {
@@ -322,7 +323,7 @@ export class MissionAI {
   _arrive(s) {
     s.state = 'idle'; s.contactT = -99;
     if (s.joinTo && !s.joinTo.done) { for (const u of s.units) { s.joinTo.units.push(u); this.sq.set(u.id, s.joinTo); } s.done = true; s.joinTo.w0 += s.w || 0; return; }
-    s.home = s.dest || [s.cx, s.cz]; s.w0 = s.w || s.w0; s.setup = false; // neu eingraben
+    s.home = s.dest || [s.cx, s.cz]; s.w0 = s.w || s.w0; s.setup = false; s.setupI = undefined; // neu Deckung beziehen
     if (this.L.dig) for (const u of s.units) if (u.type.infantry && !u.garrison) this.g.command(u.owner, { t: 'dig', ids: [u.id] });
   }
 

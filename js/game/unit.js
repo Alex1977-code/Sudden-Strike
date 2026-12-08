@@ -18,6 +18,7 @@ const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Qua
 // FP_M: Sicherheitsabstand, den Bewegung und Herausdrücken zusätzlich einhalten (fängt das Abdrängen durch
 // Nachbareinheiten in game.separate ab, das nur den Mittelpunkt prüft).
 const FP_EPS = 0.01, FP_M = 0.15;
+const ENEMY_STOCK = 3; // V7-M: Munitionsvorrat gegnerischer Kampagnen-Einheiten (Faktor; Gegner hat keinen Nachschub)
 const _fp = { pen: 0, nx: 0, nz: 0 };
 function footPen(u, x, z, h, m = FP_M) {
   const g = u.game, t = g.terrain, pf = g.pathfinder, gw = t.gw;
@@ -96,15 +97,18 @@ export class Unit {
     this.barrelPitch = 0;
     // Logistik (MP-T4b, nur mit game.logistics): stock = Munitionsvorrat in Schuss (Infinity = unbegrenzt), fuel = Fahrzeit in s.
     // Alles einfache Zahlen/Flags → direkt in Snapshots übertragbar.
-    const L = !!game.logistics;
-    this.weapons = type.weaponDefs.map((w) => ({ def: w, cd: srand(0, w.reload || 1), ammo: w.ammo ?? Infinity, reloadT: 0, target: null, acqT: srand(0, 0.4), stock: L && w.stock ? w.stock : Infinity, stockMax: L && w.stock ? w.stock : Infinity }));
+    // V7-M: Munition (game.ammoOn) und Treibstoff (game.logistics) getrennt: Kampagnen = nur Munition. Gegner-Vorrat ×ENEMY_STOCK (keine Nachschub-KI),
+    // neutrale Einheiten (side 'N', z. B. verlassene Fahrzeuge) behalten den vollen Vorrat.
+    const L = !!game.logistics, A = !!game.ammoOn && !(game.ammoOnly && (type.air || type.structure)); // Kampagne: Flugzeuge/Bauwerke ohne Vorrat (kein Nachschub möglich)
+    const sm = A && game.ammoOnly && side !== 'N' ? (side !== game.localSide ? ENEMY_STOCK : (game.mission?.stockMul || 1)) : 1; // mission.stockMul: größerer eigener Startvorrat (Luftlande-/Marinemissionen ohne Lkw)
+    this.weapons = type.weaponDefs.map((w) => ({ def: w, cd: srand(0, w.reload || 1), ammo: w.ammo ?? Infinity, reloadT: 0, target: null, acqT: srand(0, 0.4), stock: A && w.stock ? Math.round(w.stock * sm) : Infinity, stockMax: A && w.stock ? Math.round(w.stock * sm) : Infinity }));
     this.maxFuel = L && type.vehicle ? (type.fuel || (type.armor === 'heavy' ? 480 : 600)) : 0;
     this.fuel = this.maxFuel;
     this.maxMaterial = type.engineer ? type.engineer.material : 0; // Baumaterial-Ladungen (Pionier)
     this.material = this.maxMaterial;
     this.minesAT = this.maxMinesAT = type.engineer?.mines?.at || 0; // V6-B: Minen zum Legen ({t:'laymines'}), Nachschub am Versorgungs-Lkw
     this.minesAP = this.maxMinesAP = type.engineer?.mines?.ap || 0;
-    this.supply = L && type.supply ? { ammo: type.supply.ammo, fuel: type.supply.fuel, material: type.supply.material } : null; // Versorgungsvorrat (Lkw)
+    this.supply = A && type.supply ? { ammo: type.supply.ammo, fuel: type.supply.fuel, material: game.ammoOnly ? Infinity : type.supply.material } : null; // Versorgungsvorrat (Lkw); V7-M: nur Munition → Material unbegrenzt (Minen-Nachschub wie zuvor frei)
     this.immobilized = false; // Kette/Antrieb zerstört
     this.abandoned = false;   // Besatzung ausgestiegen (side 'N')
     this.crew = type.vehicle && !type.structure ? 1 : 0;
@@ -715,7 +719,14 @@ export class Unit {
       if (w.indirect && this.moving) continue;
       ws.cd = w.reload * srand(0.9, 1.1) * (tac ? tac.reloadMul(this) : 1);
       if (w.ammo) { ws.ammo--; if (ws.ammo <= 0) ws.reloadT = w.reloadAmmo; }
-      if (ws.stock !== Infinity) ws.stock--;
+      if (ws.stock !== Infinity) {
+        ws.stock--;
+        // V7-M: Funkspruch „Munition knapp/leer“ – einmal je Abstieg (Schwelle 25 % bzw. 0) für die Hauptwaffe, nur menschliche Spieler, höchstens alle 4 s je Team (nur Meldung, keine Sim-Wirkung)
+        if (game.ammoOn && (ws.stock === 0 || ws.stock === Math.max(1, Math.floor(ws.stockMax * 0.25))) && ws === this.weapons.find((q) => q.stockMax !== Infinity) && this.side !== 'N' && !game.isAIOwned(this) && !(game._ammoSayT?.[this.side] > game.time - 4)) {
+          (game._ammoSayT ||= {})[this.side] = game.time;
+          game.sayTo(this.side, 'Funk', ws.stock === 0 ? `${this.name}: Munition leer! Versorgungs-Lkw heranführen.` : `${this.name}: Munition knapp!`, 3.5);
+        }
+      }
       if (this.garrison) this.garrison.revealT = game.time;
       game.combat.fire(this, ws, target, threat);
     }

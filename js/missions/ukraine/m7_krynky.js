@@ -49,6 +49,7 @@ export default {
   weather: { type: 'fog', intensity: 0.22, changes: [{ at: 200, type: 'overcast', intensity: 0.4, fade: 80 }] },
   time: { start: '02:20', speed: 6 },
   camera: { x: -5, z: -105, dist: 105, yaw: 0 },
+  supplyTruck: false, stockMul: 2, // V7-M: kein automatischer Versorgungs-Lkw (Übersetzen per Boot) – dafür größerer Startvorrat
   abilities: ['scan', { id: 'artillery', charges: 5 }, { id: 'fpv', charges: 4 }, { id: 'm_fiberfpv', charges: 4 }, { id: 'smoke', charges: 2 }],
   friendlyEdge: [0, -270],
   noDefaultDefeat: true,
