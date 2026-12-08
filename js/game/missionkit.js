@@ -41,7 +41,7 @@ const HARD = { tick: 1.0, auto: true, cover: true, garrison: 1, hold: 'fort', le
 export const AI_TUNE = {
   // auto=false: Automatik aus (bisheriges Verhalten); Bausteine skalieren über offmapK (Intervall ×) und react (Verzögerung ×)
   easy: { tick: 2.5, auto: false, cover: false, garrison: 0, relocate: false, ambushK: 0, camo: false, retreatAt: 0, counter: 0, counterDelay: 90, counterMax: 4, counterR: 140, arty: false, artyMin: 9, escort: false, vehWithdraw: 0, bridgeFire: false, dig: false, prep: false, offmapK: 1.6, react: 1.6, support: false },
-  normal: { tick: 1.5, auto: true, cover: true, garrison: 0.6, hold: 'fort', leash: 28, retreatMode: 'fight', relocate: true, ambushK: 0.8, camo: false, retreatAt: 0.25, counter: 2, counterDelay: 50, counterMax: 6, counterR: 170, arty: true, artyMin: 4, escort: true, vehWithdraw: 0.3, bridgeFire: true, dig: false, prep: false, offmapK: 1, react: 1, support: true, supportR: 110, bound: true, mortar: { first: 75, cd: 80, shells: 4, min: 5 } },
+  normal: { tick: 1.5, auto: true, cover: true, garrison: 0.8, hold: 'fort', leash: 32, retreatMode: 'fight', relocate: true, ambushK: 0.7, camo: false, retreatAt: 0.2, counter: 2, counterDelay: 50, counterMax: 6, counterR: 170, arty: true, artyMin: 4, escort: true, vehWithdraw: 0.3, bridgeFire: true, dig: false, prep: false, offmapK: 1, react: 1, support: true, supportR: 110, bound: true, mortar: { first: 60, cd: 65, shells: 4, min: 4 } },
   hard: HARD,
   veteran: { ...HARD, tick: 0.8, counter: 4, counterDelay: 25, counterMax: 12, counterR: 250, artyMin: 2, offmapK: 0.65, react: 0.35, mortar: { first: 40, cd: 45, shells: 6, min: 3 } },
 };
