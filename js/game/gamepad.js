@@ -2,6 +2,7 @@
 // Spiel: virtueller Cursor + dieselben Input-Methoden wie Maus (pickAt/commandAt/boxSelect/…).
 // Menüs: Fokus-Navigation über sichtbare Elemente des obersten Bildschirms.
 import { icon } from './icons.js';
+import { able } from './canDo.js'; // V7-C
 
 const KEY = 'steppensturm.gamepad.v1';
 const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
@@ -184,7 +185,7 @@ export class GamepadControl {
     if (s.edge(BTN.Y)) {
       const own = inp.ownSelected();
       if (own.length) {
-        if (LB) { g.issueCommand({ t: 'hold', ids: own.map((u) => u.id), value: !own.every((u) => u.holdFire) }); this.hud.refreshSelection?.(); }
+        if (LB) { const f = able(g, 'hold', own); if (f.length) { g.issueCommand({ t: 'hold', ids: f.map((u) => u.id), value: !f.every((u) => u.holdFire) }); this.hud.refreshSelection?.(); } } // V7-C
         else g.issueCommand({ t: 'stop', ids: own.map((u) => u.id) });
       }
     }

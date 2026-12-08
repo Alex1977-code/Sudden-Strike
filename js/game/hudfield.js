@@ -12,6 +12,7 @@
 //   Gamepad: alle Knöpfe über den Befehlsring (LB+RB); A am Cursor legt eine Mine bzw. wählt das Reparaturziel.
 import { ORD, FORMATION_NAMES } from './orders.js';
 import { drawIcon } from './icons.js';
+import { canDo, able } from './canDo.js'; // V7-C
 
 const LAY = { lay_at: 'at', lay_ap: 'ap' };
 const fmOf = (g, list) => g.orders?.formationOf(g.localPlayerId, list) || 'block';
@@ -49,16 +50,16 @@ export class HudField {
     return ORD.formations.map((f) => btn('formation', f, 'formation_' + f, FORMATION_NAMES[f], false, f === cur)).join('');
   }
   buttons(own, pend, btn) {
-    const eng = own.filter((u) => u.type.engineer && !u.garrison);
+    const g = this.g;
+    // V7-C: Minen nur anzeigen, solange ein Pionier Vorrat hat (Vorrat 0 → Knopf weg; Nachschub: Lkw/Minen aufnehmen)
+    const engAT = able(g, 'lay_at', own), engAP = able(g, 'lay_ap', own);
     let h = '';
-    if (eng.length) {
-      const at = eng.reduce((s, u) => s + Math.floor(u.minesAT || 0) + Math.floor(u.mineStock || 0), 0);
-      const ap = eng.reduce((s, u) => s + Math.floor(u.minesAP || 0) + Math.floor(u.mineStock || 0), 0);
-      const canAP = eng.some((u) => u.maxMinesAP > 0 || u.mineStock >= 1);
-      h += btn('lay_at', '', 'mine', `Panzermine ${at}`, at < 1, pend?.b6 && pend.mode === 'lay_at');
-      if (canAP) h += btn('lay_ap', '', 'mine', `Schützenmine ${ap}`, ap < 1, pend?.b6 && pend.mode === 'lay_ap');
-    }
-    if (own.some((u) => u.type.repair)) h += btn('repair', '', 'repair', 'Reparieren', false, pend?.b6 && pend.mode === 'repair');
+    const at = engAT.reduce((s, u) => s + Math.floor(u.minesAT || 0) + Math.floor(u.mineStock || 0), 0);
+    const ap = engAP.reduce((s, u) => s + Math.floor(u.minesAP || 0) + Math.floor(u.mineStock || 0), 0);
+    if (engAT.length) h += btn('lay_at', '', 'mine', `Panzermine ${at}`, at < 1, pend?.b6 && pend.mode === 'lay_at');
+    if (engAP.length) h += btn('lay_ap', '', 'mine', `Schützenmine ${ap}`, ap < 1, pend?.b6 && pend.mode === 'lay_ap');
+    if (own.some((u) => canDo(g, 'face', u))) h += btn('face', '', 'face', 'Blickrichtung', false, pend?.b6 && pend.mode === 'face').replace(/title="[^"]*"/, `title="Blickrichtung (Z): ${this.input?.touch ? 'Karte antippen oder ziehen' : 'Klick oder Ziehen'} – Einheiten drehen sich auf der Stelle"`); // V7-R
+    if (own.some((u) => canDo(g, 'repair', u))) h += btn('repair', '', 'repair', 'Reparieren', false, pend?.b6 && pend.mode === 'repair');
     return h;
   }
   // true = Aktion gehört hierher
@@ -67,21 +68,23 @@ export class HudField {
     if (act.startsWith('fm_')) {
       const v = act.slice(3);
       if (!ORD.formations.includes(v)) return true;
-      const mob = own.filter((u) => !u.type.structure && !u.type.kamikaze);
+      const mob = able(g, 'formation', own); // V7-C: nur fähige (bewegliche) Einheiten, mindestens 2
+      if (mob.length < 2) return true;
       g.issueCommand({ t: 'formation', value: v, ids: mob.map((u) => u.id) });
       if (g.net?.isClient) { if (g.localPlayer) g.localPlayer.formation = v; for (const u of mob) u.formation = v; } // Anzeige sofort
       g.alert('Formation: ' + FORMATION_NAMES[v] + (this.input?.touch ? '' : ' – Rechte Maustaste halten und ziehen richtet aus'), 1.6);
       this.hud.refreshBuildbar(true);
       return true;
     }
-    if (LAY[act] || act === 'repair') { this.startTarget(act); return true; }
+    if (LAY[act] || act === 'repair' || act === 'face') { this.startTarget(act); return true; } // V7-R: face
     return false;
   }
   formationAct(own, kind) {
     if (kind && ORD.formations.includes(kind)) this.onAct('fm_' + kind, own); else this.cycleFormation(own);
   }
   cycleFormation(own) {
-    const mob = own.filter((u) => !u.type.structure && !u.type.kamikaze);
+    const mob = able(this.g, 'formation', own); // V7-C
+    if (mob.length < 2) return;
     const cur = fmOf(this.g, mob), next = ORD.formations[(ORD.formations.indexOf(cur) + 1) % ORD.formations.length];
     this.onAct('fm_' + next, own);
   }
@@ -93,7 +96,8 @@ export class HudField {
     if (inp.pendingBuild) inp.cancelBuild();
     inp.pendingBuild = { mode, ext: true, b6: true };
     const touch = inp.touch;
-    const txt = mode === 'repair' ? 'Beschädigtes Fahrzeug zum Reparieren wählen' + (touch ? ' – antippen' : ' – Klick wählt')
+    const txt = mode === 'face' ? `Blickrichtung wählen – ${touch ? 'Karte antippen oder mit dem Finger in die Richtung ziehen' : 'Klick = dorthin schauen, Ziehen = Richtung zeigen'}` // V7-R
+      : mode === 'repair' ? 'Beschädigtes Fahrzeug zum Reparieren wählen' + (touch ? ' – antippen' : ' – Klick wählt')
       : `${mode === 'lay_at' ? 'Panzerminen' : 'Schützenminen'} legen – ${touch ? 'antippen = eine Mine, mit dem Finger ziehen = Minenreihe' : 'Klick = eine Mine, Ziehen = Minenreihe'}`;
     this.hud.showTargetHint(txt, () => inp.cancelBuild());
     this.hud.refreshBuildbar(true);
@@ -102,9 +106,17 @@ export class HudField {
   // Klick/Antippen im Zielmodus (über HudExt.fireTarget)
   fireTarget(x, y) {
     const g = this.g, inp = this.input, pb = inp.pendingBuild, own = this.ownSel();
+    if (pb.mode === 'face') { // V7-R: Klick/Antippen = Blick vom Auswahlschwerpunkt zum Punkt
+      const p = inp.ground(x, y), f = able(g, 'face', own);
+      if (!p || !f.length) { g.audio.ui('fail'); return; }
+      const cx = f.reduce((s, u) => s + u.pos.x, 0) / f.length, cz = f.reduce((s, u) => s + u.pos.z, 0) / f.length;
+      if (Math.hypot(p.x - cx, p.z - cz) < 1.5) { g.audio.ui('fail'); return; }
+      this.issueFace(Math.atan2(p.x - cx, p.z - cz), p.x, p.z);
+      return;
+    }
     if (pb.mode === 'repair') {
       const u = g.pickUnit(x, y, inp.touch ? 34 : undefined);
-      const rps = own.filter((o) => o.type.repair);
+      const rps = able(g, 'repair', own);
       const ok = !!u && rps.length && g.issueCommand({ t: 'repair', ids: rps.map((o) => o.id), target: u.id, queue: inp.keys.has('Shift') || undefined });
       if (!ok) { g.audio.ui('fail'); g.alert('Kein beschädigtes eigenes Fahrzeug gewählt.', 1.4); return; }
       inp.cancelBuild();
@@ -116,9 +128,48 @@ export class HudField {
     if (!p) return;
     this.issueLay(kind, p.x, p.z);
   }
+  // V7-R: Blickrichtung auf der Stelle (alle fähigen Einheiten der Auswahl); Modus endet danach
+  issueFace(dir, mx, mz) {
+    const g = this.g, inp = this.input, f = able(g, 'face', this.ownSel());
+    if (!f.length) return false;
+    const cmd = { t: 'face', ids: f.map((u) => u.id), dir: Math.round(dir * 1000) / 1000 };
+    if (inp.keys.has('Shift') || inp.queueMode) cmd.queue = undefined;
+    const ok = g.issueCommand(cmd);
+    if (ok === false) { g.audio.ui('fail'); return false; }
+    if (mx !== undefined) g.effects.marker(mx, mz, 0x9ec5ff, 0.8, 1.6);
+    this.faceFlash = { t: performance.now(), ids: cmd.ids, dir: cmd.dir };
+    if (inp.pendingBuild?.mode === 'face') inp.cancelBuild();
+    this.hud.refreshBuildbar(true);
+    return true;
+  }
+  // V7-R: Bewegen mit Ausrichtung (Rechtsklick/Finger halten + ziehen): bewegliche Einheiten laufen hin und schauen in Zugrichtung,
+  // unbewegliche (aber drehbare) Einheiten drehen sich nur
+  issueOrient(start, dir, { ctrl = false, shift = false } = {}) {
+    const g = this.g, inp = this.input, own = this.ownSel();
+    const mob = own.filter((u) => !u.type.structure && u.speed > 0), stat = able(g, 'face', own).filter((u) => !(u.speed > 0));
+    const q = shift || inp.queueMode || undefined;
+    if (mob.length) g.issueCommand({ t: 'move', ids: mob.map((u) => u.id), x: start.x, z: start.z, dir, attackMove: ctrl || undefined, queue: q });
+    if (stat.length) g.issueCommand({ t: 'face', ids: stat.map((u) => u.id), dir });
+    g.effects.marker(start.x, start.z, 0xc8dc96, 0.8, 2);
+    this.faceFlash = { t: performance.now(), ids: own.map((u) => u.id), dir };
+  }
+  // V7-R: Gamepad – rechter Stick zeigt die Richtung im Modus „Blickrichtung“, Loslassen bestätigt
+  padFace(rx, ry, rm, dt) {
+    const g = this.g, f = able(g, 'face', this.ownSel());
+    if (!f.length) { this.faceDrag = null; return; }
+    const cx = f.reduce((s, u) => s + u.pos.x, 0) / f.length, cz = f.reduce((s, u) => s + u.pos.z, 0) / f.length;
+    if (rm > 0.4) {
+      const yaw = g.camera.yaw, c = Math.cos(yaw), s = Math.sin(yaw);
+      const wx = rx * c + ry * s, wz = -rx * s + ry * c, dir = Math.atan2(wx, wz);
+      this.faceDrag = { pad: true, t: (this.faceDrag?.pad ? this.faceDrag.t : 0) + dt, start: { x: cx, z: cz }, cur: { x: cx + Math.sin(dir) * 14, z: cz + Math.cos(dir) * 14 }, dir };
+    } else if (this.faceDrag?.pad) {
+      const d = this.faceDrag; this.faceDrag = null;
+      if (d.t > 0.12) this.issueFace(d.dir);
+    }
+  }
   issueLay(kind, x, z, x2, z2) {
     const g = this.g, inp = this.input, own = this.ownSel();
-    const eng = own.filter((u) => u.type.engineer && !u.garrison);
+    const eng = able(g, kind === 'at' ? 'lay_at' : 'lay_ap', own); // V7-C
     const cmd = { t: 'laymines', ids: eng.map((u) => u.id), kind, x, z };
     if (x2 !== undefined) { cmd.x2 = x2; cmd.z2 = z2; }
     if (inp.keys.has('Shift') || inp.queueMode) cmd.queue = true;

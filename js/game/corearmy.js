@@ -21,7 +21,6 @@
 // erbeutetes Gerät (übernommen und besetzt). Nicht: Bauwerke, Flugzeuge/Hubschrauber/Drohnen, Boote, Züge, unbemannte/
 // Kamikaze-Systeme, Einheiten mit Tag 'temporary' oder 'nocore', verlassenes Gerät.
 import { UNIT_TYPES } from './unitTypes.js';
-import { unitIconKey } from './icons.js';
 import { TAC } from './tactics.js';
 
 export const CORE = {
@@ -32,13 +31,37 @@ export const CORE = {
 export function coreEligibleType(T) {
   return !!T && (T.infantry || T.vehicle) && !T.structure && !T.air && !T.naval && !T.cp && !T.unmanned && !T.kamikaze && !T.rail && !T.lifetime && !T.airdropOnly;
 }
-// Rolle: Gattung (i = Infanterie, v = Fahrzeug/Geschütz) + Symbolklasse (Schütze, MG, Panzerabwehr, Panzer, Lkw …)
+// Rolle (für Epochen-/Fraktionswechsel): aus Typfeldern und Waffenwerten abgeleitet – Gattung (i = Infanterie, v = Fahrzeug/
+// Geschütz) + Funktion: i:inf/mg/at/aa/snp/mortar/eng/med/off · v:tank/td/ifv/apc/recon/truck/sup/rep/arty/aa/gun_at/gun_arty/gun_aa
+const ROLE_CACHE = new Map();
 export function coreRole(T) {
   if (!T) return '';
-  return (T.infantry ? 'i:' : 'v:') + unitIconKey(T);
+  let r = ROLE_CACHE.get(T);
+  if (r) return r;
+  const ws = (T.weaponDefs || []).filter(Boolean);
+  const nm = String(T.name || '').toLowerCase();
+  const has = (f) => ws.some(f);
+  const indirect = has((w) => w.indirect || w.kind === 'artillery' || ((w.minRange || 0) >= 20 && w.kind !== 'sam'));
+  const w0 = ws[0] || {};
+  const atw = has((w) => w.kind === 'atgm' || ((w.vs?.heavy || 0) >= 0.5 && w.kind !== 'kamikaze' && w.kind !== 'charge')) || /ptrd|panzerbüchse|panzerfaust|bazooka/.test(nm);
+  const aa = w0.kind === 'sam' || !!w0.airOnly || (w0.prefer || [])[0] === 'air';
+  if (T.infantry) {
+    r = T.medic ? 'med' : T.engineer ? 'eng' : T.officer ? 'off' : T.observer ? 'off' : has((w) => w.kind === 'sam') ? 'aa' : atw ? 'at'
+      : w0.indirect || w0.kind === 'artillery' || w0.launcher || (w0.kind === 'grenade' && w0.minRange) || /mörser|mortar/.test(nm) ? 'mortar'
+      : /scharf|sniper/.test(nm) || has((w) => (w.acc || 0) >= 0.8 && (w.range || 0) >= 40 && (w.burst || 1) <= 1) ? 'snp'
+      : ((w0.burst || 1) >= 5 && (w0.range || 0) >= 26) || /\bmg|maschinengewehr|bren|\bbar\b|dp-?28|\bpkm?\b|mg ?42|mg ?34/.test(nm) ? 'mg' : 'inf';
+  } else if (T.towable) r = indirect ? 'gun_arty' : aa ? 'gun_aa' : 'gun_at';
+  else {
+    const tr = (T.transport | 0) > 0, armed = ws.length > 0;
+    r = T.supply ? 'sup' : T.repair ? 'rep' : indirect || /himars|mlrs|raketenwerfer|haubitze/.test(nm) ? 'arty' : aa ? 'aa' : T.armor === 'heavy' ? 'tank'
+      : atw && !tr && T.armor !== 'soft' ? 'td' : tr && armed && T.armor === 'light' ? 'ifv' : tr && armed ? 'apc' : tr ? 'truck' : armed ? 'recon' : 'truck';
+  }
+  r = (T.infantry ? 'i:' : 'v:') + r;
+  ROLE_CACHE.set(T, r);
+  return r;
 }
 // Ersatzrolle für Veteranen ohne gleichartige Starteinheit (Epochen-/Fraktionswechsel)
-const FALLBACK = { 'v:tank': ['v:at'], 'v:at': ['v:tank'], 'v:ifv': ['v:wheeled'], 'v:wheeled': ['v:ifv'], 'v:aa_gun': ['v:aa_missile'], 'v:aa_missile': ['v:aa_gun'], 'v:arty_tube': ['v:arty_rocket'], 'v:arty_rocket': ['v:arty_tube'] };
+const FALLBACK = { 'v:tank': ['v:td'], 'v:td': ['v:tank'], 'v:ifv': ['v:apc', 'v:recon'], 'v:apc': ['v:ifv', 'v:recon'], 'v:recon': ['v:ifv', 'v:apc'], 'v:sup': ['v:truck'], 'v:truck': ['v:sup'], 'v:gun_at': ['v:gun_aa'], 'v:gun_arty': ['v:arty'], 'v:arty': ['v:gun_arty'], 'i:snp': ['i:inf'], 'i:mg': ['i:inf'] };
 export const vetStars = (n) => '★'.repeat(Math.max(0, Math.min(3, n | 0)));
 export const vetName = (n) => TAC.vet.names[Math.max(0, Math.min(3, n | 0))];
 export const callsignOf = (c) => `${CORE.callsigns[(c - 1) % CORE.callsigns.length]}-${Math.floor((c - 1) / CORE.callsigns.length) + 1}`;

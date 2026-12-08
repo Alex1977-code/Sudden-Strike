@@ -117,6 +117,7 @@ export const ICONS = {
   garrison: [T(HOUSE), S('M10 20v-5.2h4V20z'), 'M12 8.6v3M10.5 10.2L12 11.7l1.5-1.5'],
   ungarrison: ['M10 4H4.5v16H10', 'M8.5 12h11.5M16.5 8.5L20 12l-3.5 3.5'],
   binoculars: [T(C(7, 15.5, 3.6)), T(C(17, 15.5, 3.6)), 'M7 11.9V6.2h3.2v5.7M17 11.9V6.2h-3.2v5.7M10.4 15.5h3.2'],
+  face: [S(C(12, 15.5, 3)), 'M12 12.5V3.6M8.2 7.2L12 3.4l3.8 3.8', 'M5.6 18.6a8 8 0 0 0 12.8 0'], // V7-R: Blickrichtung (Pfeil über Standpunkt)
   pause: [S(R(6, 4.8, 4, 14.4, 1)), S(R(14, 4.8, 4, 14.4, 1))],
   menu: ['M4 6.5h16M4 12h16M4 17.5h16'],
   team: [C(9, 8.4, 3), 'M3.6 19.4c0-3.4 2.4-5.4 5.4-5.4s5.4 2 5.4 5.4', C(17.2, 9.3, 2.4), 'M16.4 14.2c2.7 0 4.5 1.5 4.5 4.4'],
@@ -161,6 +162,7 @@ export const ICONS = {
   smoke: [T('M5.5 17.5a3.5 3.5 0 0 1 .6-7 4.6 4.6 0 0 1 8.8-1.4 3.6 3.6 0 0 1 3.6 6 2.8 2.8 0 0 1-1.6 2.4z'), 'M4 20.5h16'],
   ambush: [T(HOUSE), 'M7.8 15.2c1.3-1.6 2.7-2.4 4.2-2.4s2.9.8 4.2 2.4c-1.3 1.6-2.7 2.4-4.2 2.4s-2.9-.8-4.2-2.4z', 'M6.5 19.5l11-8.6'],
   dig: [T('M3 15.5h4.5l1.5 3h6l1.5-3H21'), 'M13.5 3.5l3.5 3.5-5.6 5.6-3.5-3.5z', 'M11.4 12.6l-2 2'],
+  camo: [T('M3 17.5l3.2-5.6c1.4-2.4 3.2-3.5 5.8-3.5s4.4 1.1 5.8 3.5l3.2 5.6z'), 'M6.5 14.2l2.5 1.2 2-2.2 2.6 2 2.4-1.8', 'M9.4 5.2c.4-1.2 1.3-1.8 2.6-1.8M14 6c.8-.9 1.8-1.2 3-.9', 'M3 20.5h18'], // V7-T: Tarnnetz
   firefree: [C(12, 12, 5.6), 'M12 3.5v3.6M12 16.9v3.6M3.5 12h3.6M16.9 12h3.6', S(C(12, 12, 1.4))],
   // ---------- Karteneditor & Mods (V3-E) ----------
   editor: [T('M3 6.5l5.5-2.5 6 2.5 5.5-2.5v7.5'), 'M3 6.5V19l5.5-2.5 3 1.2M8.5 4v12.5M14.5 6.5v4', T('M13 21l.8-3.2 6-6 2.4 2.4-6 6z')],
@@ -273,7 +275,7 @@ export const ICON_LABELS = {
   satnet: 'Satellitennetz', satdish: 'Satellitenterminal', satjam: 'Satellitennetz gestört', // V3-SL
   stop: 'Halt', holdfire: 'Feuer halten', selectall: 'Alle wählen', box: 'Auswahlrahmen', move: 'Bewegen', attack: 'Angreifen',
   clearmines: 'Minen räumen', demolish: 'Sprengen', bailout: 'Aussteigen', takeover: 'Übernehmen', garrison: 'Besetzen',
-  ungarrison: 'Verlassen', binoculars: 'Fernglas', pause: 'Pause', menu: 'Menü', team: 'Team', player: 'Spieler', chat: 'Chat',
+  ungarrison: 'Verlassen', binoculars: 'Fernglas', face: 'Blickrichtung', pause: 'Pause', menu: 'Menü', team: 'Team', player: 'Spieler', chat: 'Chat',
   send: 'Senden', copy: 'Kopieren', dice: 'Zufall', swap: 'Team wechseln', globe: 'Internet', flask: 'Test', star: 'Host',
   robot: 'KI', play: 'Start', hourglass: 'Wartet', scan: 'Aufklärung', ew: 'Elektronische Kampfführung', artillery: 'Artillerie',
   himars: 'HIMARS-Schlag', tornado: 'Raketensalve', stormshadow: 'Marschflugkörper', lancet: 'Kamikazedrohne',
@@ -281,7 +283,7 @@ export const ICON_LABELS = {
   check: 'Bereit', close: 'Schließen', clock: 'Zeit', ammo: 'Munition', fuel: 'Treibstoff', material: 'Baumaterial', supply: 'Vorrat',
   warning: 'Warnung', battery: 'Akku', repair: 'Reparatur', flag: 'Flagge', lock: 'Gesperrt', medal: 'Abgeschlossen', unknown: 'Unbekannt',
   role_armor: 'Panzerkeil', role_infantry: 'Infanterie', role_support: 'Artillerie', role_logistics: 'Logistik',
-  officer: 'Offizier', grenade: 'Handgranate', smoke: 'Nebel', ambush: 'Hinterhalt', dig: 'Eingraben', firefree: 'Feuer frei',
+  officer: 'Offizier', grenade: 'Handgranate', smoke: 'Nebel', ambush: 'Hinterhalt', camo: 'Tarnnetz', dig: 'Eingraben', firefree: 'Feuer frei',
   retreat: 'Rückzug', fire_return: 'Feuer erwidern', stance_hold: 'Stellung halten', stance_pursue: 'Verfolgen (begrenzt)',
   prone: 'Kriechen', stand: 'Aufstehen', formation_block: 'Formation Block', formation_line: 'Formation Reihe',
   formation_wedge: 'Formation Keil', formation_column: 'Formation Kolonne', embark: 'Aufsitzen', unload: 'Absitzen',

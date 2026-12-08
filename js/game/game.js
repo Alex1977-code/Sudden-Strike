@@ -63,6 +63,7 @@ import { Tracks } from '../engine/tracks.js'; // V5-TRACK: Fahrspuren (rein opti
 import { Unit, resetUnitIds } from './unit.js';
 import { Combat, Missile } from './combat.js';
 import { Tactics } from './tactics.js';
+import { Camo, CAMO, camoActive } from './camo.js'; // V7-T
 import { Orders, ORD } from './orders.js';
 import { Transport } from './transport.js';
 import { MapObjects } from './mapobjects.js';
@@ -202,6 +203,7 @@ export class Game {
     this.combat = new Combat(this);
     this.logi = new Logistics(this);
     this.tac = new Tactics(this);
+    this.camo = new Camo(this); // V7-T: Tarnnetz für Fahrzeuge/Geschütze
     this.vision = new Vision(this);
     this.gar = new Garrison(this);
     // V3-M2: Befehle & Welt
@@ -531,12 +533,14 @@ export class Game {
       return !!ok;
     }
     if (!cmd.fromQueue && units.length && (ORD.queueable.has(cmd.t) || cmd.t === 'stop' || cmd.t === 'retreat')) for (const u of units) { u.queue = null; if (cmd.t !== 'unload') u.retreat = null; }
+    if (units.length && ORD.queueable.has(cmd.t) && cmd.t !== 'move') for (const u of units) u.facing = null; // V7-R: neuer Auftrag hebt die gesetzte Blickrichtung auf
     switch (cmd.t) {
       case 'move': {
         if (!units.length || !fin(cmd.x) || !fin(cmd.z)) return false;
         const rail = units.filter((u) => u.train);
         if (rail.length) ok = this.rail.orderMove(rail, cmd.x, cmd.z);
         const rest = units.filter((u) => !u.train);
+        for (const u of rest) u.facing = fin(cmd.dir) ? cmd.dir : null; // V7-R: Bewegen mit Ausrichtung – am Ziel in Zugrichtung schauen
         if (rest.length) ok = this.issueOrder(rest, cmd.x, cmd.z, null, { attackMove: !!cmd.attackMove, playerId: p.id, formation: cmd.formation, dir: fin(cmd.dir) ? cmd.dir : null }) || ok; // V6-B: dir = Ausrichtung
         break;
       }
@@ -587,6 +591,9 @@ export class Game {
         if (!fin(cmd.x) || !fin(cmd.z)) return false;
         ok = this.useAbility(p.id, cmd.ability, cmd.x, cmd.z);
         break;
+      case 'camo': // V7-T: Tarnnetz (Fahrzeuge/Geschütze)
+        ok = this.camo.command(p, cmd, units);
+        break;
       case 'pickmines': case 'laymines': case 'repair': // V6-B: Minen legen / Bergepanzer-Reparatur in allen Spielmodi
         ok = this.logi.command(p, cmd, units);
         break;
@@ -598,7 +605,7 @@ export class Game {
       }
     }
     if (ok) {
-      if (p.id === this._localPlayerId && /^(stop|hold|ambush|dig|smoke|grenade|stance|retreat|formation|embark|unload|hitch|unhitch|pickmines|laymines|repair|blowbridge|buildbridge|bailout|crew)$/.test(cmd.t)) this.audio.ui('ack');
+      if (p.id === this._localPlayerId && /^(stop|hold|ambush|dig|smoke|grenade|stance|retreat|face|formation|embark|unload|hitch|unhitch|pickmines|laymines|repair|blowbridge|buildbridge|bailout|crew|camo)$/.test(cmd.t)) this.audio.ui('ack');
       this.emit('command', p.id, cmd);
     }
     return !!ok;
@@ -833,6 +840,7 @@ export class Game {
     // Hinterhalt (still, nicht feuernd): nur auf kurze Distanz zu entdecken; liegende Infanterie kleiner
     const concealOf = (u) => {
       let k = baseConceal(u);
+      if (camoActive(u, this.time)) k = Math.min(k, (t.inForest(u.pos.x, u.pos.z) || this.nearHouse(u.pos.x, u.pos.z)) ? CAMO.seeCover : CAMO.see); // V7-T: getarnt + stehend + nicht gerade gefeuert
       if (u.ambush?.on && !u.moving && !(u.lastFired && this.time - u.lastFired < 6)) k = Math.min(k, 0.4);
       else if (u.type.infantry && (u.supp >= 50 || u.prone)) k *= u.prone ? ORD.prone.conceal : 0.85; // V3-M2: kriechend schwerer zu sehen
       return k;
@@ -866,10 +874,11 @@ export class Game {
           const up = (o.garrison ? o.garrison.roofY : o.pos.y) - uy;
           if (up > 2) range *= 1 + Math.min(0.3, (up - 2) * 0.02);
         }
-        range *= k;
+        const kk = k < 1 && u.camo ? Math.min(1, k * (o.type.air ? CAMO.air : o.bino?.on || o.type.observer ? CAMO.bino : 1)) : k;
+        range *= kk; // V7-T: Aufklärer/Fernglas entdecken Getarntes etwas weiter
         if (o.bino?.on && !air) {
           let a = Math.abs(((Math.atan2(dx, dz) - o.bino.yaw) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
-          if (a < o.type.observer.cone / 2) range = Math.max(range, o.type.observer.range * k);
+          if (a < o.type.observer.cone / 2) range = Math.max(range, o.type.observer.range * kk);
         }
         if (d2 >= range * range) return false;
         if (air || o.type.air) return true; // Luftaufklärung sieht von oben über alles
@@ -979,6 +988,7 @@ export class Game {
     for (const u of list) if (u.alive) u.update(dt);
     this.logi.update(dt);
     this.tac.update(dt);
+    this.camo.update(dt); // V7-T
     this.gar.update(dt);
     // V3-M2: Transport/Schleppen, Züge, Walzen/Brücken, Befehlsketten, Fallschirme
     this.trans.update(dt);
@@ -1027,6 +1037,7 @@ export class Game {
     for (const u of [...this.units]) if (u.alive) u.update(dt);
     this.gar.update(dt);
     this.tac.updateClient(dt);
+    this.camo.update(dt); // V7-T: nur Optik (Netz)
     this.support.update(dt); // Fallschirm-Optik
     for (const m of this.missiles) m.update(dt);
     this.missiles = this.missiles.filter((m) => !m.dead);

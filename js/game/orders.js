@@ -5,6 +5,7 @@
 //     (move, attack, garrison, embark, unload, hitch, unhitch, build, clearmines, pickmines, demolish, blowbridge,
 //      buildbridge, grenade, smoke, dig, crew). Ohne queue ersetzt ein Befehl die Kette.
 //   {t:'stance', ids, fire:'free'|'return'|'hold', move:'free'|'hold'|'pursue', pose:'stand'|'prone', cb:true|false}
+//   {t:'face', ids, dir}        – V7-R: Blickrichtung (Winkel atan2(dx, dz)); Einheiten drehen sich auf der Stelle und behalten sie (u.facing); move mit dir: wie face am Ziel
 //   {t:'retreat', ids}         – schnell zurück zum nächsten eigenen Sammelpunkt/Startzone, ignoriert Feuer
 //   {t:'formation', value:'block'|'line'|'wedge'|'column'} – Formation des Spielers für Gruppenbewegungen
 //     (move-Kommandos dürfen zusätzlich formation:… tragen)
@@ -13,6 +14,7 @@
 // Sammelpunkte: mission.rally?.[team] ([x,z] oder [[x,z],…]), sonst Gefechts-Startzone (player.spawn), sonst
 //   Schwerpunkt des Teams beim Missionsstart (game.orders.startZone[team]).
 import * as THREE from 'three';
+import { able } from './canDo.js'; // V7-R
 
 export const ORD = {
   tick: 0.25,
@@ -204,6 +206,22 @@ export class Orders {
           this.stats.retreats++;
         }
         if (p.id === g.localPlayerId) g.effects.marker(best0(pts)[0], best0(pts)[1], 0x9ec5ff, 1.2, 4);
+        return true;
+      }
+      case 'face': { // V7-R: Blickrichtung auf der Stelle {t:'face', ids, dir} (dir = Winkel atan2(dx, dz)) – ohne zu fahren; bleibt im Stillstand erhalten
+        let dir = cmd.dir;
+        const sel = able(g, 'face', units);
+        if (!sel.length) return false;
+        if (!fin(dir) && fin(cmd.x) && fin(cmd.z)) dir = Math.atan2(cmd.x - sel.reduce((s, u) => s + u.pos.x, 0) / sel.length, cmd.z - sel.reduce((s, u) => s + u.pos.z, 0) / sel.length);
+        if (!fin(dir)) return false;
+        for (const u of sel) {
+          u.facing = dir;
+          if (u.bino) u.bino.yaw = dir;
+          u.queue = null; u.retreat = null;
+          this._leaveGroup(u);
+          if (u.order && (u.order.type === 'move' || u.order.type === 'attackMove')) u.stop();
+          else if (!u.order) u.path = null;
+        }
         return true;
       }
       case 'formation': {

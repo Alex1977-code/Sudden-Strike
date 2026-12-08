@@ -54,7 +54,7 @@ export const UNIT_CODEC = createCodec([
 export const ST = { fire: 3, move: 12, prone: 16, retreat: 32, cbOff: 64, limber: 128, towed: 256, landed: 512, mineShift: 10, rep: 1 << 25, repShift: 26 }; // V6-E: rep = wird repariert, Bit 26-29 Modul-Fortschritt 0..15
 const FIRE_C = { free: 0, return: 1, hold: 2 }, MOVE_C = { free: 0, hold: 1, pursue: 2 };
 // ambush/led nur für das eigene Team (Hinterhalt bleibt dem Gegner verborgen); burn = brennende Einheit bzw. brennendes Haus
-export const F = { moving: 1, hold: 2, immob: 4, abandoned: 8, bino: 16, garrison: 32, dive: 64, UA: 128, RU: 256, hot: 512, fired: 1024, work: 2048, ambush: 4096, panic: 8192, led: 16384, burn: 32768 };
+export const F = { moving: 1, hold: 2, immob: 4, abandoned: 8, bino: 16, garrison: 32, dive: 64, UA: 128, RU: 256, hot: 512, fired: 1024, work: 2048, ambush: 4096, panic: 8192, led: 16384, burn: 32768, camo: 65536, camoWork: 131072 }; // V7-T: camo = getarnt (auch für sichtbare Feinde, Optik), camoWork = tarnt gerade (nur eigene)
 const r1 = (v) => Math.round(v * 10) / 10;
 
 /** Spielerliste (game.setupPlayers) aus den Lobby-Slots der Start-Nachricht. */
@@ -399,6 +399,8 @@ export class HostSession {
     if (u.panicT > 0) f |= F.panic;
     if (own && u.ledT > g.time) f |= F.led;
     if (u.burnT > 0) f |= F.burn;
+    if (u.camo) f |= F.camo; // V7-T
+    if (own && u.camoWork > 0) f |= F.camoWork;
     const am = own ? u.ammoInfo() : null;
     return [u.id, TYPE_IDX.get(u.type.key), u.owner ?? -1, u.pos.x, u.pos.z, u.heading, Math.max(0, u.hp), u.maxHp, u.bino ? u.bino.yaw : u.turretYaw, f,
       u.type.air ? u.curAlt : 0, am ? Math.floor(am.cur + 1e-6) : -1, own && u.maxFuel ? Math.round(u.fuel) : 0,
@@ -479,7 +481,7 @@ export class ClientSession {
     // Sofortige Rückmeldung (Ton, Marker) – ausgeführt wird auf dem Host
     if (cmd.t === 'move') { g.audio.ui('ack'); g.effects?.marker(cmd.x, cmd.z, cmd.attackMove ? 0xe0a050 : 0xc8dc96, 0.8, 2); } // V5-T9: gedämpfte Befehlsmarker
     else if (cmd.t === 'attack') { const t = g.unitById(cmd.target); g.audio.ui('ack'); if (t) g.effects?.marker(t.pos.x, t.pos.z, 0xff4040, 0.8, Math.max(2, t.radius + 1)); }
-    else if (/^(stop|hold|ambush|dig|smoke|grenade|stance|retreat|formation|embark|unload|hitch|unhitch|pickmines|blowbridge|buildbridge)$/.test(cmd.t)) g.audio.ui('ack');
+    else if (/^(stop|hold|ambush|dig|smoke|grenade|stance|retreat|formation|embark|unload|hitch|unhitch|pickmines|blowbridge|buildbridge|camo)$/.test(cmd.t)) g.audio.ui('ack');
     if (cmd.queue && Number.isFinite(cmd.x)) g.effects?.marker(cmd.x, cmd.z, 0xc8ff5d, 0.8, 1.6);
     return true;
   }
@@ -650,6 +652,7 @@ export class ClientSession {
     u.supp = sup || 0; u.vet = vet || 0;
     u.panicT = f & F.panic ? 1 : 0;
     u.burnT = f & F.burn ? 1 : 0;
+    u.camo = !!(f & F.camo); u.camoWork = f & F.camoWork ? 1 : 0; // V7-T (Client: nur Anzeige/Optik)
     if (u.mods) unpackMods(u, mod || 0);
     // V3-M2: Insassen, Geschütz am Haken, Haltung
     u.netCargoN = cg || 0; u.towingId = lk || 0;

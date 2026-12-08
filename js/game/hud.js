@@ -6,6 +6,7 @@ import { buildKindsFor } from './logistics.js';
 import { TAC } from './tactics.js';
 import { icon, iconLabel, drawIcon, unitIconKey } from './icons.js';
 import { HudExt } from './hudext.js';
+import { canDo, able, anyCan, capSig } from './canDo.js'; // V7-C
 const PORTRAIT_Q = '(orientation: portrait) and (max-width: 700px)'; // V7-H
 
 const $ = (id) => document.getElementById(id);
@@ -68,10 +69,10 @@ export class HUD {
     $('orders').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       const own = game.selected.filter((u) => u.alive && game.isOwn(u));
-      const ids = own.map((u) => u.id);
       const o = b.dataset.order;
+      const ids = able(game, o === 'hold' ? 'hold' : 'stop', own).map((u) => u.id); // V7-C: nur fähige Einheiten
       if (o === 'stop') { if (ids.length) game.issueCommand({ t: 'stop', ids }); }
-      else if (o === 'hold') { if (ids.length) { game.issueCommand({ t: 'hold', ids, value: !own.every((u) => u.holdFire) }); this.refreshSelection(); } }
+      else if (o === 'hold') { if (ids.length) { game.issueCommand({ t: 'hold', ids, value: !own.filter((u) => ids.includes(u.id)).every((u) => u.holdFire) }); this.refreshSelection(); } }
       else if (o === 'all') game.select(game.playerUnits().filter((u) => !u.type.kamikaze || true));
       else if (o === 'box') this.input.setBoxMode(!this.input.boxMode);
       else if (o === 'amove') this.input.setAmoveMode(!this.input.amoveMode); // V3-R: Touch-Umschalter
@@ -85,7 +86,7 @@ export class HUD {
       // V7-H: Handy-Hochformat – „Mehr ▸“ klappt das Feld seltener Befehle auf/zu; jeder Befehl daraus schließt es wieder
       if (act === 'more') { this.moreOpen = !this.moreOpen; this.refreshBuildbar(true); game.audio.ui('click'); return; }
       if (this.moreOpen && b.closest('.bb-more')) { this.moreOpen = false; this.refreshBuildbar(true); }
-      if (act === 'bailout') { const ids = own.filter((u) => game.logi.canLeave(u)).map((u) => u.id); /* V6-A: jederzeit */ if (ids.length) game.issueCommand({ t: 'bailout', ids }); this.refreshBuildbar(true); }
+      if (act === 'bailout') { const ids = able(game, 'bailout', own).map((u) => u.id); /* V6-A: jederzeit */ if (ids.length) game.issueCommand({ t: 'bailout', ids }); this.refreshBuildbar(true); }
       else if (act === 'ungarrison') { const ids = own.filter((u) => u.garrison).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'ungarrison', ids }); this.refreshBuildbar(true); }
       else if (act === 'garrison' || act === 'binoculars') this.input.startBuild(act);
       else if (act === 'buildmenu') { this.buildOpen = !this.buildOpen; this.refreshBuildbar(true); } // V6-E: Baumenü auf-/zuklappen (Handy)
@@ -94,12 +95,13 @@ export class HUD {
       // Kampfmechaniken (V3-M1): Granate/Nebel per Zielwahl, Fahrzeug-Nebel sofort, Eingraben, Hinterhalt/Feuer frei
       else if (act === 'grenade') this.input.startBuild('grenade');
       else if (act === 'smoke') {
-        const veh = own.filter((u) => u.type.vehicle && u.smokeN > 0);
+        const veh = able(game, 'smoke', own).filter((u) => u.type.vehicle); // V7-C
         if (veh.length) game.issueCommand({ t: 'smoke', ids: veh.map((u) => u.id) });
-        if (own.some((u) => u.type.infantry && u.smokeN > 0)) this.input.startBuild('smoke');
-      } else if (act === 'dig') { const ids = own.filter((u) => u.type.infantry && !u.garrison).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'dig', ids }); }
+        if (able(game, 'smoke', own).some((u) => u.type.infantry)) this.input.startBuild('smoke');
+      } else if (act === 'dig') { const ids = able(game, 'dig', own).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'dig', ids }); }
+      else if (act === 'camo') { const ids = able(game, 'camo', own).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'camo', ids }); this.refreshBuildbar(true); this.refreshSelection(); } // V7-T
       else if (act === 'ambush' || act === 'firefree') {
-        const ids = own.filter((u) => !u.type.structure && !u.type.air).map((u) => u.id);
+        const ids = able(game, 'ambush', own).map((u) => u.id); // V7-C
         if (ids.length) game.issueCommand({ t: 'ambush', ids, value: act === 'ambush', range: TAC.ambush.range });
         this.refreshBuildbar(true); this.refreshSelection();
       } else this.ext?.onAct(act, own, b);
@@ -637,26 +639,39 @@ export class HUD {
     return p.join(' ');
   }
   _supplyFrac(list) { return list.reduce((s, u) => s + (u.supply ? (u.supply.ammo / u.type.supply.ammo + u.supply.fuel / u.type.supply.fuel) / 2 : 0), 0) / list.length; }
+  // V7-C: Grundbefehle (#orders) nur zeigen, wenn mindestens eine gewählte Einheit sie ausführen kann (Rahmen/Alle/Sicht bleiben)
+  refreshOrders(own) {
+    const el = $('orders'); if (!el) return;
+    const g = this.game, inp = this.input;
+    const vis = { stop: anyCan(g, 'stop', own), hold: anyCan(g, 'hold', own), amove: anyCan(g, 'amove', own) || !!inp?.amoveMode, queue: anyCan(g, 'queue', own) || !!inp?.queueMode };
+    const sig = `${+vis.stop}${+vis.hold}${+vis.amove}${+vis.queue}`;
+    if (sig === this._ordSig) return;
+    this._ordSig = sig;
+    for (const k of Object.keys(vis)) el.querySelector(`[data-order="${k}"]`)?.classList.toggle('cap-off', !vis[k]);
+  }
   // Befehlsleiste für Pioniere (Bauen, Minen räumen, Sprengen) und Fahrzeuge (Aussteigen)
   refreshBuildbar(force = false) {
     const g = this.game, el = this.buildEl;
     if (!el) return;
     const own = g.selected.filter((u) => u.alive && g.isOwn(u));
-    const eng = g.logistics ? own.filter((u) => u.type.engineer) : [];
-    const bail = g.logi ? own.filter((u) => g.logi.canLeave(u)) : []; // V6-A: Besatzung kann in allen Modi aussteigen
+    this.refreshOrders(own); // V7-C
+    const eng = g.logistics ? able(g, 'build', own) : [];
+    const bail = g.logi ? able(g, 'bailout', own) : []; // V6-A: Besatzung kann in allen Modi aussteigen
     const mat = eng.reduce((n, u) => n + u.material, 0);
     const pend = this.input?.pendingBuild;
     const tmode = pend && (pend.mode === 'grenade' || pend.mode === 'smoke');
     if (pend && !eng.length && pend.mode !== 'binoculars' && pend.mode !== 'garrison' && !tmode && !pend.ext) { this.input.cancelBuild(); return; }
-    const inf = g.logistics ? own.filter((u) => u.type.infantry && !u.type.kamikaze) : [];
-    const gar = own.filter((u) => u.garrison);
-    const obs = own.filter((u) => u.bino);
+    const inf = able(g, 'garrison', own); // V7-C: Besetzen in allen Modi (startBuild('garrison') braucht keine Logistik)
+    const gar = able(g, 'ungarrison', own);
+    const obs = able(g, 'binoculars', own);
     // Kampfmechaniken (V3-M1): Granate, Nebel, Eingraben, Hinterhalt – in allen Spielmodi
-    const tinf = own.filter((u) => u.type.infantry && !u.type.kamikaze);
-    const gren = tinf.filter((u) => u.weapons.some((w) => w.def.kind === 'grenade' && w.stock >= 1 && w.ammo > 0)).length;
-    const smk = own.filter((u) => u.smokeN > 0).length;
-    const digg = tinf.filter((u) => !u.garrison).length;
-    const ambOn = own.filter((u) => u.ambush?.on).length;
+    const amb = able(g, 'ambush', own); // V7-C: Hinterhalt für alle bewaffneten Bodeneinheiten (auch Fahrzeuge/Geschütze)
+    const gren = able(g, 'grenade', own).length;
+    const smk = able(g, 'smoke', own).length;
+    const digg = able(g, 'dig', own).length;
+    const ambOn = amb.filter((u) => u.ambush?.on).length;
+    const camC = able(g, 'camo', own), camOn = camC.filter((u) => u.camo || u.camoWork > 0).length; // V7-T: Tarnen
+    const tinf = amb;
     const kinds = eng.length ? [...new Set(eng.flatMap((u) => buildKindsFor(u.type)))] : [];
     // V6-E: Handy (schmal oder niedrig) – Bauarten, Räumen, Sprengen hinter einem Knopf „Bauen“ zusammenfassen; aufgeklappt bleibt es,
     // solange gebaut/geräumt/gesprengt wird. Sonst nahm die Leiste mit Pionieren (WK2: 12 Bauarten) bis zu 80 % des Handybilds ein.
@@ -667,10 +682,10 @@ export class HUD {
     const extSig = this.ext ? this.ext.sig(own) : '';
     const pm = typeof matchMedia === 'function' && matchMedia(PORTRAIT_Q).matches; // V7-H
     if (!pm) this.moreOpen = false;
-    const sig = `${pm ? (this.moreOpen ? 'M' : 'm') : ''}|${inf.length ? 1 : 0}|${gar.length}|${obs.length}|${eng.length}|${bail.length}|${Math.floor(mat + 1e-6)}|${pend ? pend.mode + (pend.kind || '') : ''}|${tinf.length}|${gren}|${smk}|${digg}|${ambOn}|${kinds.join(',')}|${fold ? (bOpen ? 'o' : 'c') : ''}|${extSig}`;
+    const sig = `${pm ? (this.moreOpen ? 'M' : 'm') : ''}|${inf.length ? 1 : 0}|${gar.length}|${capSig(g, own)}|${obs.length}|${eng.length}|${bail.length}|${Math.floor(mat + 1e-6)}|${pend ? pend.mode + (pend.kind || '') : ''}|${tinf.length}|${camOn}/${camC.length}|${gren}|${smk}|${digg}|${ambOn}|${kinds.join(',')}|${fold ? (bOpen ? 'o' : 'c') : ''}|${extSig}`;
     if (!force && sig === this.buildSig) return;
     this.buildSig = sig;
-    if (!eng.length && !bail.length && !inf.length && !gar.length && !obs.length && !tinf.length && !smk && !(this.ext && own.length)) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    if (!eng.length && !bail.length && !inf.length && !gar.length && !obs.length && !tinf.length && !smk && !camC.length && !(this.ext && own.length)) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     const btn = (act, kind, ic, label, dis, active) => `<button data-act="${act}"${kind ? ` data-kind="${kind}"` : ''}${dis ? ' disabled' : ''}${active ? ' class="active"' : ''} title="${label}" aria-label="${label}">${icon(ic)}<span>${label}</span></button>`;
     let h = '';
     if (eng.length) {
@@ -692,7 +707,8 @@ export class HUD {
     if (gren) h += btn('grenade', '', 'grenade', 'Granate', false, pend?.mode === 'grenade');
     if (smk) h += btn('smoke', '', 'smoke', 'Nebel', false, pend?.mode === 'smoke');
     if (digg) h += btn('dig', '', 'dig', 'Eingraben', false, false);
-    if (tinf.length || gar.length) h += ambOn ? btn('firefree', '', 'firefree', 'Feuer frei', false, true) : btn('ambush', '', 'ambush', 'Hinterhalt', false, false);
+    if (amb.length) h += ambOn ? btn('firefree', '', 'firefree', 'Feuer frei', false, true) : btn('ambush', '', 'ambush', 'Hinterhalt', false, false);
+    if (camC.length) h += btn('camo', '', 'camo', camOn === camC.length ? 'Enttarnen' : 'Tarnen', false, camOn > 0).replace(/title="[^"]*"/, 'title="Tarnnetz (T): stehend getarnt, nur auf Nahdistanz zu entdecken; Feuern/Fahren enttarnt"'); // V7-T
     if (this.ext) h += this.ext.buttons(own, pend, btn, eng);
     if (!h) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     if (pm) h = this._portraitBar(h, own); // V7-H

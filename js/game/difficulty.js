@@ -11,6 +11,11 @@
 //     reinfHp zusätzlich für Verstärkungen (Spawn nach Missionsbeginn) · cd  Abklingzeit eigener Fähigkeiten (menschliche Spieler)
 //     aggr Wachradius/Verfolgung der Kampagnen-KI (ai.radius)   n/t  Verstärkungsmenge/-zeit (game.diff.n/t; Gefecht: KI-Nachschub)
 //     ai   Stufe der Gefechts-KI (AI_LEVELS in js/skirmish/ai.js)
+//   V7-LAI: Missions-KI der Kampagne (js/game/missionkit.js, game.mai) – Taktik je Grad über AI_TUNE (Leicht: bisheriges
+//     Verhalten; Normal: Deckung, Stellungswechsel, Hinterhalt der Pak, Rückzug zur nächsten Linie, Gegenangriffe, Steilfeuer auf
+//     Ansammlungen, Begleitschutz; Schwer/Veteran: schneller, mehr Gegenangriffe mit Feuervorbereitung, Tarnung, Eingraben).
+//     Baukasten für Missionsskripte: game.kit.* (orchestrator/v7/lai/api.md).
+import { installMissionKit } from './missionkit.js'; // V7-LAI
 export const LEVELS = {
   easy: { id: 'easy', name: 'Leicht', rank: 0, acc: 0.75, hp: 0.85, reinfHp: 0.9, cd: 0.8, aggr: 0.8, n: 0.75, t: 1.25, ai: 'easy' },
   normal: { id: 'normal', name: 'Normal', rank: 1, acc: 1, hp: 1, reinfHp: 1, cd: 1, aggr: 1, n: 1, t: 1, ai: 'normal' },
@@ -31,6 +36,7 @@ export function installDifficulty(game) {
     return { ...L, n: (c) => Math.max(1, Math.round(c * L.n)), t: (s) => s * L.t, mul: { n: L.n, t: L.t } };
   };
   game.diff = mk('normal');
+  installMissionKit(game); // V7-LAI: Missions-KI + Baukasten (game.mai / game.kit)
   const human = (p) => !!p && !p.ai;
   // Gegner aus Sicht des (lokalen) menschlichen Teams: KI-Spieler des anderen Teams
   const enemyAI = (u) => {

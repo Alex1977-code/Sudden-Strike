@@ -14,6 +14,7 @@
 import { icon, unitIconKey, drawIcon } from './icons.js';
 import { ORD, FORMATION_NAMES, FIRE_NAMES, MOVE_NAMES } from './orders.js';
 import { TR } from './transport.js';
+import { canDo, able, anyCan, capSig } from './canDo.js'; // V7-C
 import { HudField } from './hudfield.js'; // V6-B: Minen legen, Formation (Knöpfe + Ausrichtung), Reparatur
 
 const FIRE_CYCLE = ['free', 'return', 'hold'];
@@ -92,26 +93,23 @@ export class HudExt {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const own = inp.ownSelected();
     if (!own.length) return;
-    const map = { x: 'retreat', v: 'firemode', l: 'movemode', c: 'pose', k: 'formation', o: 'cb' };
+    const map = { x: 'retreat', v: 'firemode', l: 'movemode', c: 'pose', k: 'formation', o: 'cb', z: 'face' }; // V7-R: Z = Blickrichtung
     if (map[k]) { this.onAct(map[k], own); return; }
     if (k === 'u') { this.onAct(e.shiftKey ? 'unload_at' : 'unload', own); return; }
-    if (k === 'y') { const ids = own.filter((u) => g.logi?.canLeave(u)).map((u) => u.id); if (ids.length) { g.issueCommand({ t: 'bailout', ids }); this.hud.refreshBuildbar(true); } return; } // V6-A
+    if (k === 'y') { const ids = able(g, 'bailout', own).map((u) => u.id); if (ids.length) { g.issueCommand({ t: 'bailout', ids }); this.hud.refreshBuildbar(true); } return; } // V6-A
     if (k === 'i') { this.onAct(own.some((u) => u.towing || u.towedBy) ? 'unhitch' : 'hitch', own); return; }
   }
 
   // ---------------- Befehlsleiste ----------------
   _cands(own) {
     const g = this.g, T = g.trans;
-    const mob = own.filter((u) => !u.type.structure && !u.type.kamikaze);
-    const fighters = mob.filter((u) => u.weapons.length);
-    const inf = mob.filter((u) => u.type.infantry);
-    const carriers = own.filter((u) => T.cargoCount(u) > 0);
-    const boarders = inf.filter((u) => T.canBoard(u));
-    const towing = own.filter((u) => u.towing || u.towedBy || u.towingId);
-    const tows = own.filter((u) => T.canTow(u) && !u.towingId);
-    const arty = own.filter((u) => u.weapons.some((w) => w.def.kind === 'artillery'));
-    const eng = own.filter((u) => u.type.engineer);
-    return { mob, fighters, inf, carriers, boarders, towing, tows, arty, eng };
+    // V7-C: alle Listen über die zentrale Fähigkeitsprüfung (canDo.js)
+    const A = (c) => able(g, c, own);
+    const mob = A('retreat'), fighters = A('firemode'), movers = A('movemode'), inf = A('pose'), fm = A('formation');
+    const carriers = A('unload'), boarders = A('embark');
+    const towing = A('unhitch'), tows = A('hitch'), arty = A('cb');
+    const eng = own.filter((u) => u.type.engineer && !u.abandoned);
+    return { mob, fighters, movers, inf, fm, carriers, boarders, towing, tows, arty, eng };
   }
   nearTransport(units) {
     const g = this.g, T = g.trans;
@@ -135,7 +133,7 @@ export class HudExt {
     if (!own.length) return '';
     const c = this._cands(own), g = this.g;
     return [c.mob.map((u) => fireOf(u)[0] + moveOf(u)[0] + (u.prone ? 'p' : '') + (u.retreat ? 'r' : '') + (u.cbOff ? 'c' : '')).join(''),
-      c.carriers.map((u) => g.trans.cargoCount(u)).join(','), c.boarders.length, c.towing.length, c.tows.length, c.arty.length, c.eng.map((u) => Math.floor(u.mineStock || 0)).join(','),
+      capSig(g, own), g.logi?.mineList?.length ? 'M' : '', c.carriers.map((u) => g.trans.cargoCount(u)).join(','), c.boarders.length, c.towing.length, c.tows.length, c.arty.length, c.eng.map((u) => Math.floor(u.mineStock || 0)).join(','),
       g.localPlayer?.formation || 'block', g.bridges.length, g.bridges.map((b) => b.state[0]).join(''), this.b6.sig(own)].join('|'); // V6-B
   }
   buttons(own, pend, btn) {
@@ -147,13 +145,15 @@ export class HudExt {
       const f = fireOf(c.fighters[0]), all = c.fighters.every((u) => fireOf(u) === f);
       h += btn('firemode', '', f === 'hold' ? 'holdfire' : f === 'return' ? 'fire_return' : 'firefree', all ? (f === 'free' ? 'Feuer frei' : f === 'return' ? 'Erwidern' : 'Feuer halten') : 'Feuer …', false, f !== 'free');
     }
-    if (c.mob.length) {
-      const m = moveOf(c.mob[0]);
+    if (c.movers.length) {
+      const m = moveOf(c.movers[0]);
       h += btn('movemode', '', m === 'hold' ? 'stance_hold' : m === 'pursue' ? 'stance_pursue' : 'move', m === 'hold' ? 'Stellung' : m === 'pursue' ? 'Verfolgen' : 'Bew. frei', false, m !== 'free');
+    }
+    if (c.mob.length) {
       h += btn('retreat', '', 'retreat', 'Rückzug', false, c.mob.some((u) => u.retreat));
     }
     if (c.inf.length) { const pr = c.inf.every((u) => u.prone); h += btn('pose', '', pr ? 'stand' : 'prone', pr ? 'Aufstehen' : 'Kriechen', false, pr); }
-    h += this.b6.formationButtons(c.mob, btn); // V6-B: Block/Linie/Keil/Kolonne als eigene Knöpfe (statt Umschalter)
+    h += this.b6.formationButtons(c.fm, btn); // V6-B: Block/Linie/Keil/Kolonne als eigene Knöpfe (statt Umschalter)
     if (c.boarders.length && this.nearTransport(c.boarders)) h += btn('embark', '', 'embark', 'Aufsitzen', false, false);
     if (c.carriers.length) { h += btn('unload', '', 'unload', 'Alle aussteigen', false, false); h += btn('unload_at', '', 'unload_at', 'Aussteigen am Ziel', false, ext('unload_at')); } // V6-A: Bezeichnung wie im Spiel
     if (c.towing.length) h += btn('unhitch', '', 'unhitch', 'Abprotzen', c.towing.some((u) => u.limberT > 0), false);
@@ -161,7 +161,8 @@ export class HudExt {
     if (c.arty.length) { const off = c.arty.every((u) => u.cbOff); h += btn('cb', '', 'counterbattery', off ? 'Gegenfeuer aus' : 'Gegenfeuer an', false, !off); }
     h += this.b6.buttons(own, pend, btn); // V6-B: Panzer-/Schützenminen legen, Reparieren
     if (c.eng.length) {
-      h += btn('pickmines', '', 'pickmines', 'Minen aufn.', false, ext('pickmines'));
+      // V7-C: „Minen aufnehmen“ nur mit freiem Tragplatz und vorhandenem Minenfeld; Brücken-Befehle nur, wenn es passende Brücken gibt
+      if (anyCan(g, 'pickmines', c.eng) && g.logi?.mineList?.length > 0) h += btn('pickmines', '', 'pickmines', 'Minen aufn.', false, ext('pickmines'));
       if (g.bridges.some((b) => b.state !== 'destroyed')) h += btn('blowbridge', '', 'blowbridge', 'Brücke sprengen', false, ext('blowbridge'));
       if (g.bridges.some((b) => b.state === 'destroyed')) h += btn('buildbridge', '', 'buildbridge', 'Brücke bauen', false, ext('buildbridge'));
     }
@@ -177,13 +178,13 @@ export class HudExt {
         g.issueCommand({ t: 'stance', ids: ids(c.fighters), fire: next }); g.alert(FIRE_NAMES[next], 1.2); break;
       }
       case 'movemode': {
-        if (!c.mob.length) return;
-        const cur = moveOf(c.mob[0]), next = MOVE_CYCLE[(MOVE_CYCLE.indexOf(cur) + 1) % 3];
-        g.issueCommand({ t: 'stance', ids: ids(c.mob), move: next }); g.alert('Bewegung: ' + MOVE_NAMES[next], 1.2); break;
+        if (!c.movers.length) return;
+        const cur = moveOf(c.movers[0]), next = MOVE_CYCLE[(MOVE_CYCLE.indexOf(cur) + 1) % 3];
+        g.issueCommand({ t: 'stance', ids: ids(c.movers), move: next }); g.alert('Bewegung: ' + MOVE_NAMES[next], 1.2); break;
       }
       case 'pose': if (c.inf.length) g.issueCommand({ t: 'stance', ids: ids(c.inf), pose: c.inf.every((u) => u.prone) ? 'stand' : 'prone' }); break;
       case 'retreat': if (c.mob.length) { g.issueCommand({ t: 'retreat', ids: ids(c.mob) }); g.alert('Rückzug!', 1.2); } break;
-      case 'formation': if (this.b6) { this.b6.formationAct(own, arguments[2]?.dataset?.kind); return; } // V6-B: Knopf mit data-kind = diese Formation, sonst (Taste K) weiterschalten
+      case 'formation': if (c.fm.length < 2) return; /* V7-C */ if (this.b6) { this.b6.formationAct(own, arguments[2]?.dataset?.kind); return; } // V6-B: Knopf mit data-kind = diese Formation, sonst (Taste K) weiterschalten
       // falls through
       case 'formation_legacy': {
         const cur = g.localPlayer?.formation || 'block', next = ORD.formations[(ORD.formations.indexOf(cur) + 1) % ORD.formations.length];

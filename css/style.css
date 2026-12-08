@@ -1375,3 +1375,6 @@ body.reduce-motion .screen, body.reduce-motion .screen *, body.reduce-motion .sc
   .core-chip { font-size: 12px; padding: 4px 8px 4px 6px; }
   .end-core { padding: 8px 10px; }
 }
+
+/* V7-C: Befehl für die aktuelle Auswahl nicht verfügbar → Knopf ausgeblendet (auch gegenüber .touch-only) */
+#orders button.cap-off { display: none !important; }

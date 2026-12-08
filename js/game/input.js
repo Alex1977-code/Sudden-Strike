@@ -1,4 +1,5 @@
 // RTS-Kamera und Eingabe (Maus, Tastatur, Touch)
+import { able, anyCan } from './canDo.js'; // V7-C
 import * as THREE from 'three';
 import { clamp, lerp } from '../engine/util.js';
 import { UNIT_TYPES } from './unitTypes.js';
@@ -385,7 +386,7 @@ export class Input {
       const p = this.ground(x, y); if (!p) return;
       const u = pb.mode === 'grenade' ? g.pickUnit(x, y, 30) : null;
       const tgt = u && u.side !== g.localSide && (u.type.key === 'house' || u.root.visible) ? u : null;
-      const ids = own.filter((o) => o.type.infantry).map((o) => o.id);
+      const ids = able(g, pb.mode === 'grenade' ? 'grenade' : 'smoke', own).map((o) => o.id); // V7-C
       const okk = pb.mode === 'grenade'
         ? g.issueCommand(tgt ? { t: 'grenade', ids, target: tgt.id } : { t: 'grenade', ids, x: p.x, z: p.z })
         : g.issueCommand({ t: 'smoke', ids, x: p.x, z: p.z });
@@ -404,7 +405,7 @@ export class Input {
       } else {
         const h = g.pickUnit(x, y, 36);
         if (!h || h.type.key !== 'house') { g.audio.ui('fail'); return; }
-        okk = g.issueCommand({ t: 'garrison', ids: own.filter((u) => u.type.infantry).map((u) => u.id), target: h.id });
+        okk = g.issueCommand({ t: 'garrison', ids: able(g, 'garrison', own).map((u) => u.id), target: h.id });
       }
       if (okk === false) { g.audio.ui('fail'); return; }
       g.audio.ui('ack');
@@ -446,7 +447,7 @@ export class Input {
     const own = this.ownSelected();
     if ((k === 'a' || k === 'A') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); g.select(g.playerUnits()); return; }
     if (k === 's' && !e.ctrlKey && own.length && !this.keys.has('w')) { /* S = Halt nur mit Auswahl, sonst Kamera */ g.issueCommand({ t: 'stop', ids: own.map((u) => u.id) }); this.stopPressed = true; return; }
-    if (k === 'h') { if (own.length) { g.issueCommand({ t: 'hold', ids: own.map((u) => u.id), value: !own.every((u) => u.holdFire) }); this.hud.refreshSelection(); } return; }
+    if (k === 'h') { const f = able(g, 'hold', own); if (f.length) { g.issueCommand({ t: 'hold', ids: f.map((u) => u.id), value: !f.every((u) => u.holdFire) }); this.hud.refreshSelection(); } return; } // V7-C: nur Bewaffnete
     // Schnellwahlgruppen: Strg+Ziffer speichern, Strg+Umschalt+Ziffer ergänzen, Ziffer wählen (2× = Kamera), Umschalt+Ziffer zur Auswahl hinzufügen
     const digit = /^Digit[1-9]$/.test(e.code || '') ? e.code.slice(5) : (/^[1-9]$/.test(k) ? k : null);
     if (digit) {
@@ -457,15 +458,18 @@ export class Input {
     }
     if (k === 'f' && own.length) { g.camera.focus(own[0].pos.x, own[0].pos.z); return; }
     // Kampfmechaniken (V3-M1): G Granate, N Nebel, B Eingraben (Schützenloch), J Hinterhalt an/aus
-    if (k === 'g' && own.some((u) => u.type.infantry)) { this.startBuild('grenade'); return; }
-    if (k === 'n' && own.some((u) => u.smokeN > 0)) {
-      const veh = own.filter((u) => u.type.vehicle && u.smokeN > 0);
+    // V7-C: Tastenkürzel wirken nur, wenn mindestens eine gewählte Einheit den Befehl kann (sonst nichts); Befehl geht nur an die fähigen
+    if (k === 'g') { if (anyCan(g, 'grenade', own)) this.startBuild('grenade'); return; }
+    if (k === 'n') {
+      const sm = able(g, 'smoke', own); if (!sm.length) return;
+      const veh = sm.filter((u) => u.type.vehicle);
       if (veh.length) g.issueCommand({ t: 'smoke', ids: veh.map((u) => u.id) });
-      if (own.some((u) => u.type.infantry && u.smokeN > 0)) this.startBuild('smoke');
+      if (sm.some((u) => u.type.infantry)) this.startBuild('smoke');
       return;
     }
-    if (k === 'b' && own.some((u) => u.type.infantry)) { g.issueCommand({ t: 'dig', ids: own.filter((u) => u.type.infantry).map((u) => u.id) }); return; }
-    if (k === 'j' && own.length) { g.issueCommand({ t: 'ambush', ids: own.map((u) => u.id), value: !own.every((u) => u.ambush?.on) }); this.hud.refreshBuildbar(true); return; }
+    if (k === 'b') { const d = able(g, 'dig', own); if (d.length) g.issueCommand({ t: 'dig', ids: d.map((u) => u.id) }); return; }
+    if (k === 'j') { const a = able(g, 'ambush', own); if (a.length) { g.issueCommand({ t: 'ambush', ids: a.map((u) => u.id), value: !a.every((u) => u.ambush?.on) }); this.hud.refreshBuildbar(true); } return; }
+    if (k === 't') { const c = able(g, 'camo', own); if (c.length) { g.issueCommand({ t: 'camo', ids: c.map((u) => u.id) }); this.hud.refreshBuildbar(true); } return; } // V7-T: Tarnen
     if (k === '+' ) g.camera.zoom(0.85);
     if (k === '-') g.camera.zoom(1.15);
   }

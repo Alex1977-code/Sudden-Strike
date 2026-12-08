@@ -92,6 +92,7 @@ export class Unit {
     this.moving = false;
     this.animT = srandom() * 10; // V3-R1: Phase der Schwebe-Animation – bestimmt bei Luftfahrzeugen pos.y (Sim-Strom)
     this.turretYaw = 0;
+    this.facing = null; // V7-R: gesetzte Blickrichtung im Stillstand (Winkel wie heading) – Befehl {t:'face'} bzw. Bewegen mit Ausrichtung; null = frei
     this.barrelPitch = 0;
     // Logistik (MP-T4b, nur mit game.logistics): stock = Munitionsvorrat in Schuss (Infinity = unbegrenzt), fuel = Fahrzeit in s.
     // Alles einfache Zahlen/Flags → direkt in Snapshots übertragbar.
@@ -115,6 +116,8 @@ export class Unit {
     // Kampfmechaniken (V3-M1, tactics.js): supp/panicT (Niederhalten), xp/vet (Veteranen), mods (Fahrzeugmodule),
     // smokeN (Nebelgranaten/-werfer), ambush ({ on, range }), throwOrder, burnT
     initTactical(this);
+    this.camo = false; this.camoWork = 0; // V7-T: Tarnnetz (game.camo / camo.js); opts.camo = sofort getarnt
+    if (opts.camo) this.setCamo(true);
 
     // Modell
     if (typeKey === 'house') {
@@ -229,6 +232,19 @@ export class Unit {
       if (v > bv) { bv = v; best = w; }
     }
     return best;
+  }
+  // V7-T: Missions-API – Tarnung an/aus (sofort; wirkt nur bei tarnfähigen Fahrzeugen/Geschützen)
+  setCamo(on = true) { if (this.game.camo) this.game.camo.set(this, !!on, true); else if (on && this.type.vehicle && !this.type.structure && !this.type.air && !this.type.naval && !this.type.rail) { this.camo = true; this.camoWork = 0; } else if (!on) { this.camo = false; this.camoWork = 0; } return this; }
+  // V7-R: im Stillstand die gesetzte Blickrichtung halten bzw. nach dem Feuern dorthin zurückdrehen (Geschütze/Pak: Turm schwenkt selbst zurück,
+  // die Lafette/Wanne bleibt in der Sektor-Richtung; Infanterie dreht sich nach dem Gefecht zurück)
+  _holdFacing(dt) {
+    const type = this.type;
+    if (type.air || type.naval || type.structure || type.rail || this.order || this.job || this.garrison || this.towedBy || this.limberT > 0 || this.cantMove || this.abandoned) return;
+    if (type.infantry && (this.game.time - (this.lastFired || -99) < 3 || this.weapons.some((w) => w.target && w.target.alive))) return; // im Gefecht zum Ziel gedreht
+    const d = angleDiff(this.heading, this.facing);
+    if (Math.abs(d) < 1e-4) return;
+    const r = Math.min(type.turnRate || 8, 4.5) * dt;
+    this.heading += clamp(d, -r, r);
   }
   stop() { this.order = null; this.path = null; this.moving = false; this.job = null; }
   computePath(x, z) {
@@ -426,6 +442,7 @@ export class Unit {
     const holdForAttack = this.order?.type === 'attackMove' && this.weapons.some((w) => w.target && w.target.alive && !w.target.type.air && !w.def.airOnly);
     if (tx === null && this.path && this.path.length && !holdForAttack) { [tx, tz] = this.path[0]; }
     if (tx === null) {
+      if (this.facing !== null && this.facing !== undefined) this._holdFacing(dt); // V7-R
       if (type.air) { // Schweben / Kreisen
         if (!type.kamikaze && type.key !== 'recon' && type.key !== 'ka52' && !this.landed && !this.landing) { this.heading += dt * 0.5; this.stepForward(dt, 0.6); }
         this.curAlt += (this.alt - this.curAlt) * Math.min(1, dt);
