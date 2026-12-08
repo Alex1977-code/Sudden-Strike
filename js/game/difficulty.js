@@ -13,7 +13,8 @@
 //     ai   Stufe der Gefechts-KI (AI_LEVELS in js/skirmish/ai.js)
 //   V7-LAI: Missions-KI der Kampagne (js/game/missionkit.js, game.mai) – Taktik je Grad über AI_TUNE (Leicht: bisheriges
 //     Verhalten; Normal: Deckung, Stellungswechsel, Hinterhalt der Pak, Rückzug zur nächsten Linie, Gegenangriffe, Steilfeuer auf
-//     Ansammlungen, Begleitschutz; Schwer/Veteran: schneller, mehr Gegenangriffe mit Feuervorbereitung, Tarnung, Eingraben).
+//     Ansammlungen, Begleitschutz, Umfassung, Bataillonsmörser; Schwer/Veteran: schneller, mehr Gegenangriffe mit
+//     Feuervorbereitung, Tarnung, Eingraben).
 //     Baukasten für Missionsskripte: game.kit.* (orchestrator/v7/lai/api.md).
 import { installMissionKit } from './missionkit.js'; // V7-LAI
 export const LEVELS = {

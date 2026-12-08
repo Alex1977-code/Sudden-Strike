@@ -6,20 +6,27 @@
 //     (AI_TUNE.tick, Handy-CPU). Sie führt die KI-Einheiten der Gegnerseite in Trupps (Truppe = ein spawnGroup-Aufruf bzw.
 //     benachbarte Einzel-Spawns) und ergänzt die Einheiten-KI (unit.updateAI: guard/hold/attackMove …) um:
 //       • Deckung: Verteidiger (guard/hold/ohne ai) beziehen zu Beginn Deckung im Umkreis (Haus besetzen, Graben/Schützenloch,
-//         Wald, Hauswand, höher gelegene Punkte = Hangstellung) und halten dort Stellung (kein Nachlaufen ins offene Feuer).
+//         Wald, Hauswand, höher gelegene Punkte = Hangstellung); in Gräben halten sie Stellung, sonst kurze Leine (kein weites
+//         Nachlaufen ins offene Feuer); Bausteine (defendZone) halten standardmäßig ganz.
+//       • Nachbarhilfe: ein ruhiger Nachbartrupp schickt die Hälfte seiner beweglichen Infanterie zur bedrängten Stellung.
 //       • Stellungswechsel: niedergehaltene/aus dem Unsichtbaren beschossene Infanterie wechselt in eine Deckung abseits der Bedrohung.
 //       • Feuerdisziplin: Pak/Panzerabwehr/Panzer in Verteidigung lauern im Hinterhalt (Feuer frei erst bei ambushK × Reichweite),
 //         auf Schwer zusätzlich getarnt (u.setCamo, V7-T).
-//       • Rückzug: Trupp mit hohen Verlusten weicht zur nächsten eigenen Linie aus (statt Tod bis zum letzten Mann) und verstärkt sie.
+//       • Rückzug: Trupp mit hohen Verlusten weicht feuernd zur nächsten eigenen Linie aus (statt Tod bis zum letzten Mann) und
+//         verstärkt sie; die geräumte Stellung löst bei Besetzung durch den Spieler einen Gegenangriff aus.
 //       • Gegenangriff: geht eine Stellung verloren, sammelt die KI Reserven/ruhige Trupps, bereitet mit Mörsern/Artillerie vor
 //         und greift die Stellung gemeinsam wieder an (Anzahl/Verzögerung/Stärke je Schwierigkeit).
 //       • Steilfeuer (Mörser/Haubitzen auf der Karte) wählt Ansammlungen und erkannte Stellungen statt Einzelziele.
 //       • Begleitschutz: Panzer eines angreifenden Trupps warten auf ihre Infanterie (keine Panzer allein in Ortschaften).
+//       • Angriffswellen: Umfassung (die Hälfte der Infanterie holt bei Feindkontakt seitlich aus), niedergehaltene Angreifer
+//         springen in die nächste Deckung und gehen danach weiter vor.
+//       • Bataillonsmörser (außerhalb der Karte, Normal+): Feuerüberfall mit Vorwarnung auf erkannte Ansammlungen/Stellungen
+//         (mission.mai = { mortar: false } schaltet ihn ab).
 //       • Beschädigte Fahrzeuge ziehen sich zurück (Besatzung repariert Kette/Turm selbst) statt sinnlos zu sterben.
 //       • Brückenbau des Spielers (Pioniere mit bridgeJob) wird gezielt bekämpft (Steilfeuer und direkte Waffen in Reichweite).
 //     Leicht: Verhalten wie bisher (einsteigerfreundlich, nur Missions-Bausteine aktiv). Normal: alles maßvoll. Schwer/Veteran:
 //     schneller, Häuser voll besetzt, Tarnung, mehr und schnellere Gegenangriffe mit Feuervorbereitung, Eingraben nach Rückzug.
-//     Missionen können die Automatik abschalten: mission.mai = false (oder { auto: false }).
+//     Missionen können die Automatik abschalten: mission.mai = false (oder { auto: false }); die Ausbildung ist immer ausgenommen.
 //  2) Baukasten (export und als game.kit.*) – siehe orchestrator/v7/lai/api.md mit Beispielen:
 //       defendZone · ambush · reserve · counterattack · retreatLine · wave · artilleryOnCluster · minefield · wire ·
 //       reinforceOnObjective · holdHeight · bridgeDestroyed · blowBridgeOnRetreat · bridgeWatch · droneRecon · fpvStrikes ·
@@ -30,13 +37,13 @@ import { UNIT_TYPES } from './unitTypes.js';
 import { houseCap, canGarrison } from './garrison.js';
 
 // ---------------------------------------------------------------- Schwierigkeit
-const HARD = { tick: 1.0, auto: true, cover: true, garrison: 1, relocate: true, ambushK: 0.5, camo: true, retreatAt: 0.4, counter: 3, counterDelay: 30, counterMax: 10, counterR: 220, arty: true, artyMin: 3, escort: true, vehWithdraw: 0.35, bridgeFire: true, dig: true, prep: true, offmapK: 0.8, react: 0.5 };
+const HARD = { tick: 1.0, auto: true, cover: true, garrison: 1, hold: 'fort', leash: 26, retreatMode: 'fight', relocate: true, ambushK: 0.6, camo: true, retreatAt: 0.3, counter: 3, counterDelay: 30, counterMax: 10, counterR: 220, arty: true, artyMin: 3, escort: true, vehWithdraw: 0.35, bridgeFire: true, dig: true, prep: true, offmapK: 0.8, react: 0.5, support: true, supportR: 140, bound: true, mortar: { first: 50, cd: 55, shells: 5, min: 4 } };
 export const AI_TUNE = {
   // auto=false: Automatik aus (bisheriges Verhalten); Bausteine skalieren über offmapK (Intervall ×) und react (Verzögerung ×)
-  easy: { tick: 2.5, auto: false, cover: false, garrison: 0, relocate: false, ambushK: 0, camo: false, retreatAt: 0, counter: 0, counterDelay: 90, counterMax: 4, counterR: 140, arty: false, artyMin: 9, escort: false, vehWithdraw: 0, bridgeFire: false, dig: false, prep: false, offmapK: 1.6, react: 1.6 },
-  normal: { tick: 1.5, auto: true, cover: true, garrison: 0.5, relocate: true, ambushK: 0.65, camo: false, retreatAt: 0.35, counter: 2, counterDelay: 50, counterMax: 6, counterR: 170, arty: true, artyMin: 4, escort: true, vehWithdraw: 0.3, bridgeFire: true, dig: false, prep: false, offmapK: 1, react: 1 },
+  easy: { tick: 2.5, auto: false, cover: false, garrison: 0, relocate: false, ambushK: 0, camo: false, retreatAt: 0, counter: 0, counterDelay: 90, counterMax: 4, counterR: 140, arty: false, artyMin: 9, escort: false, vehWithdraw: 0, bridgeFire: false, dig: false, prep: false, offmapK: 1.6, react: 1.6, support: false },
+  normal: { tick: 1.5, auto: true, cover: true, garrison: 0.6, hold: 'fort', leash: 28, retreatMode: 'fight', relocate: true, ambushK: 0.8, camo: false, retreatAt: 0.25, counter: 2, counterDelay: 50, counterMax: 6, counterR: 170, arty: true, artyMin: 4, escort: true, vehWithdraw: 0.3, bridgeFire: true, dig: false, prep: false, offmapK: 1, react: 1, support: true, supportR: 110, bound: true, mortar: { first: 75, cd: 80, shells: 4, min: 5 } },
   hard: HARD,
-  veteran: { ...HARD, tick: 0.8, counter: 4, counterDelay: 25, counterMax: 12, counterR: 250, artyMin: 2, offmapK: 0.65, react: 0.35 },
+  veteran: { ...HARD, tick: 0.8, counter: 4, counterDelay: 25, counterMax: 12, counterR: 250, artyMin: 2, offmapK: 0.65, react: 0.35, mortar: { first: 40, cd: 45, shells: 6, min: 3 } },
 };
 const WGT = (u) => (u.type.infantry ? 1 : u.type.armor === 'heavy' || u.armor === 'heavy' ? 3 : 2);
 const d2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
@@ -58,8 +65,9 @@ export class MissionAI {
     this.g = g;
     this.level = g.diff?.id || 'normal';
     this.L = AI_TUNE[this.level] || AI_TUNE.normal;
+    if (globalThis.__maiTune) this.L = { ...this.L, ...globalThis.__maiTune }; // Testhaken (missionsim.cjs „tune“)
     const m = g.mission || {};
-    this.autoOn = !!(m.campaignId && !g.demo && m.mai !== false && m.mai?.auto !== false && !m.skirmish);
+    this.autoOn = !!(m.campaignId && m.campaignId !== 'tutorial' && !g.demo && m.mai !== false && m.mai?.auto !== false && !m.skirmish); // Ausbildung: nie
     this.acc = 0; this.seq = 0; this.phase = 0;
     this.squads = []; this.sq = new Map(); // unit id → Trupp
     this.ctl = [];                           // Baustein-Steuerungen { step(mai, dt) → false = fertig }
@@ -76,7 +84,7 @@ export class MissionAI {
     const p = this.g.playerById(u.owner);
     return !p || !!p.ai;
   }
-  statsLine() { const s = this.stats; return `${this.level}${this.autoOn ? '' : '(aus)'} tr=${this.squads.length} dk=${s.cover}/${s.garrison} sw=${s.relocate} hh=${s.ambush} rz=${s.retreat} ga=${s.counter}/${s.counterUnits} sf=${s.arty} bg=${s.escort} fz=${s.withdraw} br=${s.bridge} ar=${s.offmap} fpv=${s.fpv}`; }
+  statsLine() { const s = this.stats; return `${this.level}${this.autoOn ? '' : '(aus)'} tr=${this.squads.length} dk=${s.cover}/${s.garrison} sw=${s.relocate} hh=${s.ambush} rz=${s.retreat} ga=${s.counter}/${s.counterUnits} sf=${s.arty} bg=${s.escort} fz=${s.withdraw} br=${s.bridge} ar=${s.offmap} fpv=${s.fpv} nh=${s.support || 0} um=${s.flank || 0} sp=${s.bound || 0} mö=${s.mortar || 0}`; }
 
   // ---- Trupps ----
   adopt(list, role = null, opts = {}) {
@@ -145,14 +153,16 @@ export class MissionAI {
     for (const s of this.squads) {
       if (s.done) continue;
       if (s.role === 'def' || s.role === 'reserve') this._defend(s, pl, plVis);
-      else if (s.role === 'mob' && L.escort) this._escort(s, plVis);
+      else if (s.role === 'mob') { if (L.escort) this._escort(s, plVis); if (L.bound) this._assault(s, plVis); }
       if (L.retreatAt > 0 && s.state !== 'retreat' && s.role !== 'counter') this._checkRetreat(s, pl);
+      if (L.support && s.role === 'def' && !s.helped && s.state !== 'retreat' && T - s.contactT < 3 && s.w < s.w0) this._support(s);
     }
     if (L.vehWithdraw > 0) for (const u of ai) this._withdraw(u, pl);
     if (L.arty && plVis.length && (this.phase & 1) === 0) this._artillery(ai, plVis);
     if (L.bridgeFire) this._bridgeFire(ai, plVis);
+    if (L.mortar && this.g.mission?.mai?.mortar !== false) this._mortar(ai, plVis);
     // Rückzüge beendet → Trupp an neuer Stelle verteidigt
-    for (const s of this.squads) if (!s.done && s.state === 'retreat' && s.units.every((u) => !u.retreat)) this._arrive(s);
+    for (const s of this.squads) if (!s.done && s.state === 'retreat' && s.units.every((u) => !u.retreat && (!u._maiRt || u._maiRt < T || d2(u.pos.x, u.pos.z, u._maiRx, u._maiRz) < 144))) { for (const u of s.units) u._maiRt = 0; this._arrive(s); }
     if (this.lost.size) this._lostLater(pl);
     if (this.squads.length > 40 && (this.phase & 15) === 0) this.squads = this.squads.filter((s) => !s.done);
   }
@@ -174,21 +184,27 @@ export class MissionAI {
       used++;
       if (s.gLeft > 0 && !u.type.officer && this._garrisonNear(u, 30)) { s.gLeft--; continue; }
       if (!coverOn) continue;
-      if (this._inCover(u)) { this._hold(u); continue; }
+      if (this._inCover(u)) { this._hold(u, !!this.g.logi?.coverOf(u), o.hold); continue; }
       const p = this.coverPoint(u, u.pos.x, u.pos.z, 22, null, s.reserved);
-      if (p) { s.reserved.push(p); u.moveTo(p[0], p[1]); this._hold(u); if (u.ai?.mode === 'guard') u.ai.home = [p[0], p[1]]; this.stats.cover++; }
+      if (p) { s.reserved.push(p); u.moveTo(p[0], p[1]); this._hold(u, false, o.hold); if (u.ai?.mode === 'guard') u.ai.home = [p[0], p[1]]; this.stats.cover++; }
       if (o.dig && this.g.tac) this.g.later(8 + srandom() * 4, () => { if (u.alive && !u.moving && !u.garrison) this.g.command(u.owner, { t: 'dig', ids: [u.id] }); });
     }
     if (s.setupI >= s.units.length) { s.setup = true; s.reserved = null; }
     return used;
   }
-  _hold(u) { if (!u.ai || u.ai.mode === 'guard' || u.ai.mode === 'hold') { u.moveMode = 'hold'; u.anchor = null; u._maiHold = true; } }
+  // Stellung halten: hold 'all' = kein Nachlaufen; 'fort' = nur in Gräben/Schützenlöchern, sonst kurze Leine (Wachradius leash m)
+  _hold(u, fort = false, force = undefined) {
+    const h = force === true ? 'all' : force === false ? 'none' : this.L.hold ?? 'all';
+    if (u.ai && u.ai.mode !== 'guard' && u.ai.mode !== 'hold') return;
+    if (h === 'all' || (h === 'fort' && fort)) { u.moveMode = 'hold'; u.anchor = null; u._maiHold = true; }
+    else if (u.ai?.mode === 'guard' && this.L.leash) u.ai.radius = Math.min(u.ai.radius || 35, this.L.leash);
+  }
   _ambushSetup(u, o = {}) {
     const L = this.L;
     const k = o.ambushK ?? L.ambushK;
     if (!(k > 0) || !isAT(u) || u.ambush?.on || u.type.infantry) return;
     const r = Math.max(...u.weapons.map((w) => w.def.range || 0));
-    u.ambush = { on: true, range: clamp(r * k, 22, 60) };
+    u.ambush = { on: true, range: clamp(r * k, 22, Math.max(22, r)) };
     if ((o.camo ?? L.camo) && u.setCamo) u.setCamo(true);
     this.stats.ambush++;
   }
@@ -261,10 +277,83 @@ export class MissionAI {
       const th = u.suppX !== undefined ? [u.suppX, u.suppZ] : null;
       const p = this.coverPoint(u, u.pos.x, u.pos.z, 18, th);
       if (!p) continue;
-      u.moveTo(p[0], p[1]); this._hold(u);
+      u.moveTo(p[0], p[1]); this._hold(u, false, s.opts?.hold);
       if (u.ai?.mode === 'guard') u.ai.home = [p[0], p[1]];
       this.stats.relocate++;
     }
+  }
+
+  // ---- Nachbarhilfe: ruhiger Nachbartrupp schickt die Hälfte seiner beweglichen Infanterie zur bedrängten Stellung ----
+  _support(s) {
+    const T = this.g.time, R = this.L.supportR || 110;
+    let best = null, bd = R * R;
+    for (const o of this.squads) {
+      if (o === s || o.done || o.state === 'retreat' || (o.role !== 'def' && o.role !== 'reserve') || T - o.contactT < 15 || o.units.length < 2) continue;
+      const d = d2(o.cx, o.cz, s.cx, s.cz);
+      if (d < bd) { bd = d; best = o; }
+    }
+    if (!best) return;
+    s.helped = true;
+    const mov = best.units.filter((u) => u.type.infantry && !u.garrison && !u.garrisonGoal && !u.cantMove && u.speed > 0 && !this.g.logi?.coverOf(u));
+    const send = mov.filter((u, i) => i % 2 === 0 || best.role === 'reserve');
+    if (!send.length) return;
+    for (const u of send) {
+      this._detach(u); s.units.push(u); this.sq.set(u.id, s); s.w0 += WGT(u);
+      const x = s.cx + srand(-10, 10), z = s.cz + srand(-10, 10);
+      u.moveMode = null; u._maiHold = false;
+      u.ai = { mode: 'attackMove', points: [[x, z]], after: 'guard', aggressive: true, aggroRadius: 35, radius: 30 };
+      u.order = null; u.ai.t = srandom() * this.L.react;
+    }
+    this.stats.support = (this.stats.support || 0) + send.length;
+  }
+
+  // ---- Angriff: Sprünge von Deckung zu Deckung, Umfassung bei Feindkontakt ----
+  _assault(s, plVis) {
+    const T = this.g.time;
+    const inf = s.units.filter((u) => u.type.infantry && !u.carrier && u.ai && MOB.has(u.ai.mode) && u.ai.mode !== 'convoy');
+    if (!inf.length || T - s.contactT > 4) return;
+    // Umfassung (einmal je Trupp): die Hälfte der Infanterie geht seitlich ausholend gegen den nächsten erkannten Gegner vor
+    if (!s.flanked && inf.length >= 4) {
+      const e = nearestOf(plVis, s.cx, s.cz);
+      if (e && d2(e.pos.x, e.pos.z, s.cx, s.cz) < 140 * 140) {
+        s.flanked = true;
+        const dx = e.pos.x - s.cx, dz = e.pos.z - s.cz, L = Math.hypot(dx, dz) || 1, side = srandom() < 0.5 ? -1 : 1;
+        const fx = e.pos.x - dx / L * 15 + (-dz / L) * side * 40, fz = e.pos.z - dz / L * 15 + (dx / L) * side * 40;
+        if (this.g.terrain.inBounds(fx, fz, 10)) {
+          for (const u of inf.filter((q, i) => i % 2 === 1)) { u.ai.points = [[fx + srand(-6, 6), fz + srand(-6, 6)], [e.pos.x, e.pos.z]]; u.ai.i = 0; u.order = null; u.ai.t = 0.2; }
+          this.stats.flank = (this.stats.flank || 0) + 1;
+        }
+      }
+    }
+    // niedergehaltene Angreifer springen in die nächste Deckung (Richtung Feind) statt im offenen Feld liegen zu bleiben
+    for (const u of inf) {
+      if (u.supp < 40 || (u._maiB || 0) > T || u.panicT > 0 || this._inCover(u)) continue;
+      u._maiB = T + 14;
+      const p = this.coverPoint(u, u.pos.x, u.pos.z, 14, null);
+      if (!p) continue;
+      u.moveTo(p[0], p[1]); u.ai.t = 4 + srandom() * 2; // kurz in Deckung feuern, dann weiter
+      this.stats.bound = (this.stats.bound || 0) + 1;
+    }
+  }
+  // ---- Bataillonsmörser (außerhalb der Karte, Normal+): auf erkannte Ansammlungen, mit Vorwarnung ----
+  _mortar(ai, plVis) {
+    const M = this.L.mortar, T = this.g.time;
+    if (!plVis.length || T < (this._mortT ?? M.first)) return;
+    let best = null, bs = M.min - 0.01;
+    for (const e of plVis) {
+      if (e.type.air) continue;
+      let sc = 0; for (const f of plVis) if (d2(f.pos.x, f.pos.z, e.pos.x, e.pos.z) < 144) sc += WGT(f);
+      if (T - (e.lastFired ?? -99) < 8 && !e.moving) sc += 2;
+      if (e.bridgeJob) sc += 4;
+      if (sc <= bs) continue;
+      if (ai.some((a) => d2(a.pos.x, a.pos.z, e.pos.x, e.pos.z) < 22 * 22)) continue; // eigene Truppen zu nah
+      bs = sc; best = e;
+    }
+    if (!best) { this._mortT = T + 6; return; }
+    this._mortT = T + M.cd * (0.85 + srandom() * 0.3);
+    this.g.alertTo(this.playerSide, '⚠ Feindliches Mörserfeuer – auseinanderziehen!', 3);
+    barrage(this.g, best.pos.x, best.pos.z, { side: this.aiSide, shells: M.shells, weapon: 'mortar', spread: 13, delay: 5 });
+    this.stats.mortar = (this.stats.mortar || 0) + 1;
   }
 
   // ---- Begleitschutz: Panzer warten auf Infanterie ----
@@ -314,9 +403,11 @@ export class MissionAI {
     const movers = s.units.filter((u) => !u.cantMove && u.speed > 0 && !u.garrison);
     if (!movers.length) return;
     s.state = 'retreat'; s.dest = dest;
+    if (s.role === 'def' && s.home && this.L.auto) this.lost.add({ home: s.home }); // geräumte Stellung → Gegenangriff, wenn der Spieler sie besetzt
     for (const u of movers) {
       const x = dest[0] + srand(-8, 8), z = dest[1] + srand(-8, 8);
-      u.retreat = { x, z }; u.moveMode = null; if (u.ambush) u.ambush.on = false;
+      u.moveMode = null; if (u.ambush) u.ambush.on = false; u._maiHold = false;
+      if (this.L.retreatMode === 'fight') { u._maiRt = this.g.time + 45; u._maiRx = x; u._maiRz = z; } else u.retreat = { x, z }; // fight: weicht feuernd aus
       u.moveTo(x, z);
       if (u.ai) { u.ai.mode = 'guard'; u.ai.home = [x, z]; u.ai.points = null; } else u.ai = { mode: 'guard', home: [x, z], radius: 25 };
     }
@@ -467,8 +558,7 @@ export function defendZone(g, o) {
   const m = mai(g), side = sideOf(g, o.side);
   const us = unitsFrom(g, o.units, o.x, o.z, side, { ai: { mode: 'guard', radius: o.r || 30 }, tags: o.tag ? [o.tag] : undefined, heading: faceTo(o.x, o.z, o.face), scale: o.scale });
   for (const u of us) if (u.ai) u.ai.radius = Math.max(u.ai.radius || 0, o.r || 30); else if (!u.cantMove) u.ai = { mode: 'guard', radius: o.r || 30 };
-  const s = m.adopt(us, 'def', { cover: o.cover ?? true, garrison: o.garrison, dig: !!o.dig, camo: o.camo, ambushK: o.ambushK, retreatAt: o.retreatAt, noRetreat: o.noRetreat, line: o.line });
-  if (s && o.hold === false) s.opts.cover = false;
+  const s = m.adopt(us, 'def', { cover: o.cover ?? true, hold: o.hold ?? true, garrison: o.garrison, dig: !!o.dig, camo: o.camo, ambushK: o.ambushK, retreatAt: o.retreatAt, noRetreat: o.noRetreat, line: o.line });
   return s;
 }
 /**

@@ -199,11 +199,11 @@ export class HudField {
       } else if (e.pointerType === 'mouse' && e.button === 2 && !pb && !inp.pendingAbility) {
         const own = inp.ownSelected().filter((u) => canDo(g, 'face', u) || (!u.type.structure && u.speed > 0)); // V7-R: auch Einzel-/Geschützauswahl
         const hit = own.length ? g.pickUnit(e.clientX, e.clientY) : null;
-        if (own.length && !(hit && hit.side !== g.localSide && !hit.abandoned) && !(hit && hit.type.key === 'house')) self.orient = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), on: false, start: inp.ground(e.clientX, e.clientY), cur: null, ctrl: e.ctrlKey, shift: e.shiftKey, thr: 200 };
+        if (own.length && !(hit && hit.side !== g.localSide && !hit.abandoned) && !(hit && hit.type.key === 'house')) self.orient = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: e.timeStamp || performance.now(), on: false, start: inp.ground(e.clientX, e.clientY), cur: null, ctrl: e.ctrlKey, shift: e.shiftKey, thr: 200 };
       } else if (e.pointerType === 'touch' && !pb && !inp.pendingAbility && inp.pointers.size === 1) { // V7-R Touch: Ziel halten (≈0,28 s), dann ziehen = Bewegen mit Ausrichtung
         const own = inp.ownSelected().filter((u) => canDo(g, 'face', u) || (!u.type.structure && u.speed > 0));
         const hit = own.length ? g.pickUnit(e.clientX, e.clientY, 34) : null;
-        if (own.length && !hit && !inp.boxMode) self.orient = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), on: false, start: inp.ground(e.clientX, e.clientY), cur: null, touch: true, thr: 280, queue: inp.queueMode, ctrl: inp.amoveMode };
+        if (own.length && !hit && !inp.boxMode) self.orient = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: e.timeStamp || performance.now(), on: false, start: inp.ground(e.clientX, e.clientY), cur: null, touch: true, thr: 280, queue: inp.queueMode, ctrl: inp.amoveMode };
       }
     };
     inp.onMove = function (e) {
@@ -219,7 +219,7 @@ export class HudField {
       }
       if (self.orient && e.pointerId === O.id) {
         const far = Math.hypot(e.clientX - O.sx, e.clientY - O.sy) > 8;
-        if (!O.on && far) { if (performance.now() - O.t >= (O.thr || 200)) O.on = true; else self.orient = null; }
+        if (!O.on && far) { if ((e.timeStamp || performance.now()) - O.t >= (window.__faceHold || O.thr || 200)) O.on = true; else self.orient = null; } // V7-R: Ereigniszeit (bei niedriger Bildrate zählt die Eingabezeit)
         if (O.on) { O.cur = inp.ground(e.clientX, e.clientY); self._touchPointer(e); return; } // keine Kamerafahrt
       }
       baseMove(e);
@@ -370,7 +370,7 @@ export class HudField {
     const gp = (x, z, dy = 0.5) => proj(x, T.surface(x, z) + dy, z);
     // Halte-Ring: ab hier ziehen = Ausrichtung
     const O = this.orient;
-    if (O && !O.on && O.start && now - O.t >= (O.thr || 200) && Math.hypot(inp.mouse.x - O.sx, inp.mouse.y - O.sy) < 9) {
+    if (O && !O.on && O.start && performance.now() - O.t >= (O.thr || 200) && Math.hypot(inp.mouse.x - O.sx, inp.mouse.y - O.sy) < 9) {
       const s = gp(O.start.x, O.start.z); if (s) { ctx.strokeStyle = 'rgba(200,255,93,0.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(s[0], s[1], 14, 0, 6.29); ctx.stroke(); ctx.fillStyle = '#e8f5c8'; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('ziehen = Blickrichtung', s[0], s[1] - 20); }
     }
     const own = this.ownSel();
