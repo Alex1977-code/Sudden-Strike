@@ -40,6 +40,9 @@ import { getCampaignLevel, setCampaignLevel } from './missions/campaigns.js';
 import { createReplayUI } from './game/replayui.js'; // V3-RS: Wiederholungen
 import { installCoop } from './net/coop.js'; // V3-RS: Koop-Kampagne online
 import { createSpectatorUI } from './net/spectator.js'; // V3-RS: Zuschauermodus
+import { installCore, coreAfterWin, normCore } from './game/corearmy.js'; // V7-K: Kernarmee
+import { getCoreIn, setCoreIn } from './missions/campaigns.js'; // V7-K
+import { unitIconKey } from './game/icons.js'; // V7-K
 initMods(); // V3-E: aktive Mods (Einheitenwerte) vor dem ersten Spielstart anwenden
 
 const $ = (id) => document.getElementById(id);
@@ -79,6 +82,8 @@ game.losTool = losTool; // V4-FIX: Fernglas-Fächer auch bei aktivem Sichtlinien
 setNameSources({ units: UNIT_TYPES, weapons: WEAPONS, abilities: ABILITIES }); // V3-I18N-A
 const voice = new RadioVoice(game, settings, { getLang: () => getLang(), tr, isActive: () => inMission && !current });
 const awards = new AwardTracker(game, { isActive: () => inMission && !online?.inGame });
+installCore(game); // V7-K: Kernarmee (game._coreNext vor game.load → nach mission.setup angewendet)
+if (typeof settings.coreArmy !== 'boolean') settings.coreArmy = true; // V7-K: Einstellung „Kernarmee übernehmen“ (Standard an)
 
 // ---------- Bildschirme ----------
 const screens = ['title', 'campaign', 'skirmish', 'online', 'lobby', 'briefing', 'settings', 'help', 'pause', 'end', 'mods', 'saves', 'awards', 'replays']; // V3-X: saves, awards · V3-RS: replays
@@ -337,6 +342,7 @@ function openBriefing(m) {
   $('brief-forces').innerHTML = `<div class="force-list">${units.map((f) => `<span class="force">${icon(pickIcon(FORCE_ICONS, deText(f), 'inf'), { cls: 'ic-in' })}<span>${f}</span></span>`).join('')}</div>` +
     (abil.length ? `<div class="force-sub">${esc(t('brief.abilities', 'Fähigkeiten'))}</div><div class="force-list abil">${abil.map((f) => { const s = f.replace(/^(fähigkeiten?|abilit(y|ies)):\s*/i, ''), sd = deText(f).replace(/^fähigkeiten?:\s*/i, ''); return `<span class="force">${icon(pickIcon(ABIL_ICONS, sd, 'star'), { cls: 'ic-in' })}<span>${s}</span></span>`; }).join('')}</div>` : '');
   renderBriefLevel(); // V3-X
+  renderBriefCore(m); // V7-K
   show('briefing');
   // Lagekarte: sofort als Skizze, dann (falls möglich) als gerendertes Gelände mit denselben Markierungen
   const c = $('brief-map'), ctx = c.getContext('2d');
@@ -365,21 +371,97 @@ $('brief-level').addEventListener('click', (e) => {
   renderBriefLevel();
 });
 
+// ================= V7-K: Kernarmee (js/game/corearmy.js) =================
+// Kampagnenmissionen außer Tutorial/eigenen Karten. Stand je Mission: campaigns.js getCoreIn(cid, idx) (Sieg in idx-1 setzt ihn).
+const coreCamp = (m) => { const fm = m && !m.custom ? findMission(m) : null; return fm && fm.campaign.era !== 'tutorial' ? fm : null; };
+function coreForMission(m) {
+  const fm = coreCamp(m);
+  if (!fm || !settings.coreArmy) return null;
+  const c = normCore(getCoreIn(fm.campaign.id, fm.index));
+  return c && c.units.length ? c : null;
+}
+const VET_LBL = ['Rekrut', 'Erfahren', 'Veteran', 'Elite'];
+function coreChip(e, cls = '') {
+  const T = UNIT_TYPES[e.k], v = e.vet | 0;
+  const tip = `${T?.name || e.k} „${e.cs}“ – ${VET_LBL[v]} · ${e.ops | 0} Einsätze · ${e.kills | 0} Abschüsse`;
+  return `<span class="core-chip${v ? ' vet v' + v : ''}${cls ? ' ' + cls : ''}" title="${esc(tip)}">${icon(unitIconKey(T), { cls: 'ic-in' })}<span class="core-n">${esc(T?.name || e.k)} <b>„${esc(e.cs)}“</b></span>${v ? `<span class="core-st" aria-label="${esc(VET_LBL[v])}">${'★'.repeat(v)}</span>` : ''}</span>`;
+}
+function coreChips(list, max) {
+  const shown = list.slice(0, max), more = list.length - shown.length;
+  return `<div class="core-list">${shown.map((e) => coreChip(e)).join('')}${more > 0 ? `<span class="core-chip more">+${more}</span>` : ''}</div>`;
+}
+function renderBriefCore(m) {
+  let sec = $('brief-core');
+  if (!sec) {
+    const forces = $('brief-forces')?.closest('.brief-sec'); if (!forces) return;
+    forces.insertAdjacentHTML('afterend', `<section class="brief-sec core-sec hidden" id="brief-core"><h3>${icon('medal')}<span>Kernarmee</span></h3><div id="brief-core-body"></div></section>`);
+    sec = $('brief-core');
+  }
+  const fm = coreCamp(m), body = $('brief-core-body');
+  const raw = fm ? normCore(getCoreIn(fm.campaign.id, fm.index)) : null;
+  if (!fm || (fm.index === 0 && !raw?.units.length)) { sec.classList.add('hidden'); body.innerHTML = ''; return; }
+  sec.classList.remove('hidden');
+  if (!settings.coreArmy) { body.innerHTML = `<p class="core-note">Ausgeschaltet (Einstellungen › Spiel) – alle Einheiten starten ohne Erfahrung.</p>`; return; }
+  if (!raw || !raw.units.length) { body.innerHTML = `<p class="core-note">Noch keine Kernarmee: Gewinnen Sie die vorige Mission – die Überlebenden ziehen mit ihrer Erfahrung mit.</p>`; return; }
+  const n = raw.units.length, v = raw.units.filter((e) => e.vet > 0).length;
+  body.innerHTML = `<p class="core-sum"><b>${n}</b> ${n === 1 ? 'Einheit' : 'Einheiten'} aus dem letzten Einsatz${v ? ` · <b>${v}</b> mit Veteranenstufe` : ''}. Sie übernehmen gleichartige Einheiten dieses Einsatzes; der Rest bleibt in Reserve.</p>` + coreChips(raw.units, 14);
+}
+function announceCore() {
+  const r = game.coreRes; if (!r || !inMission) return;
+  const n = r.matched.length, v = r.matched.filter(([e]) => e.vet > 0).length;
+  if (n || r.reserve.length) game.alert(`Kernarmee: ${n} ${n === 1 ? 'Einheit' : 'Einheiten'} übernommen${v ? ` (${v} Veteranen)` : ''}${r.reserve.length ? ` · ${r.reserve.length} in Reserve` : ''}`, 5);
+}
+game.on('coreMatched', (r) => { if (inMission && !game.replaying && r.late) game.alert(`Kernarmee: ${r.matched.length} Einheiten im Einsatz${r.reserve.length ? ` · ${r.reserve.length} in Reserve` : ''}`, 4); });
+function endCoreEl() {
+  let el = $('end-core');
+  if (!el) { el = document.createElement('div'); el.id = 'end-core'; el.className = 'end-core hidden'; $('end-stats').insertAdjacentElement('afterend', el); }
+  return el;
+}
+game.on('loaded', () => { const el = $('end-core'); if (el) { el.innerHTML = ''; el.classList.add('hidden'); } });
+function endCore(won, m, camp, idx) {
+  const el = endCoreEl(); el.innerHTML = ''; el.classList.add('hidden');
+  const fm = coreCamp(m); if (!fm) return;
+  const hasNext = idx + 1 < camp.missions.length;
+  const head = `<div class="core-head">${icon('medal', { cls: 'ic-in' })}<b>Kernarmee</b></div>`;
+  const put = (html) => { el.innerHTML = head + html; el.classList.remove('hidden'); };
+  if (!won) { const n = game.coreIn?.units.length || 0; if (n) put(`<p class="core-note">Der Stand vor dieser Mission bleibt erhalten – beim nächsten Versuch treten dieselben ${n} Einheiten an.</p>`); return; }
+  const host = game._coreFromHost; // Koop-Gast: Ergebnis des Hosts
+  if (!host && !settings.coreArmy) {
+    const prev = getCoreIn(camp.id, idx);
+    if (hasNext && prev) setCoreIn(camp.id, idx + 1, prev);
+    put(`<p class="core-note">Ausgeschaltet – der bisherige Stand wird unverändert weitergereicht.</p>`); return;
+  }
+  const r = host ? { core: normCore(host.core) || { units: [] }, fallen: host.fallen || [] } : coreAfterWin(game, game.coreIn, game.coreRes);
+  if (hasNext) setCoreIn(camp.id, idx + 1, r.core);
+  const n = r.core.units.length, vets = r.core.units.filter((e) => e.vet > 0);
+  put(`<p class="core-sum">${hasNext ? `Übernommen in die nächste Mission: <b class="core-count">${n}</b> ${n === 1 ? 'Einheit' : 'Einheiten'}` : `Kampagne abgeschlossen – <b class="core-count">${n}</b> ${n === 1 ? 'Einheit hat' : 'Einheiten haben'} überlebt`}${vets.length ? ` · ${vets.length} mit Veteranenstufe` : ''}</p>` +
+    (vets.length ? coreChips(vets, 10) : '') +
+    (r.fallen.length ? `<p class="core-fallen">Gefallen: ${r.fallen.slice(0, 8).map((e) => `${esc(UNIT_TYPES[e.k]?.name || e.k)} „${esc(e.cs)}“${e.vet ? ' ' + '★'.repeat(e.vet) : ''}`).join(', ')}${r.fallen.length > 8 ? ` und ${r.fallen.length - 8} weitere` : ''}</p>` : ''));
+}
+function ensureCoreUI() {
+  if ($('set-corearmy')) return;
+  const row = $('btn-reset-all')?.closest('.set-row'); if (!row) return;
+  row.insertAdjacentHTML('beforebegin', '<label class="set-row"><span class="set-l"><b>Kernarmee übernehmen</b><small>Überlebende Einheiten ziehen mit Erfahrung und Veteranenstufe in die nächste Mission derselben Kampagne</small></span><input id="set-corearmy" type="checkbox" class="switch"></label>');
+  $('set-corearmy').addEventListener('input', () => { settings.coreArmy = $('set-corearmy').checked; saveSettings(); });
+}
+
 async function startMission(m, opts = {}) {
   currentMission = m;
   currentSkirmish = null;
   hideScreens();
   const fm = findMission(m);
   game.difficulty = opts.save ? normLevel(opts.save.diff) : (m.custom ? 'normal' : campLevel(m)); // V3-X
-  const ctx = fm ? { kind: 'mission', cid: fm.campaign.id, idx: fm.index, mid: m.id } : null;
+  const core = opts.save ? normCore(opts.save.ctx?.core) : coreForMission(m); // V7-K: Spielstand → dessen Kernarmee, sonst Stand vor der Mission
+  const ctx = fm ? { kind: 'mission', cid: fm.campaign.id, idx: fm.index, mid: m.id, ...(core ? { core } : {}) } : null;
   await loadWithSpinner(`Lade „${m.title}" …`, () => {
     game.camera.orbit = false;
-    rec.runLoad(ctx, opts.save?.seed, () => game.load(m)); // V3-X: Seed-RNG + Aufzeichnung (Speichern/Laden)
+    rec.runLoad(ctx, opts.save?.seed, () => { game._coreNext = core; return game.load(m); }); // V3-X: Seed-RNG + Aufzeichnung (Speichern/Laden)
   });
   inMission = true;
   hud.show(true);
   game.stats.start = game.time;
   updatePauseInfo();
+  announceCore(); // V7-K
   if (!opts.save && ctx) saveUI.save('auto', { silent: true }); // V3-X: Autosave beim Missionsstart
 }
 
@@ -709,7 +791,7 @@ async function loadForReplay(data) {
   let m = null;
   await loadWithSpinner(t('rs.loading', 'Wiederholung wird geladen …'), () => {
     game.camera.orbit = false;
-    if (c.kind === 'mission') { m = resolveMissionCtx(c); if (m) rec.runLoad(c, s.seed, () => game.load(m)); }
+    if (c.kind === 'mission') { m = resolveMissionCtx(c); if (m) rec.runLoad(c, s.seed, () => { game._coreNext = c.core || null; return game.load(m); }); } // V7-K: Kernarmee aus dem Kontext
     else if (c.kind === 'skirmish') m = rec.runLoad(c, s.seed, () => startSkirmish(game, withCustomMap({ ...c.setup })));
     else if (c.kind === 'online') m = rec.runLoad(c, s.seed, () => { const mm = createSkirmish(c.setup); game.setupPlayers(mm.players); game.load(mm); return mm; });
     else if (c.kind === 'coop') m = coop.loadForReplay(c, s.seed, resolveMissionCtx(c));
@@ -722,7 +804,8 @@ async function loadForReplay(data) {
   game.stats.start = game.time;
   return true;
 }
-const coop = installCoop({ game, rec, online, currentMission: () => currentMission, findMission, resolveMission: resolveMissionCtx });
+const coop = installCoop({ game, rec, online, currentMission: () => currentMission, findMission, resolveMission: resolveMissionCtx,
+  coreFor: (m) => coreForMission(m), coreResult: () => { const fm = coreCamp(currentMission); if (!fm || !game.coreIn && !settings.coreArmy) return null; const r = coreAfterWin(game, game.coreIn, game.coreRes); return { core: r.core, fallen: r.fallen }; } }); // V7-K
 const spectatorUI = createSpectatorUI({ game, online });
 const replayUI = createReplayUI({
   game, rec, show, hideScreens, toast: uiToast,
@@ -795,6 +878,7 @@ game.on('end', (won, text) => {
   const mb = $('end-medals');
   if (md) { mb.innerHTML = medalBarHTML(md, fresh); mb.classList.remove('hidden'); mb.dataset.medal = md.medal; }
   if (won && camp) completeMission(camp.id, idx, { time: tm, kills: game.stats.kills, lost: game.stats.lost, shots: game.stats.shots, medal: md?.medal, level: lvl });
+  try { endCore(won, m, camp, idx); } catch (e) { console.warn('[Kernarmee]', e); } // V7-K
   if (won && camp) { awards.checkStatic(); const more = awards.fresh.filter((a) => !fresh.includes(a)); if (more.length) mb.innerHTML = medalBarHTML(md, [...fresh, ...more]); }
   const next = $('btn-end-next');
   const hasNext = camp && idx + 1 < camp.missions.length;
@@ -900,6 +984,7 @@ function openSettings() {
   renderSetLevel(); renderSpeechSettings(); // V3-X
   ensureMusicUI(); $('set-music').checked = settings.music; $('set-musicvol').value = settings.musicVolume;
   $('set-reducemotion').checked = !!settings.reduceMotion; renderLang();
+  ensureCoreUI(); $('set-corearmy').checked = settings.coreArmy !== false; // V7-K
   $('set-quality').value = settings.quality;
   $('set-upscale').value = settings.upscale;
   $('set-targetfps').value = String(settings.targetFps);
@@ -980,6 +1065,7 @@ function frame(now) {
   window.__saves = { rec, ui: saveUI, readSave, awards, voice, losTool, LEVELS }; // V3-X
   window.__replay = replayUI; // V3-RS
   window.__coop = coop; window.__spectator = spectatorUI;
+  window.__core = { getCoreIn, setCoreIn, coreAfterWin, normCore, coreForMission, settings: () => settings }; // V7-K
 })();
 
 // Offline-Fähigkeit (PWA)

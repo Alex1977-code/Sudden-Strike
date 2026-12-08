@@ -1316,3 +1316,62 @@ body.reduce-motion .screen, body.reduce-motion .screen *, body.reduce-motion .sc
   .sel-cargo .cg-all { height: 32px; padding: 3px 7px; font-size: 11px; }
   .sel-cargo .cg-head { font-size: 11px; }
 }
+
+/* ===== V7-H: Handy-Hochformat – kompakte Befehlsleiste (je Zeile wischbar, seltene Befehle hinter „Mehr ▸“) ===== */
+@media (orientation: portrait) and (max-width: 700px) {
+  #bottombar { gap: 3px; align-content: flex-end; }
+  #buildbar { flex: 0 0 100%; position: relative; gap: 0; flex-wrap: nowrap; min-width: 0; }
+  #buildbar.only-more, #buildbar.only-more .bb-row { flex: 0 0 auto; width: auto; }
+  #buildbar .bb-row, #orders, #abilities { display: flex; flex-wrap: nowrap; gap: 4px; flex: 0 0 100%; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain; }
+  #buildbar .bb-row::-webkit-scrollbar, #orders::-webkit-scrollbar, #abilities::-webkit-scrollbar, #selection::-webkit-scrollbar { display: none; }
+  #buildbar .bb-row > *, #orders > *, #abilities > * { flex: 0 0 auto; }
+  #abilities:empty { display: none; }
+  #orders button, #abilities button, #buildbar button { width: auto; min-width: 46px; height: 42px; padding: 2px 4px; font-size: 15px; }
+  #abilities button { min-width: 54px; max-width: 78px; }
+  #orders button .ic, #abilities button .ic, #buildbar button .ic { width: 20px; height: 20px; }
+  #orders button span, #abilities button span, #buildbar button span { font-size: 9px; margin-top: 0; line-height: 1.1; }
+  #buildbar button .mm-ic { font-size: 18px; line-height: 14px; font-weight: 700; color: #dfe6ef; }
+  #buildbar .mat { padding: 0 6px; align-self: stretch; }
+  #selection { flex: 0 1 auto; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; min-height: 0; max-width: 100%; padding: 3px; gap: 4px; align-items: center; box-sizing: border-box; }
+  #selection > * { flex: 0 0 auto; }
+  .sel-unit { width: 40px; height: 40px; font-size: 18px; }
+  .sel-mini { max-width: 92px; padding: 0 2px; font-size: 10.5px; }
+  .sel-mini b { font-size: 11px; }
+  .sel-mini .logi-m { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Insassen: eine Zeile – Zähler, „Alle aussteigen“, kleine Symbole (je 40×40, einzeln antippen) */
+  .sel-cargo { flex: 0 0 auto; flex-wrap: nowrap; border-top: 0; border-left: 1px solid var(--line); margin: 0; padding: 0 0 0 5px; gap: 4px; align-items: center; }
+  .sel-cargo .cg-head { order: 1; font-size: 0; gap: 2px; }
+  .sel-cargo .cg-head b { font-size: 12px; }
+  .sel-cargo .cg-all { order: 0; flex-direction: column; justify-content: center; gap: 0; width: 58px; height: 40px; padding: 2px 3px; font-size: 9px; line-height: 1.05; text-align: center; }
+  .sel-cargo .cg-all .ic { width: 18px; height: 18px; }
+  .sel-cargo .cg-list { order: 2; flex-wrap: nowrap; gap: 3px; }
+  .sel-cargo .cg-p { width: 40px; height: 40px; flex: 0 0 auto; }
+  .sel-cargo .cg-free { display: none; }
+  .sel-cargo .cg-hint { order: 2; white-space: normal; width: 150px; font-size: 10px; line-height: 1.15; }
+  /* Mehr-Feld: aufgeklappt über der Leiste, höchstens zwei Zeilen (sonst vertikal wischen) */
+  #buildbar .bb-more { position: absolute; left: 0; bottom: calc(100% + 3px); width: calc(100vw - 16px - var(--safe-l) - var(--safe-r)); max-height: 95px; box-sizing: border-box; overflow-y: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; padding: 3px; background: rgba(20, 22, 16, .94); border: 1px solid var(--line); border-radius: 10px; z-index: 3; pointer-events: auto; }
+  #buildbar .bb-more button { flex: 0 0 auto; width: 49px; min-width: 0; max-width: 49px; }
+  #buildbar .bb-more button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* V7-K: Kernarmee – Briefing-Abschnitt, Endbildschirm (nur neue Klassen) */
+.core-sec .core-sum, .end-core .core-sum { margin: 0 0 8px; font-size: 13px; color: var(--m-text-2); line-height: 1.4; }
+.core-note { margin: 0; font-size: 12.5px; color: var(--m-muted); line-height: 1.4; }
+.core-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.core-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px 5px 7px; font-size: 12.5px; background: rgba(0, 0, 0, .3); border: 1px solid var(--m-line); max-width: 100%; }
+.core-chip .ic-in { width: 17px; height: 17px; flex: none; color: var(--m-gold-2); --ic-acc: var(--m-gold-2); }
+.core-chip .core-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-chip .core-n b { font-weight: 600; color: var(--m-text); }
+.core-chip .core-st { flex: none; color: #ffd500; letter-spacing: 1px; font-size: 12px; text-shadow: 0 0 6px rgba(255, 213, 0, .35); }
+.core-chip.vet { border-color: rgba(216, 180, 90, .45); background: rgba(216, 180, 90, .09); }
+.core-chip.v3 { border-color: rgba(255, 213, 0, .7); }
+.core-chip.more { color: var(--m-muted); padding: 5px 10px; }
+.end-core { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--m-line); background: rgba(0, 0, 0, .22); }
+.end-core .core-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--m-gold-2); }
+.end-core .core-head .ic-in { width: 16px; height: 16px; }
+.end-core .core-count { color: var(--m-gold-2); font-size: 15px; }
+.end-core .core-fallen { margin: 8px 0 0; font-size: 12px; color: #d9a39d; }
+@media (max-width: 600px) {
+  .core-chip { font-size: 12px; padding: 4px 8px 4px 6px; }
+  .end-core { padding: 8px 10px; }
+}

@@ -6,6 +6,7 @@ import { buildKindsFor } from './logistics.js';
 import { TAC } from './tactics.js';
 import { icon, iconLabel, drawIcon, unitIconKey } from './icons.js';
 import { HudExt } from './hudext.js';
+const PORTRAIT_Q = '(orientation: portrait) and (max-width: 700px)'; // V7-H
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,7 +45,7 @@ export class HUD {
 
     game.minimapReady = (img) => { this.mmBg = img; };
     game.on('objectives', () => this.refreshObjectives());
-    game.on('selection', () => { this.refreshSelection(); this.refreshBuildbar(); this.refreshGroups(); });
+    game.on('selection', () => { this.moreOpen = false; /* V7-H */ this.refreshSelection(); this.refreshBuildbar(); this.refreshGroups(); });
     game.on('groups', () => this.refreshGroups());
     game.on('kill', () => { this._groupsDirty = true; });
     this._initGroupBar();
@@ -81,6 +82,9 @@ export class HUD {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       const own = game.selected.filter((u) => u.alive && game.isOwn(u));
       const act = b.dataset.act;
+      // V7-H: Handy-Hochformat – „Mehr ▸“ klappt das Feld seltener Befehle auf/zu; jeder Befehl daraus schließt es wieder
+      if (act === 'more') { this.moreOpen = !this.moreOpen; this.refreshBuildbar(true); game.audio.ui('click'); return; }
+      if (this.moreOpen && b.closest('.bb-more')) { this.moreOpen = false; this.refreshBuildbar(true); }
       if (act === 'bailout') { const ids = own.filter((u) => game.logi.canLeave(u)).map((u) => u.id); /* V6-A: jederzeit */ if (ids.length) game.issueCommand({ t: 'bailout', ids }); this.refreshBuildbar(true); }
       else if (act === 'ungarrison') { const ids = own.filter((u) => u.garrison).map((u) => u.id); if (ids.length) game.issueCommand({ t: 'ungarrison', ids }); this.refreshBuildbar(true); }
       else if (act === 'garrison' || act === 'binoculars') this.input.startBuild(act);
@@ -101,6 +105,9 @@ export class HUD {
       } else this.ext?.onAct(act, own, b);
       game.audio.ui('click');
     });
+    // V7-H: Tipp ins Gelände (außerhalb der Leiste) schließt das „Mehr“-Feld
+    window.addEventListener('pointerdown', (e) => { if (this.moreOpen && !(e.target.closest && e.target.closest('#bottombar'))) { this.moreOpen = false; this.refreshBuildbar(true); } }, true);
+    try { const mq = matchMedia(PORTRAIT_Q); (mq.addEventListener ? mq.addEventListener('change', () => { this.moreOpen = false; this.refreshBuildbar(true); }) : null); } catch (e) { /* alte Browser */ }
     this.mm.addEventListener('pointerdown', (e) => this._minimapClick(e));
     this.mm.addEventListener('pointermove', (e) => { if (e.buttons & 1) this._minimapClick(e, true); });
     this.mm.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -216,7 +223,7 @@ export class HUD {
     const el = this.subEl, bb = $('bottombar');
     if (!el || !bb) return;
     el.style.bottom = ''; el.style.top = '';
-    const top = bb.getBoundingClientRect().top, cssB = parseFloat(getComputedStyle(el).bottom) || 0;
+    const top = this._barTop(bb), cssB = parseFloat(getComputedStyle(el).bottom) || 0;
     const need = innerHeight - top + 8;
     if (!(need > cssB && top > 0)) return;
     if (need < innerHeight * 0.4) { el.style.bottom = need + 'px'; return; }
@@ -225,6 +232,8 @@ export class HUD {
     for (const id of ['topbar', 'objectives', 'skbar']) { const e = $(id); if (e && !e.classList.contains('hidden') && e.offsetParent !== null) t = Math.max(t, e.getBoundingClientRect().bottom); }
     el.style.bottom = 'auto'; el.style.top = Math.round(t + 6) + 'px';
   }
+  // V7-H: Oberkante der Leiste inkl. aufgeklapptem „Mehr“-Feld
+  _barTop(bb) { const pm = bb.querySelector('.bb-more'); return Math.min(bb.getBoundingClientRect().top, pm ? pm.getBoundingClientRect().top : 1e9); }
   showAlert(text, dur) { this.alertEl.textContent = text; this.alertEl.classList.remove('hidden'); this.alertT = dur; }
 
   // ---------- Minikarte ----------
@@ -470,7 +479,7 @@ export class HUD {
     if (this.grpT <= 0 && this.groupsEl) {
       this.grpT = 0.3;
       const bb = document.getElementById('bottombar'), r = bb?.getBoundingClientRect();
-      if (r && r.height > 0) { const v = Math.round(innerHeight - r.top + 6) + 'px'; if (this.groupsEl.style.bottom !== v) this.groupsEl.style.bottom = v; }
+      if (r && r.height > 0) { const v = Math.round(innerHeight - this._barTop(bb) + 6) + 'px'; if (this.groupsEl.style.bottom !== v) this.groupsEl.style.bottom = v; }
     }
     this.drawOverlay();
     g.satnet?.hudUpdate?.(this, dt); // V3-SL: Netzstatus oben, Terminal-Symbole, Netzradius-Ring
@@ -656,7 +665,9 @@ export class HUD {
     if (!eng.length) this.buildOpen = false;
     const bOpen = !fold || this.buildOpen || pend?.mode === 'build' || pend?.mode === 'clearmines' || pend?.mode === 'demolish';
     const extSig = this.ext ? this.ext.sig(own) : '';
-    const sig = `${inf.length ? 1 : 0}|${gar.length}|${obs.length}|${eng.length}|${bail.length}|${Math.floor(mat + 1e-6)}|${pend ? pend.mode + (pend.kind || '') : ''}|${tinf.length}|${gren}|${smk}|${digg}|${ambOn}|${kinds.join(',')}|${fold ? (bOpen ? 'o' : 'c') : ''}|${extSig}`;
+    const pm = typeof matchMedia === 'function' && matchMedia(PORTRAIT_Q).matches; // V7-H
+    if (!pm) this.moreOpen = false;
+    const sig = `${pm ? (this.moreOpen ? 'M' : 'm') : ''}|${inf.length ? 1 : 0}|${gar.length}|${obs.length}|${eng.length}|${bail.length}|${Math.floor(mat + 1e-6)}|${pend ? pend.mode + (pend.kind || '') : ''}|${tinf.length}|${gren}|${smk}|${digg}|${ambOn}|${kinds.join(',')}|${fold ? (bOpen ? 'o' : 'c') : ''}|${extSig}`;
     if (!force && sig === this.buildSig) return;
     this.buildSig = sig;
     if (!eng.length && !bail.length && !inf.length && !gar.length && !obs.length && !tinf.length && !smk && !(this.ext && own.length)) { el.classList.add('hidden'); el.innerHTML = ''; return; }
@@ -684,8 +695,30 @@ export class HUD {
     if (tinf.length || gar.length) h += ambOn ? btn('firefree', '', 'firefree', 'Feuer frei', false, true) : btn('ambush', '', 'ambush', 'Hinterhalt', false, false);
     if (this.ext) h += this.ext.buttons(own, pend, btn, eng);
     if (!h) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    if (pm) h = this._portraitBar(h, own); // V7-H
     el.innerHTML = h;
+    el.classList.toggle('only-more', pm && !!el.querySelector('.bb-row') && el.querySelector('.bb-row').children.length === 1 && !!el.querySelector('button[data-act=more]')); // V7-H
     el.classList.remove('hidden');
+  }
+  // V7-H: Handy-Hochformat – häufige Befehle in einer wischbaren Zeile, seltene hinter „Mehr ▸“ (aufklappbares Feld über der Leiste)
+  _portraitBar(h, own) {
+    const RARE = new Set(['formation', 'firemode', 'movemode', 'retreat', 'pose', 'dig', 'ambush', 'firefree', 'smoke', 'grenade', 'cb', 'bailout', 'unload_at', 'pickmines', 'blowbridge', 'buildbridge', 'hitch', 'unhitch']);
+    const t = document.createElement('template'); t.innerHTML = h;
+    const g = this.game;
+    // „Alle aussteigen“ steht bei einzelnem Transporter schon im Insassen-Panel der Auswahl – keine Doppelung
+    const single = own.length === 1 && g.trans?.capacity?.(own[0]) > 0;
+    const main = [], more = [];
+    for (const n of [...t.content.children]) {
+      const a = n.dataset?.act;
+      if (a === 'unload' && single) continue;
+      (RARE.has(a) ? more : main).push(n.outerHTML);
+    }
+    if (more.length) {
+      const act = more.some((x) => /class="active"/.test(x));
+      const at = main.findIndex((x) => x.startsWith('<div class="mat"'));
+      main.splice(at + 1, 0, `<button data-act="more" class="more${this.moreOpen || act ? ' active' : ''}" title="Weitere Befehle" aria-label="Weitere Befehle" aria-expanded="${!!this.moreOpen}"><b class="mm-ic">⋯</b><span>${this.moreOpen ? 'Mehr ▾' : 'Mehr ▸'}</span></button>`);
+    }
+    return `<div class="bb-row">${main.join('')}</div>${more.length && this.moreOpen ? `<div class="bb-more">${more.join('')}</div>` : ''}`;
   }
   togglePause() { this.onTogglePause && this.onTogglePause(); }
 

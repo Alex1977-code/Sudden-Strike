@@ -11,7 +11,8 @@
 //   getProgress(id)                  → { unlocked, done: { [missionId]: { time, kills, lost, shots, medal? } }, completed, total }
 //   isUnlocked(id, index) / isDone(id, index)
 //   completeMission(id, index, result) → speichert das Ergebnis, schaltet die nächste Mission frei
-//   resetProgress(id?)               → Fortschritt einer (ohne id: aller) Kampagne(n) löschen
+//   resetProgress(id?)               → Fortschritt einer (ohne id: aller) Kampagne(n) löschen (V7-K: inkl. Kernarmee)
+//   getCoreIn(id, idx) / setCoreIn(id, idx, core) → V7-K: Kernarmee beim Eintritt in Mission idx (js/game/corearmy.js)
 //   setUnlockAll(bool)               → Testmodus (?unlock=all), nicht gespeichert
 //   nextMission(id)                  → Index der ersten freien, nicht abgeschlossenen Mission (oder letzte freie)
 //   lastPlayed() / setLastPlayed(id) → zuletzt gewählte Kampagne (für „Fortsetzen“ im Hauptmenü)
@@ -157,6 +158,16 @@ export function setCampaignLevel(id, level) {
   const p = s[id] || (s[id] = { unlocked: 1, done: {} });
   if (p.level === level) return;
   p.level = level; saveStore();
+}
+// V7-K: Kernarmee je Kampagne – Stand beim Eintritt in Mission idx (p.core[idx]); ein Sieg in Mission i setzt p.core[i + 1].
+// Neustart/erneutes Spielen von Mission i nutzt immer p.core[i] (kein Ausbeuten); resetProgress(id) löscht ihn mit.
+export function getCoreIn(id, idx) { const p = loadStore()[id]; const c = p && p.core && p.core[idx]; return c ? JSON.parse(JSON.stringify(c)) : null; }
+export function setCoreIn(id, idx, core) {
+  const s = loadStore();
+  const p = s[id] || (s[id] = { unlocked: 1, done: {} });
+  p.core ||= {};
+  if (core) p.core[idx] = JSON.parse(JSON.stringify(core)); else delete p.core[idx];
+  saveStore();
 }
 export function resetProgress(id) {
   const s = loadStore();

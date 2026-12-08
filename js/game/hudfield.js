@@ -45,7 +45,7 @@ export class HudField {
     if (mob.length < 2) return '';
     const cur = fmOf(this.g, mob);
     // schmale Bildschirme (Handy): ein Umschalter mit aktueller Formation statt vier Knöpfen (Leiste bleibt kompakt)
-    if (window.innerWidth < 700) return btn('formation', '', 'formation_' + cur, 'Form.: ' + FORMATION_NAMES[cur], false, cur !== 'block');
+    if (window.innerWidth < 700 && !(typeof matchMedia === 'function' && matchMedia('(orientation: portrait) and (max-width: 700px)').matches)) return btn('formation', '', 'formation_' + cur, 'Form.: ' + FORMATION_NAMES[cur], false, cur !== 'block');
     return ORD.formations.map((f) => btn('formation', f, 'formation_' + f, FORMATION_NAMES[f], false, f === cur)).join('');
   }
   buttons(own, pend, btn) {

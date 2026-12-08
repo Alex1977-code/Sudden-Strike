@@ -69,7 +69,7 @@ export function purgeClient(g) {
 }
 
 export function installCoop(d) {
-  // d = { game, rec, online, currentMission(), findMission(m), resolveMission(ctx), loadWithSpinner(text, fn) }
+  // d = { game, rec, online, currentMission(), findMission(m), resolveMission(ctx), loadWithSpinner(text, fn), coreFor(m), coreResult() } (V7-K)
   const { game } = d;
   game.on('beginLoad', () => { game.coop = game._coopNext ? makeCoop(game, game._coopNext) : null; game._coopNext = null; });
   // Geteilte Fähigkeiten: der Partner liest/schreibt die Liste des Hosts (vor mission.setup → setAbilities)
@@ -96,7 +96,7 @@ export function installCoop(d) {
     b.onclick = () => {
       const m = d.currentMission(); const fm = m && d.findMission(m);
       if (!fm) return;
-      d.online.coopPending = { cid: fm.campaign.id, idx: fm.index, mid: m.id, title: m.title };
+      d.online.coopPending = { cid: fm.campaign.id, idx: fm.index, mid: m.id, title: m.title, core: d.coreFor?.(m) || null }; // V7-K: Kernarmee des Hosts
       d.online.open(t('coop.open', 'Koop: „{m}“ – Raum erstellen und den Code an den Mitspieler weitergeben (er tritt über „Raum beitreten“ bei).', { m: m.title }));
     };
     start.parentNode.insertBefore(b, start);
@@ -135,6 +135,7 @@ export function installCoop(d) {
     await h.loadWithSpinner(`Lade Koop-Einsatz „${m.title}“ …`, () => {
       game.camera.orbit = false;
       prepare(S);
+      game._coreNext = S.coop?.core || null; // V7-K: Kernarmee des Hosts (beide laden dieselbe Vorgabe)
       // gleicher Seed auf beiden Rechnern → gleiche Kartenobjekte/ids; der Host zeichnet zusätzlich auf (Wiederholung)
       d.rec.runLoad(ctx, S.seed, () => { game.setupPlayers(S.players); game.load(m); });
       if (!host) purgeClient(game);
@@ -147,6 +148,7 @@ export function installCoop(d) {
     if (!m) return null;
     const players = c.players.map((p) => ({ ...p, remote: false }));
     prepare({ players });
+    game._coreNext = c.coop?.core || null; // V7-K
     d.rec.runLoad(c, seed, () => { game.setupPlayers(players); game.load(m); });
     return m;
   }
@@ -168,7 +170,7 @@ export function installCoop(d) {
       g.notify = function (...a) { inNotify++; try { return n0.apply(this, a); } finally { inNotify--; } };
       const onSay = (sp, text, dur) => { if (!inNotify) sess._feedback(null, 'say', [sp, text, dur]); };
       const onAlert = (text, dur) => { if (!inNotify) sess._feedback(null, 'alert', [text, dur]); };
-      const onEnd = (won, text) => sess._feedback(null, 'end', [!!won, String(text || '')]);
+      const onEnd = (won, text) => sess._feedback(null, 'end', [!!won, String(text || ''), won ? (d.coreResult?.() || null) : null]); // V7-K: Kernarmee-Ergebnis des Hosts
       g.on('say', onSay); g.on('alert', onAlert); g.on('end', onEnd);
       const d0 = sess.dispose.bind(sess);
       sess.dispose = () => { g.off('say', onSay); g.off('alert', onAlert); g.off('end', onEnd); if (g.notify !== n0) delete g.notify; d0(); };
@@ -177,7 +179,7 @@ export function installCoop(d) {
         if (s.ob) { g.objectives = s.ob.map(([id, state, text, opt, hid]) => ({ id, state, text, optional: !!opt, hidden: !!hid })); g.emit('objectives'); }
         if (s.cd !== undefined) g.countdown = s.cd ? { t: s.cd[0], label: s.cd[1] } : null;
       };
-      sess.onFb = (kind, a) => { if (kind === 'end' && !g.ended) { g.ended = true; g.emit('end', !!a[0], a[1] || ''); } };
+      sess.onFb = (kind, a) => { if (kind === 'end' && !g.ended) { g.ended = true; g._coreFromHost = a[2] || null; g.emit('end', !!a[0], a[1] || ''); } }; // V7-K: Kernarmee vom Host
     }
   }
   return { prepare, startGame, loadForReplay, onSession, coopSetup, purgeClient };
