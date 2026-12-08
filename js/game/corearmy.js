@@ -75,7 +75,7 @@ export function applyCore(g, core) {
   return res;
 }
 // Freie Kernarmee-Einträge (res.reserve) auf passende eigene Einheiten ohne Kennung legen; liefert die Anzahl neuer Zuordnungen
-function matchInto(g, res) {
+function matchInto(g, res, fallback = true) {
   if (!res.reserve.length) return 0;
   const side = sideOf(g), humans = humansOf(g);
   // verwundet gestartete Einheiten (Skript, z. B. Verwundete zum Bergen) auslassen
@@ -95,9 +95,9 @@ function matchInto(g, res) {
   };
   pass((e, u) => u.type.key === e.k);                                       // 1. gleicher Typ
   pass((e, u) => coreRole(u.type) === coreRole(UNIT_TYPES[e.k]));          // 2. gleiche Rolle (Epochen-/Fraktionswechsel)
-  pass((e, u) => e.vet >= 1 && (FALLBACK[coreRole(UNIT_TYPES[e.k])] || []).includes(coreRole(u.type))); // 3. Veteranen: verwandte Rolle
-  pass((e, u) => e.vet >= 1 && UNIT_TYPES[e.k].infantry && u.type.infantry && coreRole(u.type) === 'i:inf'); // 4. Veteranen-Infanterie → Schützen
-  for (const u of slots) if (!taken.has(u)) u._coreSkip = true; // bereits geprüft – später nicht erneut zuordnen
+  if (fallback) pass((e, u) => e.vet >= 1 && (FALLBACK[coreRole(UNIT_TYPES[e.k])] || []).includes(coreRole(u.type))); // 3. Veteranen: verwandte Rolle
+  if (fallback) pass((e, u) => e.vet >= 1 && UNIT_TYPES[e.k].infantry && u.type.infantry && coreRole(u.type) === 'i:inf'); // 4. Veteranen-Infanterie → Schützen
+  if (fallback) for (const u of slots) if (!taken.has(u)) u._coreSkip = true; // vollständig geprüft – später nicht erneut zuordnen
   res.reserve = entries.filter((e) => !used.has(e.c));
   return res.matched.length - n0;
 }
@@ -132,6 +132,7 @@ export function coreAfterWin(g, coreIn, res = g.coreRes) {
   return { core: { v: 1, next, units }, fallen, dropped: out.length - units.length };
 }
 
+export const CORE_FALLBACK_AT = 30; // s: Ersatzrollen bei der Spätzuordnung erst, wenn die Landung weitgehend abgeschlossen ist
 export const CORE_LATE = 60; // s: Einheiten, die per Skript kurz nach dem Start erscheinen (Lastensegler, Hubschrauber, Fallschirm)
 
 export function installCore(game) {
@@ -143,7 +144,7 @@ export function installCore(game) {
     const res = game.coreRes;
     if (res.reserve.length) game.every(1, () => {
       if (game.coreRes !== res || game.ended) return false;
-      try { const n = matchInto(game, res); res.late += n; if (n) game.emit('coreMatched', res); } catch (e) { return false; }
+      try { const n = matchInto(game, res, game.time >= CORE_FALLBACK_AT); res.late += n; if (n) game.emit('coreMatched', res); } catch (e) { return false; }
       return res.reserve.length > 0 && game.time < CORE_LATE;
     });
   });
