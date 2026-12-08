@@ -42,36 +42,61 @@ const PAL = {
 const palKey = (terrain) => { const p = terrain?.palette; return p === 'winter' || terrain?.season === 'winter' ? 'winter' : p === 'desert' || p === 'afghan' ? 'desert' : 'summer'; };
 const SHARED = {};
 function rnd(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; } // reine Optik, deterministisch
-// Einheitsnetz: Grundfläche [-1,1]², Firsthöhe 1; Gitter + Zweig-/Blattbüschel (Vertexfarben)
-function buildNet(pal) {
-  const r = rnd(7311), NX = 9, NZ = 11, pos = [], col = [], idx = [];
-  const prof = (x, z) => { const ex = 1 - Math.pow(Math.abs(x), 2.4), ez = 1 - Math.pow(Math.abs(z), 5); return 0.1 + 0.9 * ex * Math.max(0.35, ez); };
-  const base = pal.net;
+// V7-T (Optik v2): Netz folgt grob der Fahrzeugform (Turmbuckel, flache Wannenseiten), hängt zwischen den Auflagepunkten durch,
+// glatte Normalen, ausgefranster Rand bis zum Boden; Tarntextur (Flecken + Netzmaschen + Garnierstreifen, Alpha = Durchsicht).
+function noiseGrid(seed, n) { const r = rnd(seed), a = []; for (let i = 0; i < n * n; i++) a.push(r()); return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const g = (i, j) => a[((j % n + n) % n) * n + ((i % n + n) % n)]; return (g(xi, yi) * (1 - u) + g(xi + 1, yi) * u) * (1 - v) + (g(xi, yi + 1) * (1 - u) + g(xi + 1, yi + 1) * u) * v; }; }
+function netTexture(pal) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d'), im = x.createImageData(S, S), N1 = noiseGrid(11, 16), N2 = noiseGrid(23, 16), r = rnd(99);
+  const CELL = 8, cols = pal.blot.map((q) => q.map((v) => v * 255));
+  const fill = new Uint8Array((S / CELL) * (S / CELL)); for (let i = 0; i < fill.length; i++) fill[i] = r() < 0.38 ? 1 : 0; // mit Garnierstreifen zugehängte Maschen
+  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+    const u = px / S, v = py / S, o = (py * S + px) * 4;
+    const n = N1(u * 5, v * 5) * 0.65 + N2(u * 13, v * 13) * 0.35;
+    const k = n < 0.36 ? 0 : n < 0.55 ? 1 : n < 0.72 ? 2 : 3, col = cols[k], j = 0.88 + N2(u * 40, v * 40) * 0.24;
+    // Netzmaschen: Faden am Zellrand, Loch in der Mitte (außer Garnierung)
+    const cx = px % CELL, cy = py % CELL, ci = Math.floor(py / CELL) * (S / CELL) + Math.floor(px / CELL);
+    const thread = cx < 2 || cy < 2 || ((px + py) % 16 < 2);
+    let a = thread || fill[ci] || N2(u * 31 + 5, v * 31) > 0.78 ? 255 : 0;
+    // ausgefranster Rand: Wahrscheinlichkeit zu bleiben sinkt zum Rand, unregelmäßig
+    const d = Math.min(u, 1 - u, v, 1 - v), fr = 0.045 + N2(u * 9 + 3, v * 9) * 0.1;
+    if (d < fr) a = N1(u * 60, v * 60) > (fr - d) / fr * 0.95 ? a : 0;
+    im.data[o] = Math.min(255, col[0] * j); im.data[o + 1] = Math.min(255, col[1] * j); im.data[o + 2] = Math.min(255, col[2] * j); im.data[o + 3] = a;
+  }
+  x.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; t.needsUpdate = true; return t;
+}
+// Einheitsnetz: Grundfläche [-1,1]² (x quer, z längs), Firsthöhe ≤ 1, Rand auf dem Boden
+function buildNet() {
+  const r = rnd(7311), NX = 16, NZ = 22, pos = [], uv = [], idx = [], N = noiseGrid(5, 8);
+  const hump = (x, z) => 0.5 * Math.exp(-((x * x) / 0.16 + ((z + 0.08) * (z + 0.08)) / 0.14));          // Turm
+  const prof = (x, z) => {
+    const ax = Math.abs(x), az = Math.abs(z);
+    const body = 0.42 * (1 - Math.pow(ax, 2.2)) * Math.min(1, 1.6 * (1 - Math.pow(az, 3.5)) + 0.25);   // Wanne
+    const sag = -0.07 * Math.sin(az * 9 + x * 2) * (1 - ax) * 0.8 - 0.05 * N(x * 3 + 3, z * 3 + 3);    // Durchhängen zwischen den Auflagen
+    const edge = Math.min(1, Math.max(0, (Math.max(ax, az * 0.95) - 0.78) / 0.22));                   // Rand fällt zum Boden
+    return Math.max(0.01, (0.06 + body + hump(x, z) + sag) * (1 - edge * edge) + 0.01);
+  };
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-    const x = i / NX * 2 - 1, z = j / NZ * 2 - 1, y = prof(x, z) * (0.94 + r() * 0.12);
-    pos.push(x, y, z); const v = 0.85 + r() * 0.3; col.push(base[0] * v, base[1] * v, base[2] * v);
+    let x = i / NX * 2 - 1, z = j / NZ * 2 - 1;
+    const rim = Math.max(Math.abs(x), Math.abs(z)), wob = 1 + (N(i * 0.9, j * 0.9) - 0.5) * 0.16 * Math.max(0, (rim - 0.6) / 0.4);
+    pos.push(x * wob, prof(x, z) * (0.95 + r() * 0.1), z * wob); uv.push(i / NX, 1 - j / NZ);
   }
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  // Zweige/Blätter: kleine Dreiecke auf der Fläche, leicht abstehend
-  const nL = 70;
-  for (let n = 0; n < nL; n++) {
-    const x = (r() * 2 - 1) * 0.95, z = (r() * 2 - 1) * 0.95, y = prof(x, z) + 0.03;
-    const a = r() * 6.283, s = 0.07 + r() * 0.07, tilt = 0.04 + r() * 0.08;
-    const lc = pal.leaf[Math.floor(r() * pal.leaf.length)], v = 0.85 + r() * 0.3;
-    const k = pos.length / 3;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    pos.push(x, y, z, x + ca * s, y + tilt, z + sa * s, x - sa * s * 0.5, y + tilt * 0.5, z + ca * s * 0.5);
-    for (let q = 0; q < 3; q++) col.push(lc[0] * v, lc[1] * v, lc[2] * v);
-    idx.push(k, k + 1, k + 2);
-  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+const BLOT = {
+  summer: [[0.13, 0.17, 0.08], [0.24, 0.31, 0.12], [0.36, 0.30, 0.15], [0.20, 0.20, 0.10]],
+  winter: [[0.72, 0.74, 0.74], [0.84, 0.85, 0.86], [0.50, 0.55, 0.50], [0.62, 0.64, 0.60]],
+  desert: [[0.62, 0.52, 0.34], [0.72, 0.63, 0.43], [0.50, 0.42, 0.26], [0.42, 0.38, 0.24]],
+};
 function netAssets(key) {
-  if (!SHARED[key]) SHARED[key] = { geo: buildNet(PAL[key]), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true }) };
+  if (!SHARED.geo) SHARED.geo = buildNet();
+  if (!SHARED[key]) SHARED[key] = { geo: SHARED.geo, mat: new THREE.MeshLambertMaterial({ map: netTexture({ blot: BLOT[key] }), alphaTest: 0.5, side: THREE.DoubleSide }) };
   return SHARED[key];
 }
 
@@ -132,7 +157,7 @@ export class Camo {
       const b = new THREE.Box3().setFromObject(u.root), sz = new THREE.Vector3(); b.getSize(sz);
       u.root.quaternion.copy(q); u.root.position.copy(rp); u.root.updateMatrixWorld(true);
       const H = clamp(sz.y || u.model?.height || 2.4, 1, 4.5), w = clamp(sz.x, 1.4, 6), l = clamp(sz.z, 1.6, 8);
-      m.userData.dim = [w * 0.58, H * 0.8, l * 0.5];
+      m.userData.dim = [w * 0.6, H * 1.05, l * 0.56];
       m.userData.baseY = b.min.y;
       u.root.add(m); u._camoNet = m;
     }
