@@ -10,6 +10,7 @@ import { FAC } from '../../eras/ww2/kit.js';
 import { bldg, faceTo, road, forest, hill, flat } from '../../maps/places/_kit.js';
 import { uk, setText, mmss, alive, fort } from './_h.js';
 import { ground } from './_hb.js';
+import { ambush, minefield, wire, reserve, counterattack, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const { THREE, box, cyl, add, cylG } = MODEL_KIT;
 const PI = Math.PI;
@@ -96,6 +97,7 @@ const mission = {
     { s: 'Major Fenwick', t: 'Die Aufklärung meldet eine Raketenforschungsanlage im Fels, bewacht, mit Radar und Flak auf dem Grat. Unser Trupp wird nachts abgesetzt. Zuerst Wachen umgehen – leise –, dann Radar und Flak, damit der Alarm klein bleibt.' },
     { s: 'Major Fenwick', t: 'Drei Aufgaben im Inneren: Die Unterlagen im Verwaltungsbau sichern, den Raketenprüfstand sprengen – Pionier hin, kein Wachmann in der Nähe – und die Häftlinge im Lager befreien. Das Lager hat Vorrang vor allem anderen: Es sind Menschen, die hier zur Arbeit gezwungen werden, ausgehungert und unbewaffnet. Bringt sie zum Absetzpunkt zurück.' },
     { s: 'Sergeant Dunn', t: 'Wir haben nur Handwaffen und Ladungen. Rauch deckt unseren Rückweg. Wenn der Alarm losgeht, kommen Verstärkungen aus der Kaserne – dann zählt jede Minute. Kein Held spielen: Wir wollen alle durchbringen, auch die, die wir befreien.' },
+    { s: 'Major Fenwick', t: 'Aufklärungsnachtrag: Am Passweg liegen verdeckte MG-Posten und ein Scharfschütze im Fels, vor dem Lager Schützenminen. Und sobald das Lager offen ist, schickt die Kaserne eine Reserve, die uns den Rückweg abschneidet – plant den Rückzug, bevor ihr das Tor öffnet.' },
   ],
   objectivesPreview: ['Radar und beide Flak ausschalten', 'Unterlagen im Verwaltungsbau sichern', 'Raketenprüfstand sprengen', 'Häftlinge befreien und mit ihnen zum Absetzpunkt entkommen (mind. 8)', 'Optional: Unentdeckt bleiben (kein Alarm)', 'Optional: Kein Häftling kommt zu Schaden'],
   forces: ['6× Sten-Schütze (Kommando)', '4× Rifleman', '2× Scharfschütze', '3× Bren-Gunner', '3× Sapper', '1× Offizier', '2× Sanitäter', 'Fähigkeit: Nebel'],
@@ -140,6 +142,17 @@ const mission = {
     for (let k = -4; k <= 4; k++) { fort(g, 'ww2_barbedwire', 'RU', CAMP.x + k * 6, CAMP.z + 14, { tags: ['wire'] }); }
     this.pris = g.spawnGroup([['ww2_adler_prisoner', 14]], 'UA', CAMP.x, CAMP.z, { spacing: 3.2, cols: 5, heading: 0, tags: ['pris'] });
     for (const u of this.pris) { u.immobilized = true; u.holdFire = true; }
+    // V7-L3: verdeckte Posten am Passweg, Schützenminen vor Lager/Archiv, Reserve der Kaserne schneidet nach der Befreiung den Rückweg ab
+    ambush(g, { x: -34, z: 44, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 1]], range: 36, face: [-40, 30], tag: 'pass' });
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
+      ambush(g, { x: -12, z: 28, units: [['ww2_de_sniper', 1]], range: 64, face: [-30, 36], tag: 'pass' });
+      ambush(g, { x: -88, z: 96, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 38, face: [-110, 104], tag: 'pass' });
+      minefield(g, { x: -10, z: -84, w: 44, h: 16, density: byDiff(g, { easy: 0, normal: 0.35, hard: 0.55 }), kind: 'ap' });
+      minefield(g, { x: 26, z: -54, w: 20, h: 14, density: byDiff(g, { easy: 0, normal: 0.3, hard: 0.5 }), kind: 'ap' });
+    }
+    wire(g, [[-30, -80], [0, -84], [20, -82]]);
+    reserve(g, { x: 100, z: -30, units: [['ww2_de_rifle', byDiff(g, { easy: 3, normal: 5, hard: 7 })], ['ww2_de_mg42', 1], ['ww2_de_mp40', 2]], tag: 'resB' });
+    counterattack(g, { trigger: () => this.freed, at: [-60, 48], units: 'tag:resB', delay: byDiff(g, { easy: 70, normal: 35, hard: 22 }), msg: '⚠ Reserve aus der Kaserne sperrt den Passweg!' });
     g.addObjective('ofa', 'Radar und beide Flak ausschalten (3 Ziele)');
     g.addObjective('docs', 'Unterlagen im Verwaltungsbau sichern');
     g.addObjective('stand', 'Raketenprüfstand sprengen (Pionier mit Ladung)');

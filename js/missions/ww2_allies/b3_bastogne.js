@@ -4,6 +4,7 @@ import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
 import { airMission } from '../../engine/aircraft.js';
 import { us, setText, mmss, alive, fort } from './_h.js';
 import { limitAmmo, refill, ammoLevel, ground, infIn, wave } from './_hb.js';
+import { ambush, artilleryOnCluster, reinforceOnObjective, reserve, counterattack, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const PLACE = PLACE_BY_ID.bastogne;
 const CEN = { x: 0, z: 0, r: 40 };                 // Marktplatz
@@ -21,6 +22,7 @@ const mission = placeMission(PLACE, {
     { s: 'Colonel Haines', t: 'Sieben Straßen laufen in Bastogne zusammen – deshalb will der Gegner die Stadt, und deshalb sitzen wir jetzt mittendrin. Die Deutschen haben uns auf allen Seiten eingeschlossen. Der Himmel ist zu: kein Nachschub aus der Luft, keine Jabos.' },
     { s: 'Colonel Haines', t: 'Munition und Sanitätsmaterial sind knapp. Jeder Schuss zählt. Die Deutschen werden uns zur Übergabe auffordern – die Antwort wird ein einziges Wort sein. Danach halten wir den Ring: Vier Sektoren, Panzerabwehr nach vorn, Infanterie in die Löcher.' },
     { s: 'Sergeant Reyes', t: 'Wenn das Wetter aufklart, kommen die Transporter mit Nachschub und die Jagdbomber. Bis dahin: halten, halten, halten. Und der Entsatz kommt von Süden – wir wissen nur nicht genau wann.' },
+    { s: 'Colonel Haines', t: 'Die Posten melden Bewegung in den Wäldern: Scharfschützen und Pak, die sich vor unseren Sektoren eingraben, Werfer, die sich auf den Marktplatz einschießen. Wer sich zu viele Leute auf einem Haufen leistet, bekommt Raketenfeuer. Verteilen, Deckung halten!' },
   ],
   objectivesPreview: ['Bastogne halten, bis der Entsatz eintrifft', 'Optional: Mindestens 8 gepanzerte Fahrzeuge zerstören', 'Optional: Nachschubabwurf bergen (15 Einheiten auffüllen)', 'Optional: Marktplatz nie ganz verlieren', 'Wetter: Schnee und Nebel, später klar'],
   forces: ['16× Rifleman', '8× Fallschirmjäger', '4× BAR-Schütze', '5× Bazooka-Team', '2× Pionier', '2× Sanitäter', '1× Offizier', '2× Mörsertrupp', '1× Scharfschütze', '3× 57-mm-Pak', '2× M101-Haubitze', '3× Sherman', '2× M10', 'Fähigkeiten: Artillerie, Nebel; später Jabo-Angriff'],
@@ -47,6 +49,19 @@ const mission = placeMission(PLACE, {
     limitAmmo(own, 0.8);
     for (const [x, z] of [[-84, -14], [-84, 6], [-14, -72], [26, -70], [88, -16], [88, 6], [62, 70], [74, 54]]) fort(g, 'ww2_foxhole', 'UA', x, z, {});
     fort(g, 'ww2_mgnest', 'UA', -80, 0, { heading: -Math.PI / 2 }); fort(g, 'ww2_mgnest', 'UA', 16, -76, { heading: Math.PI }); fort(g, 'ww2_mgnest', 'UA', 92, -4, { heading: Math.PI / 2 });
+    // V7-L3: Der Ring ist nicht nur Wellen – verdeckte Pak/Scharfschützen vor den Sektoren, Werferfeuer auf Ansammlungen, Reserve für Einbrüche
+    ambush(g, { x: -128, z: -34, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 56, face: [-74, -6], tag: 'ring' });
+    ambush(g, { x: 14, z: -134, units: [['ww2_pak40', 1], ['ww2_de_rifle', 2]], range: 56, face: [6, -66], tag: 'ring' });
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
+      ambush(g, { x: 136, z: -24, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 56, face: [78, -6], tag: 'ring' });
+      ambush(g, { x: -104, z: 12, units: [['ww2_de_sniper', 1]], range: 70, face: [-60, 0], tag: 'ring' });
+      ambush(g, { x: 40, z: -96, units: [['ww2_de_sniper', 1]], range: 70, face: [10, -50], tag: 'ring' });
+    }
+    artilleryOnCluster(g, { interval: byDiff(g, { easy: 95, normal: 58, hard: 42 }), shells: byDiff(g, { easy: 4, normal: 6, hard: 8 }), weapon: 'rocket', min: 4, first: byDiff(g, { easy: 200, normal: 140, hard: 110 }) });
+    reserve(g, { x: -120, z: 150, units: [['ww2_pz4', 1], ['ww2_de_rifle', 5], ['ww2_de_fj', 2]], tag: 'resv' });
+    if (g.diff?.id !== 'easy') counterattack(g, { trigger: () => this.centerLost, at: [0, 0], units: 'tag:resv', delay: 40, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Einbruch am Marktplatz – die Reserve stößt nach!' });
+    // Belohnung: vier zerstörte Panzer -> ein M10 und Bazooka-Teams aus der Stadtmitte (Verstärkung statt Zeitgeschenk)
+    reinforceOnObjective(g, { trigger: () => this.tanks >= 4, units: [['ww2_m10', 1], [us.at, 2]], at: [0, 70], to: [4, 26], delay: 5, speaker: 'Haines', msg: 'Vier Panzer hat der Ring schon gekostet – ein M10 und Bazooka-Teams aus der Reserve verstärken die Mitte!' });
     g.addObjective('hold', `Bastogne halten, bis der Entsatz eintrifft (${mmss(RELIEF)})`);
     g.addObjective('armor', 'Mindestens 8 gepanzerte Fahrzeuge zerstören (0/8)', { optional: true });
     g.addObjective('supply', 'Nachschubabwurf bergen: 15 Einheiten auffüllen (0/15)', { optional: true, hidden: true });
