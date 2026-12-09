@@ -92,13 +92,17 @@ export default {
       g.setObjective('village', 'done');
       g.say('Gromow', 'Das Dorf ist unser. Die Bewohner kommen aus den Kellern. Jetzt gleich der Gegenstoß – Stellung beziehen!', 6);
       g.later(8, () => {
-        this.counterSpawned = true;
+        this.counterSpawned = true; this.counterT = this.t;
         wave(g, 'RU', [[E.pz4, lv(g, 1, 1, 2)], [E.rifle, lv(g, 5, 6, 8)], [E.mg, 1], [E.at, 1]], 0, -200, [[0, -130], [0, -82]], { tags: ['counter'], aggro: 60 });
+        this.counterN = g.countTag('counter');
         g.alert('Gegenstoß von Norden – Nebelwerfer!', 4);
         if (lv(g, 0, 1, 1)) barrage(g, V[0], V[1] + 6, { shells: lv(g, 3, 5, 7), weapon: 'rocket', spread: 16, delay: 5 });
       });
     }
-    if (this.counterSpawned && g.objState('counter') === 'open' && g.countTag('counter') === 0) {
+    // V7-R2: Gegenstoß gilt als abgewehrt, wenn >= 80 % gefallen/geflohen sind (ein versprengter, verborgener Schütze blockiert das Ziel nicht);
+    // nach 4 Minuten genügt es, wenn der Stoß auf die Hälfte zusammengeschossen ist (Rest weicht/ergibt sich)
+    const cRest = this.counterSpawned ? g.countTag('counter') : 99, cN = this.counterN || 1;
+    if (this.counterSpawned && g.objState('counter') === 'open' && (cRest === 0 || cRest <= Math.floor(cN * 0.2) || (this.t - this.counterT > 240 && cRest <= Math.ceil(cN * 0.5)))) {
       g.setObjective('counter', 'done');
       if (g.objState('tanks') === 'open') g.setObjective('tanks', 'done');
     }
