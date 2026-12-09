@@ -10,7 +10,7 @@ import { FAC } from '../../eras/ww2/kit.js';
 import { bldg, faceTo, road, forest, hill, flat } from '../../maps/places/_kit.js';
 import { uk, setText, mmss, alive, fort } from './_h.js';
 import { ground } from './_hb.js';
-import { ambush, minefield, wire, reserve, counterattack, byDiff } from '../../game/missionkit.js'; // V7-L3
+import { ambush, minefield, wire, reserve, counterattack, byDiff, defendZone } from '../../game/missionkit.js'; // V7-L3, A1: defendZone
 
 const { THREE, box, cyl, add, cylG } = MODEL_KIT;
 const PI = Math.PI;
@@ -97,8 +97,9 @@ const mission = {
     { s: 'Hinweis', t: 'Diese Mission ist frei erfunden. Die Festung „Adlerhorst“ hat es so nicht gegeben. Sie steht für ein reales Verbrechen: Die V2-Rakete wurde in unterirdischen Anlagen wie dem Mittelwerk bei Nordhausen von Häftlingen des Konzentrationslagers Mittelbau-Dora gebaut, unter mörderischen Bedingungen. Bei der Herstellung der Waffe starben mehr Menschen als durch ihren Einsatz.' },
     { s: 'Major Fenwick', t: 'Die Aufklärung meldet eine Raketenforschungsanlage im Fels, bewacht, mit Radar und Flak auf dem Grat. Unser Trupp wird nachts abgesetzt. Zuerst Wachen umgehen – leise –, dann Radar und Flak, damit der Alarm klein bleibt.' },
     { s: 'Major Fenwick', t: 'Drei Aufgaben im Inneren: Die Unterlagen im Verwaltungsbau sichern, den Raketenprüfstand sprengen – Pionier hin, kein Wachmann in der Nähe – und die Häftlinge im Lager befreien. Das Lager hat Vorrang vor allem anderen: Es sind Menschen, die hier zur Arbeit gezwungen werden, ausgehungert und unbewaffnet. Bringt sie zum Absetzpunkt zurück.' },
+    { s: 'Sergeant Dunn', t: 'Der Offizier trägt das Nachtglas: Steht er still, sieht er Posten, lange bevor sie uns sehen. Lasst ihn beobachten, dann arbeiten Scharfschützen und Bren aus der Entfernung – wer nah herangeht, weckt die ganze Festung.' },
     { s: 'Sergeant Dunn', t: 'Wir haben nur Handwaffen und Ladungen. Rauch deckt unseren Rückweg. Wenn der Alarm losgeht, kommen Verstärkungen aus der Kaserne – dann zählt jede Minute. Kein Held spielen: Wir wollen alle durchbringen, auch die, die wir befreien.' },
-    { s: 'Major Fenwick', t: 'Aufklärungsnachtrag: Am Passweg liegen verdeckte MG-Posten und ein Scharfschütze im Fels, vor dem Lager Schützenminen. Und sobald das Lager offen ist, schickt die Kaserne eine Reserve, die uns den Rückweg abschneidet – plant den Rückzug, bevor ihr das Tor öffnet.' },
+    { s: 'Major Fenwick', t: 'Aufklärungsnachtrag: Am Passweg liegen verdeckte MG-Posten und ein Scharfschütze im Fels, vor dem Lager und an der Zufahrt zum Verwaltungsbau Schützenminen – Pioniere voraus. Und sobald das Lager offen ist, schickt die Kaserne eine Reserve, die uns den Rückweg abschneidet – plant den Rückzug, bevor ihr das Tor öffnet.' },
   ],
   objectivesPreview: ['Radar und beide Flak ausschalten', 'Unterlagen im Verwaltungsbau sichern', 'Raketenprüfstand sprengen', 'Häftlinge befreien und mit ihnen zum Absetzpunkt entkommen (mind. 8)', 'Optional: Unentdeckt bleiben (kein Alarm)', 'Optional: Kein Häftling kommt zu Schaden'],
   forces: ['6× Sten-Schütze (Kommando)', '4× Rifleman', '2× Scharfschütze', '3× Bren-Gunner', '3× Sapper', '1× Offizier', '2× Sanitäter', 'Fähigkeit: Nebel'],
@@ -141,7 +142,11 @@ const mission = {
     g.spawnGroup([['ww2_de_rifle', 2], ['ww2_de_mp40', 1]], 'RU', 30, -50, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 16 }, tags: ['gar', 'arch'] });
     g.spawnGroup([['ww2_de_rifle', g.diff?.id === 'easy' ? 1 : 2]], 'RU', 96, -36, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 18 }, tags: ['gar', 'barracks'] });
     // Häftlingslager: Wachen, Draht, Häftlinge (unbewaffnet, bis zur Befreiung festgesetzt)
-    g.spawnGroup([['ww2_de_rifle', 3], ['ww2_de_mp40', 1]], 'RU', CAMP.x, CAMP.z + 24, { spacing: 3.6, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['gar', 'camp'] });
+    const campGuards = g.spawnGroup([['ww2_de_rifle', 3], ['ww2_de_mp40', 1]], 'RU', CAMP.x, CAMP.z + 24, { spacing: 3.6, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['gar', 'camp'] });
+    // A1 (Fehlerbehebung): Ab Normal besetzte die Missions-KI mit den Lagerwachen die Häftlingsbaracken. Dort waren sie unsichtbar,
+    // solange sie nicht schossen – das Ziel „Wachen im Lager ausschalten“ ließ sich nur lösen, indem man blind Handgranaten in die
+    // Häftlingsbaracken warf. Die Wachen stehen jetzt draußen in Deckung (Hauswand, Draht), nie in den Baracken.
+    if (g.diff?.id !== 'easy') defendZone(g, { units: campGuards, x: CAMP.x, z: CAMP.z + 24, r: 22, garrison: 0, hold: false });
     fort(g, 'ww2_mgnest', 'RU', CAMP.x - 22, CAMP.z + 28, { heading: PI, tags: ['gar', 'camp'] });
     for (let k = -4; k <= 4; k++) { fort(g, 'ww2_barbedwire', 'RU', CAMP.x + k * 6, CAMP.z + 14, { tags: ['wire'] }); }
     this.pris = g.spawnGroup([['ww2_adler_prisoner', 14]], 'UA', CAMP.x, CAMP.z, { spacing: 3.2, cols: 5, heading: 0, tags: ['pris'] });
@@ -199,7 +204,9 @@ const mission = {
       if (eng >= 5 || this.engaged > 70) this.raiseAlarm(g);
     }
     // Radar & Flak
-    const left = g.units.filter((u) => u.alive && (u.tags.has('radar') || u.tags.has('flak'))).length;
+    // A1 (Fehlerbehebung): Eine verlassene Flak (Besatzung ausgestiegen, Geschütz neutral) zählt als ausgeschaltet – vorher blieb das Ziel
+    // bei 2/3 hängen, bis jemand das leere Geschütz zusätzlich zerstörte.
+    const left = g.units.filter((u) => u.alive && !u.abandoned && (u.tags.has('radar') || u.tags.has('flak'))).length;
     setText(g, 'ofa', `Radar und beide Flak ausschalten (${3 - Math.min(3, left)}/3)`);
     if (left === 0 && g.objState('ofa') === 'open') { g.setObjective('ofa', 'done'); g.say('Fenwick', 'Radar und Flak sind aus – keine Ortung mehr, kein Luftabwehrfeuer.', 5); }
     // Unterlagen
