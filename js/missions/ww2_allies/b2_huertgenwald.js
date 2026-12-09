@@ -29,7 +29,7 @@ const feats = [
   road([[-250, -22], [-180, -18], [-120, -6], [-68, 14], [-30, 24], [20, 22], [70, 14], [112, 14], [160, -10], [200, -44], [250, -50]], 5, false, { name: 'Kall-Trail' }),
   road([[-190, -22], [-190, -150]], 4, false), road([[112, 14], [118, 150]], 4, false), road([[112, 14], [100, -120]], 4, false),
   road([[-18, 24], [-30, 130]], 3, false), road([[40, 20], [56, -110]], 3, false),
-  forest(FORESTS[0], 'pine', 0.062), forest(FORESTS[1], 'pine', 0.062), forest(FORESTS[2], 'pine', 0.062), forest(FORESTS[3], 'pine', 0.062), forest(FORESTS[4], 'pine', 0.06),
+  forest(FORESTS[0], 'pine', 0.056), forest(FORESTS[1], 'pine', 0.056), forest(FORESTS[2], 'pine', 0.062), forest(FORESTS[3], 'pine', 0.062), forest(FORESTS[4], 'pine', 0.06),
   forest([[-120, -40], [-80, -50], [-60, -20], [-110, -10]], 'pine', 0.05),
   bldg('church_west', -178, -50, 11, 22, 0, 2, 'Kirche Vossenack'),
 ];
