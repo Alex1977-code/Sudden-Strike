@@ -1,7 +1,8 @@
 // C2 – Kreta (20. Mai 1941): Luftlandung unter schweren Verlusten. Flugplatz Maleme nehmen, Höhe 107 stürmen und halten.
 // Eigene Karte „angelehnt an Maleme“: Küste im Norden, Rollfeld auf der Küstenebene, Tavronitis-Trockenbett im Westen, Höhe 107 im Süden.
 import { bldg, road, water, river, hill, flat, forest, field, bridge, settlement, landmarksOf } from '../../maps/places/_kit.js';
-import { de, uk, setText, mmss, alive, fort, wave, holdZone, reinforce } from './_h.js';
+import { holdHeight, counterattack, reserve, minefield, wire, artilleryOnCluster, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L5
+import { de, uk, setText, mmss, alive, fort, wave, holdZone, reinforce, clearByEngineers, defend, lurk } from './_h.js';
 
 const AF = [0, -78], H107 = [32, 14];
 const HOLD = 780, LIMIT = 1100;
@@ -32,7 +33,7 @@ export default {
   title: 'Kreta – Flugplatz Maleme', place: 'Maleme, Kreta · angelehnt an den Flugplatz Maleme und die Höhe 107', date: '20. Mai 1941',
   summary: 'Absprung über feindlichen Stellungen: Die Überlebenden sammeln sich, nehmen die Höhe 107 und den Flugplatz und halten sie, bis Verstärkung landet.',
   briefing: [
-    { s: 'Hauptmann Weiß', t: 'Man hat uns gesagt, die Insel sei kaum verteidigt, die Bevölkerung freundlich. Beides stimmt nicht. Wir springen mitten in gut getarnte Stellungen – schon beim Absprung fällt ein Drittel von uns, in der Luft oder wenige Sekunden nach der Landung, noch im Gurtzeug.' },
+    { s: 'Hauptmann Weiß', t: 'Man hat uns gesagt, die Insel sei kaum verteidigt, die Bevölkerung freundlich. Beides stimmt nicht. Wir springen mitten in gut getarnte Stellungen – Draht am Hangfuß, Minen auf den Hängen, ein Beobachter oben auf der Höhe, der die Mörser lenkt – schon beim Absprung fällt ein Drittel von uns, in der Luft oder wenige Sekunden nach der Landung, noch im Gurtzeug.' },
     { s: 'Feldwebel Brandt', t: 'Die Waffenbehälter liegen weit verstreut, viele Männer sind ohne Gewehr gelandet. Wer lebt, sammelt sich: die Höhe 107 im Süden, die den Flugplatz beherrscht, und das Rollfeld selbst. Nehmen wir beides nicht, landet kein Verstärkungsflugzeug – dann ist alles umsonst gewesen, und die Toten dort draußen auch.' },
     { s: 'Sanitäter Vogt', t: 'Es gibt kaum Wasser und noch weniger Verbandszeug. Die Gegner sind Neuseeländer, Briten und Griechen, die ihre Insel verteidigen. Sie wissen, dass wir kommen, und sie schießen auf jeden Schirm. Haltet euch an das, was ihr könnt, und lebt bis zum Abend.' },
   ],
@@ -64,18 +65,34 @@ export default {
     drop(-150, -28, [[de.fj, 11], [de.lmg, 1], [de.engineer, 2], [de.officer, 1], [de.medic, 1]], 4, ['trupp']);
     drop(28, 62, [[de.fj, 10], [de.lmg, 2], [de.smg, 2], [de.medic, 1]], 5, ['trupp']);
     drop(-100, -118, [[de.fj, 7], [de.lmg, 1], [de.officer, 1], [de.engineer, 1]], 3, ['trupp']);
-    // Verteidiger (neuseeländische und britische Infanterie, griechische Hilfskräfte) – Höhe 107 stark besetzt
+    // Verteidiger (neuseeländische und britische Infanterie, griechische Hilfskräfte) – Höhe 107 ist die Schlüsselhöhe (V7-L5):
+    // Stellung am Vorderhang mit freiem Schussfeld auf Rollfeld und Landezonen, Pak und MG getarnt, Beobachter lenkt die Mörser
     fort(g, 'ww2_foxhole', 'RU', 26, 8, {}); fort(g, 'ww2_foxhole', 'RU', 42, 16, {}); fort(g, 'ww2_mgnest', 'RU', 32, 0, { heading: 0 });
-    g.spawnGroup([[uk.rifle, 7], [uk.lmg, 2], [uk.at, 1]], 'RU', 30, 10, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 24 } });
+    fort(g, 'ww2_mgnest', 'RU', 12, -4, { heading: -0.6 });
+    const easy = g.diff?.id === 'easy'; // Leicht: Höhe wie bisher besetzt, ohne Hinterhalt-Pak/Beobachter/Reserve
+    if (easy) g.spawnGroup([[uk.rifle, 7], [uk.lmg, 2], [uk.at, 1]], 'RU', 30, 10, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 24 } });
+    else holdHeight(g, { x: H107[0], z: H107[1], r: 36, face: [0, -78], units: [[uk.rifle, 7], [uk.lmg, 2], [uk.at, 1]], dig: true, tag: 'h107' });
+    if (!easy) lurk(g, { x: 20, z: 20, units: [['ww2_6pdr', 1]], range: 50, face: [-10, -70], camo: true, tag: 'h107' });
+    if (!easy) g.spawn(uk.sniper, 'RU', 34, 10, { ai: { mode: 'hold' }, tags: ['beob', 'h107'] });
     g.spawn(uk.mortar, 'RU', 40, 34, { ai: { mode: 'guard', radius: 20 } });
     g.spawn(uk.mortar, 'RU', 8, 40, { ai: { mode: 'guard', radius: 20 } });
-    g.spawnGroup([[uk.rifle, 6], [uk.lmg, 1]], 'RU', -20, -56, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 26 } });
-    g.spawnGroup([[uk.rifle, 6], [uk.lmg, 1]], 'RU', 70, -84, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 26 } });
-    g.spawnGroup([[uk.rifle, 4], [uk.smg, 1]], 'RU', -150, -90, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 22 } });
+    if (!easy) artilleryOnCluster(g, { interval: 55, shells: 4, weapon: 'mortar', min: 4, spotter: 'beob', first: 40 }); // nur solange der Beobachter auf der Höhe lebt
+    defend(g, { x: -20, z: -56, r: 26, units: [[uk.rifle, 6], [uk.lmg, 1]], garrison: 0.4 });
+    defend(g, { x: 70, z: -84, r: 26, units: [[uk.rifle, 6], [uk.lmg, 1]], garrison: 0.4 });
+    defend(g, { x: -150, z: -90, r: 22, units: [[uk.rifle, 4], [uk.smg, 1]], garrison: 0.4 });
     fort(g, 'ww2_mgnest', 'RU', -70, -100, { heading: Math.PI }); fort(g, 'ww2_mgnest', 'RU', 100, -96, { heading: Math.PI });
     g.spawn('ww2_bofors_uk', 'RU', -30, -112, { ai: { mode: 'hold' }, tags: ['flak'] });
     g.spawn('ww2_bofors_uk', 'RU', 60, -118, { ai: { mode: 'hold' }, tags: ['flak'] });
     g.spawn('ww2_carrier', 'RU', -10, -60, { ai: { mode: 'guard', radius: 30 } });
+    // Draht am Hangfuß der Höhe 107, Schützenminen auf dem Nordhang, Panzerminen auf dem Weg zum Rollfeld; Pioniere können räumen
+    if (!easy) wire(g, [[-4, 2], [14, -14], [44, -18], [66, -4]]);
+    if (!easy) minefield(g, { x: 30, z: -8, w: 40, h: 12, density: byDiff(g, { easy: 0.25, normal: 0.5, hard: 0.65 }), kind: 'ap' });
+    if (!easy) minefield(g, { x: -30, z: -66, w: 20, h: 8, density: byDiff(g, { easy: 0.2, normal: 0.4, hard: 0.5 }), kind: 'mixed' });
+    // Reserve (23. Bataillon) wartet verdeckt im Süden und stößt vor, sobald die Höhe gefallen ist
+    if (!easy) reserve(g, { x: 70, z: 120, units: [[uk.rifle, 6], [uk.lmg, 2], [uk.at, 1], ['ww2_carrier', 1]], tag: 'res107', radius: 24 });
+    if (!easy) counterattack(g, { trigger: { objective: 'hill' }, at: [H107[0], H107[1]], units: 'reserve', delay: 45, artyPrep: { weapon: 'mortar', shells: 5 }, msg: '⚠ Gegenstoß auf die Höhe 107!' });
+    // Belohnung: Wer die Höhe nimmt, findet die Waffenbehälter und erhält einen zweiten Absprung (Versprengte)
+    reinforceOnObjective(g, { trigger: { objective: 'hill' }, units: [[de.fj, 6], [de.lmg, 1], [de.medic, 1]], at: [-120, -40], to: [-30, -10], msg: 'Versprengte Fallschirmjäger stoßen von Westen zur Höhe 107 durch.' });
     g.addObjective('hill', 'Höhe 107 einnehmen');
     g.addObjective('af', 'Flugplatz Maleme (Rollfeld) einnehmen');
     g.addObjective('hold', `Stellungen halten bis zur Landung der Verstärkung – ${mmss(HOLD)}`);
@@ -92,6 +109,7 @@ export default {
 
   update(g, dt) {
     if (g.ended) return;
+    clearByEngineers(g, dt);
     const t = g.time - this.t0;
     const mine = alive(g, 'UA').length;
     const h = holdZone(g, dt, this.hill, H107[0], H107[1], 28, { need: 2, secs: 6, enemyR: 30 });

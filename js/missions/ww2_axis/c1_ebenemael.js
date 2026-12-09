@@ -2,7 +2,9 @@
 // werden mit Hohlladungen ausgeschaltet, danach hält der Trupp das Plateau bis zur Ablösung durch das Heer.
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
 import { landGlider } from '../../game/gliders.js'; // V5-EMAEL
-import { de, uk, setText, mmss, alive, fort, wave } from './_h.js';
+import { bridge, road } from '../../maps/places/_kit.js';
+import { ambush, counterattack, reserve, minefield, wire, artilleryOnCluster, blowBridgeOnRetreat, bridgeDestroyed, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L5
+import { de, uk, setText, mmss, alive, fort, wave, clearByEngineers, defend } from './_h.js';
 
 const HOLD = 600;                 // s bis zur Ablösung (Heerespioniere über den Kanal)
 const LIMIT = 900;
@@ -27,7 +29,10 @@ const CAS = [
 // Gebäude der Vorlage, die in dieser Mission als echte Bauwerke (Einheiten) gesetzt bzw. weggelassen werden
 const REPLACED = new Set(['Maastricht 1', 'Maastricht 2', 'Visé 1', 'Visé 2', 'Kanal Nord', 'Kanal Süd', 'Kuppel 120 (Doppelturm)', 'Kuppel Nord', 'Kuppel Süd', 'Mi-Nord']);
 const PLACE = PLACE_BY_ID.ebenemael;
-const MAP = { ...PLACE.map, features: PLACE.map.features.filter((f) => !(f.type === 'house' && REPLACED.has(f.name))) };
+// V7-L5: zweite Kanalbrücke (Vroenhoven) am Nordostrand des Plateaus; die Kanne-Brücke im Süden ist von Beginn an gesprengt
+const VROEN = { x: 173, z: -110, r: 50 };
+const KANNE = { x: 173, z: 190, r: 60 };
+const MAP = { ...PLACE.map, features: [...PLACE.map.features.filter((f) => !(f.type === 'house' && REPLACED.has(f.name))), ...bridge([[146, -110], [200, -110]], 8, 'Brücke Vroenhoven', true, 'concrete_beam'), road([[200, -110], [262, -102]], 7)] };
 
 export default placeMission(PLACE, {
   structures: false, markers: false, map: MAP,
@@ -36,10 +41,10 @@ export default placeMission(PLACE, {
   summary: 'Lastensegler landen auf dem Festungsplateau: Kasematten und Kuppeln mit Hohlladungen ausschalten und das Plateau bis zur Ablösung halten.',
   briefing: [
     { s: 'Leutnant Hofer', t: 'Neun Lastensegler, ein Fort, das als uneinnehmbar gilt. Wir landen auf dem Dach, noch vor dem ersten Licht. Die Besatzung dort unten hat nie auf uns gewartet – es ist ein neutrales Land, in das wir ohne Kriegserklärung einfallen. Das sollte man sich einmal klarmachen, bevor man Hohlladungen scharf macht.' },
-    { s: 'Feldwebel Kraus', t: 'Die Pioniere gehen an die Kasematten und Kuppeln, die Schützen halten ihnen die Köpfe frei. Sechs von acht Kampfständen müssen schweigen, sonst können die Geschütze die Brücken über den Kanal unter Feuer halten. Danach graben wir uns ein und warten, bis die Pioniere des Heeres den Kanal überquert haben.' },
+    { s: 'Feldwebel Kraus', t: 'Die Pioniere gehen an die Kasematten und Kuppeln, die Schützen halten ihnen die Köpfe frei. Sechs von acht Kampfständen müssen schweigen, sonst können die Geschütze die Brücken über den Kanal unter Feuer halten. Vor den Zugängen liegen Draht und Minen, an den Flanken sitzen Schützen, die man erst sieht, wenn sie schießen. Die Brücke bei Kanne ist nach den Meldungen schon gesprengt; bei Vroenhoven bereiten die Belgier die Sprengung vor. Danach graben wir uns ein und warten, bis die Pioniere des Heeres den Kanal überquert haben.' },
     { s: 'Gefreiter Lenz (Sanitäter)', t: 'Die Belgier werden aus der Festung heraus und aus dem Dorf gegen uns antreten. Es sind Rekruten und Reservisten wie wir, mit Briefen in den Taschen. Die Stukas helfen, wenn ihr sie ruft – aber sie ersetzen keinen Mann, der zurückkommt.' },
   ],
-  objectivesPreview: ['Mindestens 6 von 8 Kasematten/Kuppeln ausschalten', 'Das Plateau bis zur Ablösung halten (10 Minuten)', 'Optional: Alle 8 Kampfstände ausschalten', 'Optional: Mindestens 12 Mann am Leben behalten'],
+  objectivesPreview: ['Mindestens 6 von 8 Kasematten/Kuppeln ausschalten', 'Das Plateau bis zur Ablösung halten (10 Minuten)', 'Optional: Alle 8 Kampfstände ausschalten', 'Optional: Mindestens 12 Mann am Leben behalten', 'Optional: Kanalbrücke Vroenhoven retten (belohnt mit einem Zug Heerespioniere)'],
   forces: ['10× Fallschirmjäger', '12× Pioniere (Hohlladungen)', '4× MG-Schützen', '4× Offiziere/Unteroffiziere', '1× Sanitäter', 'Verstärkung: 6× Fallschirmjäger springen nach etwa zwei Minuten über dem Plateau ab', 'Fähigkeiten: Sturzkampfangriff (Ju 87), Fallschirmjäger-Abwurf (1×), Rauch'],
   weather: { type: 'fog', intensity: 0.25, changes: [{ at: 240, type: 'clear', intensity: 0, fade: 120 }] },
   time: { start: '04:25', speed: 6 },
@@ -51,19 +56,43 @@ export default placeMission(PLACE, {
   setup(g) {
     this.t0 = g.time; this.lost = 0; this.phase = 'assault'; this.relief = false;
     // Besatzung: Kampfstände (Beton, eingegraben – V5-EMAEL), MG-Nester, Flak, Infanterie in kleinen Gruppen
+    const easy = g.diff?.id === 'easy'; // Leicht: bisherige Besatzung, nur Brücken/Draht/Minen neu
+    const casHp = byDiff(g, { easy: 1000, normal: 1400, hard: 1800 }); // V7-L5: stärkerer Beton (Hohlladungen brauchen mehr Treffer)
     for (const [name, x, z, kind, heading] of CAS) {
-      const u = fort(g, kind, 'RU', x, z, { heading, tags: ['cas'], name });
-      if (u) { u.hp = u.maxHp = 1000; }
+      const u = fort(g, kind, 'RU', x, z, { heading, tags: name === 'Kuppel 120' ? ['cas', 'kup'] : ['cas'], name });
+      if (u) { u.hp = u.maxHp = casHp; }
     }
     fort(g, 'ww2_mgnest', 'RU', -70, 10, { heading: -Math.PI / 2 });
     fort(g, 'ww2_mgnest', 'RU', 10, 30, { heading: 0 });
     fort(g, 'ww2_foxhole', 'RU', -50, -40, {});
     g.spawn('ww2_bofors_uk', 'RU', 40, -30, { ai: { mode: 'hold' } });
     g.spawn('ww2_bofors_uk', 'RU', -75, 70, { ai: { mode: 'hold' } });
-    g.spawnGroup([[uk.rifle, 4], [uk.lmg, 1]], 'RU', 40, -90, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 26 } });
-    g.spawnGroup([[uk.rifle, 4], [uk.lmg, 1]], 'RU', 0, 80, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 26 } });
-    g.spawnGroup([[uk.rifle, 3], [uk.lmg, 1]], 'RU', 80, 10, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 24 } });
-    g.spawnGroup([[uk.rifle, 3], [uk.smg, 1]], 'RU', -90, -40, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 24 } });
+    // V7-L5: Besatzung nutzt Deckung (Gräben, MG-Nester an den Kampfständen), Flanken-MG im Hinterhalt, Draht und Schützenminen
+    // vor den Zugängen zu den Kampfständen (Pioniere räumen sie – oder sie kosten Männer)
+    defend(g, { x: 40, z: -90, r: 26, units: [[uk.rifle, 4], [uk.lmg, 1]], garrison: 0.5, tag: 'garde' });
+    defend(g, { x: 0, z: 80, r: 26, units: [[uk.rifle, 4], [uk.lmg, 1]], garrison: 0.5, tag: 'garde' });
+    defend(g, { x: 80, z: 10, r: 24, units: [[uk.rifle, 3], [uk.lmg, 1]], garrison: 0.5, tag: 'garde' });
+    defend(g, { x: -90, z: -40, r: 24, units: [[uk.rifle, 3], [uk.smg, 1]], garrison: 0.5, tag: 'garde' });
+    if (!easy) ambush(g, { x: -78, z: -24, units: [[uk.lmg, 2]], range: 34, face: [-20, -40] });                // Bren-Teams in der Westflanke der Landefläche
+    if (!easy) ambush(g, { x: 52, z: 40, units: [[uk.lmg, 1], [uk.rifle, 2]], range: 32, face: [10, 45] });      // Südostflanke
+    if (!easy) ambush(g, { x: -30, z: 150, units: [['ww2_6pdr', 1]], range: 50, face: [-40, 100] });           // Pak am Südeingang (Visé) gegen Fahrzeuge/Gerät
+    if (!easy) {
+      fort(g, 'ww2_mgnest', 'RU', -34, -142, { heading: Math.PI }); fort(g, 'ww2_mgnest', 'RU', 24, -100, { heading: Math.PI });
+      fort(g, 'ww2_mgnest', 'RU', -30, 112, { heading: 0 }); fort(g, 'ww2_mgnest', 'RU', 28, 100, { heading: 0 });
+    }
+    wire(g, [[-44, -134], [-20, -128], [8, -132]]); wire(g, [[20, -96], [40, -94], [52, -100]]);
+    wire(g, [[-54, 108], [-30, 104], [-4, 108]]);
+    minefield(g, { x: -18, z: -126, w: 36, h: 10, density: byDiff(g, { easy: 0.25, normal: 0.45, hard: 0.6 }), kind: 'ap' });
+    minefield(g, { x: 6, z: 96, w: 36, h: 10, density: byDiff(g, { easy: 0.25, normal: 0.45, hard: 0.6 }), kind: 'ap' });
+    // Die Kuppel 120 (Doppelturm) beschießt Ansammlungen auf dem Plateau, solange sie nicht ausgeschaltet ist
+    if (!easy) artilleryOnCluster(g, { interval: 70, shells: 4, weapon: 'howitzer', min: 5, first: 100, until: { killed: 'kup' } });
+    // Kanalbrücken: Kanne ist von Beginn an gesprengt (historisch), bei Vroenhoven bereiten belgische Pioniere die Sprengung vor,
+    // sobald deutsche Truppen sich nähern – Heerespioniere an der Brückenmitte kappen die Zündleitung.
+    bridgeDestroyed(g, KANNE);
+    this.vroen = blowBridgeOnRetreat(g, { bridge: VROEN, fuse: 24, msg: '⚠ Belgische Pioniere bereiten die Sprengung der Kanalbrücke Vroenhoven vor!' });
+    g.on('bridgeSaved', (b) => { if (Math.abs(b.cz - VROEN.z) > 40) return; if (g.objState('brk') === 'open') g.setObjective('brk', 'done'); });
+    g.on('bridgeDestroyed', (b) => { if (Math.abs(b.cz - VROEN.z) > 40) return; if (g.objState('brk') === 'open') g.setObjective('brk', 'failed'); });
+    reinforceOnObjective(g, { trigger: { objective: 'brk' }, units: [[de.engineer, 4], [de.rifle, 4], [de.lmg, 1]], at: [-196, 90], to: [-150, 40], msg: 'Heerespioniere haben die Brücke unversehrt erreicht – ein Zug kommt vorab über den Kanal!' });
     // V5-EMAEL: Lastensegler gleiten lautlos ein, rutschen aus und bleiben liegen; erst dann steigt der Trupp aus (keine Explosion)
     const TRUPP = [
       [[[de.engineer, 4], [de.officer, 1]], [[de.fj, 3], [de.lmg, 1]]],
@@ -90,6 +119,7 @@ export default placeMission(PLACE, {
     g.addObjective('hold', `Plateau halten – Ablösung in ${mmss(HOLD)}`);
     g.addObjective('all', 'Alle 8 Kampfstände ausschalten', { optional: true });
     g.addObjective('men', 'Mindestens 12 Mann am Leben behalten', { optional: true });
+    g.addObjective('brk', 'Kanalbrücke Vroenhoven vor der Sprengung retten (Pioniere an die Brückenmitte)', { optional: true });
     // V6-B: Fallschirmjäger-Verstärkung – Ju 52 werfen über dem Nordteil des Plateaus ab (Schirme sichtbar, danach steuerbar).
     // Angelehnt an den verspätet eingetroffenen Segler und die Nachschub-/Verstärkungsabwürfe am Vormittag.
     this.paraLanded = 0;
@@ -100,8 +130,16 @@ export default placeMission(PLACE, {
       g.support?.paraDrop(p, PARA[0], PARA[1], { unit: de.fj, model: 'ju52', n: 6, noFlak: true, tags: ['trupp', 'para'], onUnit: () => { this.paraLanded++; } });
     });
     g.later(70, () => g.say('Hofer', 'Maastricht 1 und 2 decken die Brücken im Norden, Visé 1 und 2 im Süden. Die Kuppel 120 ist der große Doppelturm in der Mitte.', 6));
-    // Gegenangriffe der Besatzung und der Reserve im Dorf
-    g.later(150, () => { g.alert('⚠ Gegenstoß aus Richtung Eben-Emael!', 4); g.say('Kraus', 'Belgische Infanterie von Süden! Sie wollen den Eingang freikämpfen.', 5); wave(g, [[uk.rifle, 8], [uk.lmg, 2]], -190, 150, [[-170, 60], [-90, 10]], { tags: ['w'] }); });
+    // Gegenangriffe der Besatzung und der Reserve im Dorf (V7-L5: Reserve sammelt sich und stößt nach Feuervorbereitung vor;
+    // über die Brücke Vroenhoven kommt Verstärkung von Osten – solange die Brücke steht)
+    if (!easy) reserve(g, { x: -150, z: 130, units: [[uk.rifle, 6], [uk.lmg, 2], [uk.at, 1]], tag: 'reserve', radius: 24 });
+    if (!easy) counterattack(g, { trigger: { time: 150 }, at: [-90, 10], units: 'reserve', delay: 20, artyPrep: { weapon: 'mortar', shells: 5 }, msg: '⚠ Gegenstoß aus Richtung Eben-Emael!' });
+    g.later(150, () => { g.say('Kraus', 'Belgische Infanterie von Süden! Sie wollen den Eingang freikämpfen.', 5); wave(g, [[uk.rifle, 8], [uk.lmg, 2]], -190, 150, [[-170, 60], [-90, 10]], { tags: ['w'] }); });
+    g.later(260, () => {
+      const vb = g.mapobj?.nearestBridge(VROEN.x, VROEN.z, 60);
+      if (vb && vb.state !== 'destroyed') { g.alert('⚠ Belgische Kräfte rücken über die Brücke Vroenhoven vor!', 4); wave(g, [[uk.rifle, 6], [uk.lmg, 2], ['ww2_carrier', 1]], 258, -104, [[200, -110], [150, -100], [112, -70]], { tags: ['w'] }); }
+      else g.say('Lenz', 'Die Brücke ist gesprengt – von Osten kommt keiner mehr herüber. Dafür von Westen.', 4);
+    });
     g.later(320, () => { g.alert('⚠ Zweiter Gegenstoß von Westen!', 4); wave(g, [[uk.rifle, 8], [uk.smg, 2], [uk.at, 1]], -230, -40, [[-150, -30], [-70, -20]], { tags: ['w'] }); wave(g, [['ww2_carrier', 1], [uk.rifle, 4]], -230, 20, [[-150, 10], [-60, 0]], { tags: ['w'] }); });
     g.later(470, () => { wave(g, [[uk.rifle, 8], [uk.lmg, 2]], 150, 200, [[100, 120], [40, 60]], { tags: ['w'] }); g.say('Lenz', 'Noch einmal von Süden. Die Munition wird knapp, spart sie.', 4); });
   },
@@ -110,6 +148,7 @@ export default placeMission(PLACE, {
 
   update(g, dt) {
     if (g.ended) return;
+    clearByEngineers(g, dt);
     const t = g.time - this.t0;
     const n = CAS.length - g.countTag('cas');
     const mine = alive(g, 'UA').length;

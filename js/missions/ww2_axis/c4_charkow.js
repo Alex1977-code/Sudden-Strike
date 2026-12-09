@@ -1,7 +1,8 @@
 // C4 – Charkow (Februar/März 1943): Häuserkampf im Winter. Platz der Freiheit, Lopan-Brücke und Hauptbahnhof nehmen; die Rasputiza setzt ein.
 // Eigene Karte „angelehnt an Charkow“: Lopan (NW → SO) mit zwei Brücken, großer Platz im Westen, Bahnhof im Süden, Blockbebauung.
 import { bldg, road, rail, river, hill, forest, bridge, settlement, landmarksOf } from '../../maps/places/_kit.js';
-import { de, su, setText, mmss, alive, fort, wave, holdZone, reinforce } from './_h.js';
+import { counterattack, reserve, minefield, wire, artilleryOnCluster, blowBridgeOnRetreat, bridgeDestroyed, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L5
+import { de, su, setText, mmss, alive, fort, wave, holdZone, reinforce, clearByEngineers, defend, lurk, isEasy } from './_h.js';
 
 const SQ = [-120, 16], BR = [10, -6], ST = [64, 168];
 const T_END = 720, LIMIT = 1100;
@@ -36,7 +37,7 @@ export default {
   summary: 'Winterkampf um eine große Stadt: Platz der Freiheit, Lopan-Brücke und Hauptbahnhof nehmen – bis das Tauwetter die Straßen in Schlamm verwandelt.',
   briefing: [
     { s: 'Hauptmann Ebner', t: 'Die Stadt hat in diesem Winter schon zweimal den Besitzer gewechselt. Wer Hausnummern kennt, kennt die Keller, in denen die Menschen sitzen, die nirgendwohin konnten. Wir kämpfen uns durch Straßen, in denen morgens noch Kinder gespielt haben. Es ist ein schlechter Ort für einen Krieg – und wir haben ihn hergebracht.' },
-    { s: 'Oberfeldwebel Weidner', t: 'Platz der Freiheit, die Brücke über den Lopan, der Hauptbahnhof: drei Punkte, die wir nehmen müssen, ehe die Straßen weich werden. Pioniere vor, Infanterie räumt Haus um Haus, die Panzer folgen auf den Straßen – nie allein in die Querstraße, die Panzerbüchsen sitzen in jedem zweiten Fenster.' },
+    { s: 'Oberfeldwebel Weidner', t: 'Platz der Freiheit, die Brücke über den Lopan, der Hauptbahnhof: drei Punkte, die wir nehmen müssen, ehe die Straßen weich werden. Pioniere vor, Infanterie räumt Haus um Haus, die Panzer folgen auf den Straßen – nie allein in die Querstraße, die Panzerbüchsen sitzen in jedem zweiten Fenster, und in den Querstraßen stehen Geschütze, die man erst sieht, wenn sie feuern. Die Nordbrücke ist gesprengt, die Lopan-Brücke wird es vermutlich auch.' },
     { s: 'Gefreiter Moll', t: 'Seit zwei Wochen keine volle Nacht geschlafen. Die Kompanie, die ich im Herbst übernommen habe, besteht aus elf Mann. Wenn das Tauwetter kommt, bleibt jedes Fahrzeug stecken, und der Gegner weiß das. Dann haben wir gar nichts mehr, außer einander.' },
   ],
   objectivesPreview: ['Platz der Freiheit einnehmen', 'Lopan-Brücke einnehmen', 'Hauptbahnhof einnehmen', 'Die drei Punkte halten (12 Minuten Gesamtzeit)', 'Optional: Haus der Industrie sichern', 'Optional: Höchstens 15 Mann Verlust'],
@@ -59,18 +60,33 @@ export default {
     g.spawnGroup([['ww2_sdkfz251', 2]], 'UA', -250, 56, { spacing: 10, cols: 2, heading: Math.PI / 2 });
     g.spawnGroup([[de.rifle, 10], [de.lmg, 2], [de.smg, 3], [de.at, 2], [de.officer, 1], [de.medic, 1]], 'UA', -236, -4, { spacing: 3.2, cols: 5, heading: Math.PI / 2 });
     g.spawnGroup([[de.rifle, 6], [de.lmg, 1], [de.engineer, 3], [de.mortar, 2]], 'UA', -236, 40, { spacing: 3.2, cols: 5, heading: Math.PI / 2 });
-    // Sowjetische Verteidiger: Platz, Brückenkopf, Bahnhof, dazu Panzer und Pak in den Querstraßen
-    g.spawnGroup([[su.rifle, 8], [su.lmg, 2], [su.at, 2], [su.smg, 2]], 'RU', SQ[0] + 10, SQ[1] - 6, { spacing: 3.5, cols: 5, ai: { mode: 'guard', radius: 30 }, tags: ['sq'] });
+    const easy = isEasy(g); // Leicht: bisherige Besatzung; Minen/Draht/Brücken-Sprengung bleiben, aber milder
+    // Sowjetische Verteidiger (V7-L5): Infanterie besetzt Häuser, Scharfschützen in den Obergeschossen, Pak und T-34 lauern in
+    // Querstraßen (getarnt), Minen und Draht an den Zufahrten, Granatwerfer mit Beobachter, Reserve für Gegenstöße
+    defend(g, { x: SQ[0] + 10, z: SQ[1] - 6, r: 30, units: [[su.rifle, 8], [su.lmg, 2], [su.at, 2], [su.smg, 2]], garrison: 0.7, tag: 'sq' });
     fort(g, 'ww2_mgnest', 'RU', SQ[0] + 30, SQ[1] + 12, { heading: -Math.PI / 2, tags: ['sq'] }); fort(g, 'ww2_foxhole', 'RU', SQ[0] + 24, SQ[1] - 10, {});
-    g.spawn('ww2_zis3', 'RU', SQ[0] + 48, SQ[1] + 4, { heading: -Math.PI / 2, ai: { mode: 'hold' }, tags: ['sq'] });
-    g.spawnGroup([[su.rifle, 6], [su.lmg, 2], [su.at, 2], [su.sniper, 1]], 'RU', BR[0] + 18, BR[1] + 4, { spacing: 3.5, cols: 4, ai: { mode: 'guard', radius: 28 }, tags: ['br'] });
+    lurk(g, { x: SQ[0] + 48, z: SQ[1] + 4, units: [['ww2_zis3', 1]], range: 46, face: [SQ[0] - 80, SQ[1]], tag: 'sq' });
+    if (!easy) lurk(g, { x: SQ[0] + 2, z: SQ[1] + 58, units: [['ww2_zis3', 1]], range: 46, face: [SQ[0] - 40, SQ[1] + 10] });     // Querstraße Süd
+    if (!easy) defend(g, { x: SQ[0] + 38, z: SQ[1] - 40, r: 14, units: [[su.sniper, 2]], garrison: 1, tag: 'sq' });           // Haus der Industrie
+    defend(g, { x: BR[0] + 18, z: BR[1] + 4, r: 28, units: [[su.rifle, 6], [su.lmg, 2], [su.at, 2], [su.sniper, 1]], garrison: 0.6, tag: 'br' });
     fort(g, 'ww2_mgnest', 'RU', BR[0] + 24, BR[1] - 8, { heading: -Math.PI / 2, tags: ['br'] }); fort(g, 'ww2_barbedwire', 'RU', BR[0] - 20, BR[1] + 2, {});
-    g.spawn('ww2_t34_76', 'RU', BR[0] + 30, BR[1] + 4, { ai: { mode: 'guard', radius: 30 }, tags: ['br'] });
+    lurk(g, { x: BR[0] + 30, z: BR[1] + 4, units: [['ww2_t34_76', 1]], range: 40, face: [BR[0] - 60, BR[1]], tag: 'br' });
     g.spawn('ww2_zis3', 'RU', BR[0] + 40, BR[1] + 14, { heading: -Math.PI / 2, ai: { mode: 'hold' }, tags: ['br'] });
-    g.spawnGroup([[su.rifle, 8], [su.lmg, 2], [su.smg, 2], [su.at, 2]], 'RU', ST[0] - 6, ST[1] - 8, { spacing: 3.5, cols: 5, ai: { mode: 'guard', radius: 30 }, tags: ['st'] });
+    defend(g, { x: ST[0] - 6, z: ST[1] - 8, r: 30, units: [[su.rifle, 8], [su.lmg, 2], [su.smg, 2], [su.at, 2]], garrison: 0.7, tag: 'st' });
     g.spawn('ww2_t34_76', 'RU', ST[0] + 30, ST[1] - 6, { ai: { mode: 'guard', radius: 30 }, tags: ['st'] });
     g.spawn('ww2_kv1', 'RU', ST[0] + 10, ST[1] + 20, { ai: { mode: 'guard', radius: 30 }, tags: ['st'] });
     g.spawnGroup([[su.rifle, 4], [su.mortar, 2]], 'RU', 50, 80, { spacing: 3.5, cols: 4, ai: { mode: 'guard', radius: 30 } });
+    if (!easy) g.spawn(su.sniper, 'RU', SQ[0] + 34, SQ[1] - 36, { ai: { mode: 'hold' }, tags: ['beob'] });
+    if (!easy) artilleryOnCluster(g, { interval: 55, shells: 5, weapon: 'mortar', min: 5, spotter: 'beob', first: 70 });
+    if (!easy) minefield(g, { x: SQ[0] - 70, z: SQ[1] - 4, w: 26, h: 12, density: byDiff(g, { easy: 0.25, normal: 0.5, hard: 0.65 }), kind: 'mixed' }); // Prospekt vor dem Platz
+    if (!easy) minefield(g, { x: -20, z: 104, w: 24, h: 10, density: byDiff(g, { easy: 0.2, normal: 0.4, hard: 0.55 }), kind: 'mixed' });           // Bahnhofstraße
+    if (!easy) { wire(g, [[SQ[0] - 56, SQ[1] - 24], [SQ[0] - 56, SQ[1] - 6]]); wire(g, [[SQ[0] - 56, SQ[1] + 12], [SQ[0] - 56, SQ[1] + 30]]); }
+    if (!easy) reserve(g, { x: -6, z: 64, units: [[su.rifle, 6], [su.smg, 2], [su.at, 2], ['ww2_t34_76', 1]], tag: 'resC', radius: 24 });
+    // Brücken: die Nordbrücke ist von Beginn an gesprengt (Umweg/Ponton), die Lopan-Brücke wird gesprengt, sobald deutsche Truppen
+    // sich nähern – Pioniere an der Brückenmitte kappen die Zündleitung
+    bridgeDestroyed(g, { x: -63, z: -110, r: 50 });
+    if (!easy) blowBridgeOnRetreat(g, { bridge: { x: BR[0] + 11, z: BR[1], r: 50 }, fuse: 24, msg: '⚠ Sowjetische Pioniere bereiten die Sprengung der Lopan-Brücke vor!' });
+    if (!easy) counterattack(g, { trigger: { objective: 'sq' }, at: [SQ[0], SQ[1]], units: 'reserve', delay: 50, artyPrep: { weapon: 'mortar', shells: 5 }, msg: '⚠ Gegenstoß auf den Platz der Freiheit!' });
     g.addObjective('sq', 'Platz der Freiheit einnehmen');
     g.addObjective('br', 'Lopan-Brücke einnehmen');
     g.addObjective('st', 'Hauptbahnhof einnehmen');
@@ -83,13 +99,18 @@ export default {
     g.later(430, () => { g.say('Moll', 'Es taut. Die Straßen werden zu Brei. Rasputiza.', 5); g.alert('Rasputiza: Fahrzeuge abseits der Straßen kommen kaum noch voran.', 5); });
     g.later(470, () => { g.alert('⚠ Gegenstoß über den Lopan!', 4); wave(g, [[su.rifle, 8], [su.lmg, 2], [su.at, 2], ['ww2_t34_85', 2]], 250, -20, [[170, -14], [90, -10]], { tags: ['w'] }); });
     g.later(560, () => { wave(g, [[su.rifle, 8], [su.smg, 4], ['ww2_t34_76', 2]], 230, 180, [[150, 170], [90, 168]], { tags: ['w'] }); });
-    g.later(240, () => { reinforce(g, [[de.rifle, 8], [de.lmg, 1], [de.at, 1]], -262, 14, { heading: Math.PI / 2, spacing: 3.2 }); g.say('Ebner', 'Eine Marschkompanie ist eingetroffen. Es sind Männer, die kaum eine Woche an der Front sind.', 5); });
+    // Marschkompanie als Belohnung (V7-L5): erreicht die Front, sobald der Platz genommen ist (spätestens nach 4–7 Minuten, je Schwierigkeit)
+    this.marsch = false;
+    const marsch = () => { if (this.marsch || g.ended) return; this.marsch = true; reinforce(g, [[de.rifle, 8], [de.lmg, 1], [de.at, 1]], -262, 14, { heading: Math.PI / 2, spacing: 3.2 }); g.say('Ebner', 'Eine Marschkompanie ist eingetroffen. Es sind Männer, die kaum eine Woche an der Front sind.', 5); };
+    g.later(byDiff(g, { easy: 240, normal: 360, hard: 420 }), marsch); // Leicht: wie bisher nach 4 Minuten
+    reinforceOnObjective(g, { trigger: { objective: 'sq' }, units: [], at: [-262, 14], delay: 15, msg: 'Der Platz ist genommen – die Marschkompanie wird nachgeführt.', onArrive: marsch });
   },
 
   onKill(g, u) { if (u.side === 'UA' && !u.type.structure) this.lost++; },
 
   update(g, dt) {
     if (g.ended) return;
+    clearByEngineers(g, dt);
     const t = g.time - this.t0;
     const mine = alive(g, 'UA').length;
     const a = holdZone(g, dt, this.z.sq, SQ[0], SQ[1], 30, { need: 2, secs: 6, enemyR: 34 });

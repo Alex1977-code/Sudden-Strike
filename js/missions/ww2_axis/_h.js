@@ -1,6 +1,7 @@
 // Gemeinsame Helfer der Kampagne „WK2 – Deutsche Seite“ (V3-C5): Einheitenschlüssel, Zielzeilen, Gegner-Luftangriff, Zähler.
 // Spielerseite = 'UA' (Wehrmacht-Typen ww2_de_* ohne Symbole), Gegenseite = 'RU' (britische, sowjetische, amerikanische Typen).
 import { ABILITIES } from '../../game/abilities.js';
+import { defendZone, ambush } from '../../game/missionkit.js'; // V7-L5
 
 const keys = (tag, o) => Object.fromEntries(['rifle', 'lmg', 'smg', 'at', 'sniper', 'engineer', 'officer', 'medic', 'mortar'].map((k) => [k, `ww2_${tag}_${o[k] || k}`]));
 export const de = keys('de', { lmg: 'mg42', smg: 'mp40', at: 'panzer' });
@@ -60,4 +61,17 @@ export function reinforce(g, list, x, z, o = {}) {
   const u = g.spawnGroup(list, 'UA', x, z, { spacing: o.spacing || 4, cols: o.cols || 5, heading: o.heading, tags: o.tags });
   g.markerTo?.('UA', x, z, 0x5db8ff, 8, 14);
   return u;
+}
+
+// V7-L5: Leicht (easy) behält die bisherige Besatzung (Wachposten ohne Deckungs-/Hinterhalt-Logik); ab Normal gelten die Bausteine
+// des Missions-Kits (Häuser/Gräben besetzen, Stellung halten, Pak im Hinterhalt, getarnt auf Schwer).
+export const isEasy = (g) => g.diff?.id === 'easy';
+export function defend(g, o) {
+  if (!isEasy(g)) return defendZone(g, o);
+  return g.spawnGroup(o.units, 'RU', o.x, o.z, { spacing: o.spacing || 3.6, cols: o.cols || 4, tags: o.tag ? [o.tag] : undefined, ai: { mode: 'guard', radius: o.r || 26 } });
+}
+export function lurk(g, o) {
+  if (!isEasy(g)) return ambush(g, o);
+  const f = o.face, h = f ? Math.atan2(f[0] - o.x, f[1] - o.z) : undefined;
+  return g.spawnGroup(o.units, 'RU', o.x, o.z, { spacing: o.spacing || 5, cols: 3, heading: h, tags: o.tag ? [o.tag] : undefined, ai: { mode: 'hold' } });
 }
