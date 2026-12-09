@@ -201,10 +201,20 @@ export function reinforceSize(cp) {
   return 2 + cp.value; // 3–4
 }
 
+// V7: Sprengfallen-Leger nur für den Computergegner (Afghanistan-Regel: keine Anschlagsmechanik in Spielerhand).
+// Menschliche Spieler erhalten stattdessen einen gewöhnlichen Kämpfer.
+const AI_ONLY = { af_tal_ied: 'af_tal_fighter' };
+const forPlayer = (p, t) => (!p?.ai && AI_ONLY[t]) || t;
+function playerArmy(list, p) {
+  const out = [];
+  for (const [t, n] of list) { const k = forPlayer(p, t), e = out.find((q) => q[0] === k); if (e) e[1] += n; else out.push([k, n]); }
+  return out;
+}
+
 // MP-T7 (P3a): Kurzbeschreibung einer Rolle für Setup und Lobby – was sie mitbringt (aus ARMIES/ABIL abgeleitet)
 export function roleSummary(role, team = 'UA', era = 'modern') {
   const R = ROLES[role] ? role : 'armor', P = pairingOf(era);
-  const units = P.armies[R][team].map(([k, n]) => `${n}× ${UNIT_TYPES[k]?.name || k}`).join(', ');
+  const units = playerArmy(P.armies[R][team], null).map(([k, n]) => `${n}× ${UNIT_TYPES[k]?.name || k}`).join(', ');
   const abil = P.abil[R][team].map((a) => { const id = typeof a === 'string' ? a : a.id; const nm = ABILITIES[id]?.name || id; return a.charges ? `${nm} ×${a.charges}` : nm; }).join(', ');
   return { title: ROLES[R].name, text: P.roles?.[R] || ROLES[R].desc, units, abil,
     logi: R === 'logistics' ? 'Versorgt das ganze Team.' : '+1 Versorgungs-Lkw, wenn niemand im Team Logistik spielt.' };
@@ -583,7 +593,7 @@ function setOwnerVisual(pt, team, P = PAIRINGS.modern) {
 function spawnArmy(g, p, S, sk) {
   const team = p.team, sp = p.spawn, P = pairingOf(S.era);
   const dir = team === 'UA' ? -1 : 1; // Richtung zur Kartenmitte (z)
-  let list = P.armies[p.role][team].map(([t, n]) => [t, n]);
+  let list = playerArmy(P.armies[p.role][team], p);
   if (!teamHasLogistics(g.players, team)) list.push([P.supply[team], 1]); // P2c: Team-Logistik-Fallback
   // Große Gefechte: etwas kleinere Startarmeen (Leistung, < 250 Einheiten)
   const cut = (S.mode >= 5 ? 2 : S.mode >= 4 ? 1 : 0) + Math.round((1 - S.startArmyMul) * 6);
@@ -772,6 +782,7 @@ function nextTypes(sk, p, n) {
 }
 // Kolonne rückt vom Kartenrand hinter dem Spawn ein
 function spawnColumn(g, p, types) {
+  types = types.map((t) => forPlayer(p, t));
   const team = p.team, sp = p.spawn, half = g.terrain.half;
   const sgn = team === 'UA' ? 1 : -1;
   let ex = sp.x, ez = sgn * (half - 6);
