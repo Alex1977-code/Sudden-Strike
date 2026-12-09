@@ -84,14 +84,14 @@ export default {
     g.later(35, () => g.say('Wendt', 'Zwischen den Bäumen liegen Wagen von Flüchtlingen. Schießt nicht ins Unterholz, wo Menschen sitzen könnten.', 6));
     // Beschuss des Kessels, Angriffe aus den Flanken, Versprengte stoßen dazu
     g.every(35, () => { if (g.ended || this.surrender) return false; g.combat.incomingShell(-40 + g.rng() * 280, -50 + g.rng() * 100, { name: 'Granate', dmg: 80, splash: 6, vs: { soft: 1, light: 0.8, heavy: 0.3, air: 0, struct: 0.3 } }, 'RU', 4, null, 1.2, null); }, 50);
-    g.later(160, () => { g.alert('⚠ Angriff aus dem Norden!', 4); wave(g, [[su.rifle, 8], [su.smg, 3], [su.lmg, 1]], 80, -265, [[60, -170], [40, -60], [30, 0]], { tags: ['w'] }); });
+    g.later(160, () => { g.alert('⚠ Angriff aus dem Norden!', 4); wave(g, [[su.rifle, 8], [su.smg, 3], [su.lmg, 1]], 80, -256, [[60, -170], [40, -60], [30, 0]], { tags: ['w'] }); });
     // Versprengte als Belohnung (V7-L5): stoßen zu, sobald die erste Linie des Rings aufgebrochen ist (spätestens nach 4–7 Minuten, je Schwierigkeit)
     this.stragglers = false;
-    const strag = () => { if (this.stragglers || g.ended) return; this.stragglers = true; reinforce(g, [[de.rifle, 8], [de.lmg, 1], [de.at, 2]], 268, 6, { heading: -Math.PI / 2, spacing: 3.2 }); g.say('Krause', 'Versprengte stoßen zu uns – müde Männer, viele ohne Waffen. Wir nehmen alle mit.', 5); };
+    const strag = () => { if (this.stragglers || g.ended) return; this.stragglers = true; reinforce(g, [[de.rifle, 8], [de.lmg, 1], [de.at, 2]], 252, 6, { heading: -Math.PI / 2, spacing: 3.2 }); g.say('Krause', 'Versprengte stoßen zu uns – müde Männer, viele ohne Waffen. Wir nehmen alle mit.', 5); };
     g.later(byDiff(g, { easy: 260, normal: 360, hard: 420 }), strag); // Leicht: wie bisher nach ~4 Minuten
-    reinforceOnObjective(g, { trigger: (gg) => gg.countTag('ring') <= 4, units: [], at: [268, 6], msg: 'Die erste Linie des Rings ist durchbrochen – Versprengte schließen auf.', onArrive: strag });
-    g.later(380, () => { g.alert('⚠ Angriff aus dem Süden!', 4); wave(g, [[su.rifle, 8], [su.smg, 3], ['ww2_t34_85', 1]], 60, 265, [[40, 170], [20, 80], [10, 0]], { tags: ['w'] }); });
-    g.later(520, () => { g.alert('⚠ Letzter Gegenstoß von der Ostseite!', 4); wave(g, [[su.rifle, 10], [su.smg, 3], [su.lmg, 2]], 268, -10, [[200, 4], [140, 4]], { tags: ['w'] }); });
+    reinforceOnObjective(g, { trigger: (gg) => gg.countTag('ring') <= 4, units: [], at: [252, 6], msg: 'Die erste Linie des Rings ist durchbrochen – Versprengte schließen auf.', onArrive: strag });
+    g.later(380, () => { g.alert('⚠ Angriff aus dem Süden!', 4); wave(g, [[su.rifle, 8], [su.smg, 3], ['ww2_t34_85', 1]], 60, 250, [[40, 170], [20, 80], [10, 0]], { tags: ['w'] }); });
+    g.later(520, () => { g.alert('⚠ Letzter Gegenstoß von der Ostseite!', 4); wave(g, [[su.rifle, 10], [su.smg, 3], [su.lmg, 2]], 250, -10, [[200, 4], [140, 4]], { tags: ['w'] }); });
   },
 
   update(g, dt) {

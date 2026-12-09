@@ -66,7 +66,7 @@ export default {
     // Ostdorf, Panzerminen auf der Landstraße, Beobachter am Brückenkopf lenkt die Artillerie, Reserve jenseits der Ourthe
     defend(g, { x: -62, z: -6, r: 28, units: [[us.rifle, 7], [us.lmg, 2], [us.at, 2]], garrison: 0.7 });
     defend(g, { x: -70, z: 18, r: 26, units: [[us.rifle, 6], [us.lmg, 1], [us.at, 1]], garrison: 0.7 });
-    defend(g, { x: 8, z: -14, r: 24, units: [[us.rifle, 5], [us.lmg, 2], [us.sniper, 1]], garrison: 0.4, tag: 'bk' });
+    defend(g, { x: 8, z: -14, r: 24, units: easy ? [[us.rifle, 6], [us.lmg, 2]] : [[us.rifle, 5], [us.lmg, 2], [us.sniper, 1]], garrison: 0.4, tag: 'bk' }); // V7-R2: Leicht ohne Scharfschützen am Brückenkopf (er hielt die Brückenmitte unter Dauerfeuer)
     fort(g, 'ww2_mgnest', 'RU', -6, -4, { heading: Math.PI / 2, tags: ['bk'] }); fort(g, 'ww2_foxhole', 'RU', 0, 12, {});
     lurk(g, { x: -14, z: 8, units: [['ww2_us_57mm', 1]], range: 46, face: [60, 4], tag: 'bk' });
     lurk(g, { x: -46, z: -14, units: [['ww2_m10', 1]], range: 46, face: [20, -2] });
@@ -93,8 +93,8 @@ export default {
     g.addObjective('saved', 'Steinbrücke vor der Sprengung retten (Pioniere an die Brückenmitte)', { optional: true });
     g.later(3, () => g.say('Lessing', 'Sprit sparen: Nicht auf der Stelle drehen, Umwege vermeiden. Den Lkw dicht an den Panzern halten – er ist unsere letzte Reserve.', 7));
     g.later(40, () => g.say('Scholz', 'Aus dem Nebel kommen sie nicht auf Sicht heran. Fahrt vorsichtig auf die Brücke zu – die Pak steht am Westende.', 6));
-    g.later(210, () => { g.alert('⚠ Gegner verstärkt das Dorf!', 4); wave(g, [[us.rifle, 7], [us.lmg, 1], [us.at, 2], ['ww2_m10', 1]], -250, -10, [[-130, -6], [-70, 0]], { tags: ['w'] }); });
-    g.later(280, () => { g.alert('⚠ Zweiter Gegenstoß über die Brücke!', 4); wave(g, [[us.rifle, 8], [us.lmg, 2], [us.at, 2], ['ww2_sherman', 2]], -250, 4, [[-130, 0], [-30, 0], [20, 0]], { tags: ['w'] }); });
+    g.later(210, () => { g.alert('⚠ Gegner verstärkt das Dorf!', 4); wave(g, isEasy(g) ? [[us.rifle, 5], [us.lmg, 1], [us.at, 1]] : [[us.rifle, 7], [us.lmg, 1], [us.at, 2], ['ww2_m10', 1]], -250, -10, [[-130, -6], [-70, 0]], { tags: ['w'] }); });
+    g.later(280, () => { g.alert('⚠ Zweiter Gegenstoß über die Brücke!', 4); wave(g, isEasy(g) ? [[us.rifle, 7], [us.lmg, 1], [us.at, 2]] : [[us.rifle, 8], [us.lmg, 2], [us.at, 2], ['ww2_sherman', 2]], -250, 4, [[-130, 0], [-30, 0], [20, 0]], { tags: ['w'] }); });
     g.later(CLEAR_AT - 20, () => g.say('Brink', 'Der Wind dreht. Der Nebel reißt auf – mir gefällt das nicht.', 4));
   },
 

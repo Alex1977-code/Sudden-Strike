@@ -2,7 +2,7 @@
 // Eigene Karte „angelehnt an Charkow“: Lopan (NW → SO) mit zwei Brücken, großer Platz im Westen, Bahnhof im Süden, Blockbebauung.
 import { bldg, road, rail, river, hill, forest, bridge, settlement, landmarksOf } from '../../maps/places/_kit.js';
 import { counterattack, reserve, minefield, wire, artilleryOnCluster, blowBridgeOnRetreat, bridgeDestroyed, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L5
-import { de, su, setText, mmss, alive, fort, wave, holdZone, reinforce, clearByEngineers, defend, lurk, isEasy } from './_h.js';
+import { de, su, setText, mmss, alive, fort, wave, holdZone, reinforce, clearByEngineers, defend, lurk, isEasy, near } from './_h.js';
 
 const SQ = [-120, 16], BR = [10, -6], ST = [64, 168];
 const T_END = 720, LIMIT = 1100;
@@ -74,10 +74,10 @@ export default {
     g.spawn('ww2_zis3', 'RU', BR[0] + 40, BR[1] + 14, { heading: -Math.PI / 2, ai: { mode: 'hold' }, tags: ['br'] });
     defend(g, { x: ST[0] - 6, z: ST[1] - 8, r: 30, units: [[su.rifle, 8], [su.lmg, 2], [su.smg, 2], [su.at, 2]], garrison: 0.7, tag: 'st' });
     g.spawn('ww2_t34_76', 'RU', ST[0] + 30, ST[1] - 6, { ai: { mode: 'guard', radius: 30 }, tags: ['st'] });
-    g.spawn('ww2_kv1', 'RU', ST[0] + 10, ST[1] + 20, { ai: { mode: 'guard', radius: 30 }, tags: ['st'] });
+    if (g.diff?.id !== 'normal') g.spawn('ww2_kv1', 'RU', ST[0] + 10, ST[1] + 20, { ai: { mode: 'guard', radius: 30 }, tags: ['st'] }); // V7-R2: Normal ohne KV-1 am Bahnhof (Leicht/Schwer wie bisher)
     g.spawnGroup([[su.rifle, 4], [su.mortar, 2]], 'RU', 50, 80, { spacing: 3.5, cols: 4, ai: { mode: 'guard', radius: 30 } });
     if (!easy) g.spawn(su.sniper, 'RU', SQ[0] + 34, SQ[1] - 36, { ai: { mode: 'hold' }, tags: ['beob'] });
-    if (!easy) artilleryOnCluster(g, { interval: 55, shells: 5, weapon: 'mortar', min: 5, spotter: 'beob', first: 70 });
+    if (!easy) artilleryOnCluster(g, { interval: byDiff(g, { easy: 55, normal: 75, hard: 55 }), shells: byDiff(g, { easy: 5, normal: 4, hard: 5 }), weapon: 'mortar', min: 5, spotter: 'beob', first: 70 }); // V7-R2: Normal etwas seltener
     if (!easy) minefield(g, { x: SQ[0] - 70, z: SQ[1] - 4, w: 26, h: 12, density: byDiff(g, { easy: 0.25, normal: 0.5, hard: 0.65 }), kind: 'mixed' }); // Prospekt vor dem Platz
     if (!easy) minefield(g, { x: -20, z: 104, w: 24, h: 10, density: byDiff(g, { easy: 0.2, normal: 0.4, hard: 0.55 }), kind: 'mixed' });           // Bahnhofstraße
     if (!easy) { wire(g, [[SQ[0] - 56, SQ[1] - 24], [SQ[0] - 56, SQ[1] - 6]]); wire(g, [[SQ[0] - 56, SQ[1] + 12], [SQ[0] - 56, SQ[1] + 30]]); }
@@ -102,7 +102,7 @@ export default {
     // Marschkompanie als Belohnung (V7-L5): erreicht die Front, sobald der Platz genommen ist (spätestens nach 4–7 Minuten, je Schwierigkeit)
     this.marsch = false;
     const marsch = () => { if (this.marsch || g.ended) return; this.marsch = true; reinforce(g, [[de.rifle, 8], [de.lmg, 1], [de.at, 1]], -262, 14, { heading: Math.PI / 2, spacing: 3.2 }); g.say('Ebner', 'Eine Marschkompanie ist eingetroffen. Es sind Männer, die kaum eine Woche an der Front sind.', 5); };
-    g.later(byDiff(g, { easy: 240, normal: 360, hard: 420 }), marsch); // Leicht: wie bisher nach 4 Minuten
+    g.later(byDiff(g, { easy: 240, normal: 300, hard: 420 }), marsch); // V7-R2: Normal 360 -> 300 s // Leicht: wie bisher nach 4 Minuten
     reinforceOnObjective(g, { trigger: { objective: 'sq' }, units: [], at: [-262, 14], delay: 15, msg: 'Der Platz ist genommen – die Marschkompanie wird nachgeführt.', onArrive: marsch });
   },
 
@@ -122,8 +122,11 @@ export default {
     if (g.objState('men') === 'open' && this.lost > 15) g.setObjective('men', 'failed');
     if (a && b && c) {
       const left = Math.max(0, T_END - t);
-      setText(g, 'hold', `Die drei Punkte halten – ${mmss(left)}`);
-      if (left <= 0) {
+      // V7-R2: Ab Normal zählt der Moment des Ablaufs: Die drei Punkte müssen dann tatsächlich besetzt sein (je >= 2 Mann) -
+      // ein bloßer Durchmarsch, der die Punkte nur kurz berührt, gewinnt nicht; Leicht behält den bisherigen Haltezustand.
+      const held = isEasy(g) || [[SQ, 30], [BR, 24], [ST, 30]].every(([p, r]) => near(g, 'UA', p[0], p[1], r).length >= 2);
+      setText(g, 'hold', left <= 0 && !held ? 'Die drei Punkte müssen besetzt sein, wenn die Zeit abläuft – zurückerobern und halten' : `Die drei Punkte halten – ${mmss(left)}`);
+      if (left <= 0 && held) {
         g.setObjective('hold', 'done');
         g.win('Charkow ist wieder in deutscher Hand – für kurze Zeit. Die Stadt ist weitgehend zerstört, ein großer Teil der Bewohner geflohen, verschleppt oder tot. Im selben Jahr geht sie endgültig verloren. Wer hier überlebt hat, trägt keine Siegesfreude davon, sondern den Geruch der Keller.');
         return;
