@@ -1,0 +1,1080 @@
+[
+ {
+  "id": "tut1",
+  "title": "Grundlagen",
+  "era": "modern",
+  "start": "10:00",
+  "speed": 0,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "tutorial",
+  "idx": 0
+ },
+ {
+  "id": "tut2",
+  "title": "Fahrzeuge und Unterstützung",
+  "era": "modern",
+  "start": "11:00",
+  "speed": 0,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "tutorial",
+  "idx": 1
+ },
+ {
+  "id": "tut3",
+  "title": "Gefechtsübung",
+  "era": "modern",
+  "start": "09:30",
+  "speed": 0,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "tutorial",
+  "idx": 2
+ },
+ {
+  "id": "m1",
+  "title": "Die Straße nach Kyjiw",
+  "era": "modern",
+  "start": "07:10",
+  "speed": 4,
+  "hasTime": true,
+  "nightF": [
+   0.01,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ukraine",
+  "idx": 0
+ },
+ {
+  "id": "m2",
+  "title": "Schwarm über Charkiw",
+  "era": "modern",
+  "start": "10:30",
+  "speed": 0,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ukraine",
+  "idx": 1
+ },
+ {
+  "id": "m3",
+  "title": "Nacht der Hyperschallraketen",
+  "era": "modern",
+  "start": null,
+  "speed": 0,
+  "hasTime": false,
+  "nightF": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "binoMul": [
+   0.98,
+   0.98,
+   0.98,
+   0.98
+  ],
+  "campaign": "ukraine",
+  "idx": 2
+ },
+ {
+  "id": "m4",
+  "title": "Durchbruch bei Saporischschja",
+  "era": "modern",
+  "start": "16:30",
+  "speed": 12,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0.24,
+   1
+  ],
+  "binoMul": [
+   1,
+   1,
+   0.99,
+   0.98
+  ],
+  "campaign": "ukraine",
+  "idx": 3
+ },
+ {
+  "id": "m5",
+  "title": "Die Krimbrücke",
+  "era": "modern",
+  "start": "02:30",
+  "speed": 10,
+  "hasTime": true,
+  "nightF": [
+   0.99,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   0.98,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ukraine",
+  "idx": 4
+ },
+ {
+  "id": "ua6_bachmut",
+  "title": "Die letzten Häuser",
+  "era": "modern",
+  "start": "17:40",
+  "speed": 8,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0.11,
+   1
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   0.98
+  ],
+  "campaign": "ukraine",
+  "idx": 5
+ },
+ {
+  "id": "ua7_krynky",
+  "title": "Brückenkopf Krynky",
+  "era": "modern",
+  "start": "02:20",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   1,
+   1,
+   1,
+   0.75
+  ],
+  "binoMul": [
+   0.98,
+   0.98,
+   0.98,
+   0.98
+  ],
+  "campaign": "ukraine",
+  "idx": 6
+ },
+ {
+  "id": "ua8_awdijiwka",
+  "title": "Der Korridor",
+  "era": "modern",
+  "start": "00:40",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "binoMul": [
+   0.98,
+   0.98,
+   0.98,
+   0.98
+  ],
+  "campaign": "ukraine",
+  "idx": 7
+ },
+ {
+  "id": "ua9_kursk",
+  "title": "Über die Grenze",
+  "era": "modern",
+  "start": "05:50",
+  "speed": 10,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ukraine",
+  "idx": 8
+ },
+ {
+  "id": "ua10_pokrowsk",
+  "title": "Die Straße",
+  "era": "modern",
+  "start": "06:40",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ukraine",
+  "idx": 9
+ },
+ {
+  "id": "ua11_dunkles_netz",
+  "title": "Dunkles Netz",
+  "era": "modern",
+  "start": "01:30",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   1,
+   0.99,
+   0.24,
+   0
+  ],
+  "binoMul": [
+   0.98,
+   0.98,
+   0.99,
+   1
+  ],
+  "campaign": "ukraine",
+  "idx": 10
+ },
+ {
+  "id": "ua12_kertsch",
+  "title": "Die Brücke von Kertsch",
+  "era": "modern",
+  "start": "03:10",
+  "speed": 8,
+  "hasTime": true,
+  "nightF": [
+   1,
+   1,
+   0.12,
+   0
+  ],
+  "binoMul": [
+   0.98,
+   0.98,
+   1,
+   1
+  ],
+  "campaign": "ukraine",
+  "idx": 11
+ },
+ {
+  "id": "af_isaf1",
+  "title": "Versorgungsfahrt",
+  "era": "afghan",
+  "start": "09:40",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "afghan-isaf",
+  "idx": 0
+ },
+ {
+  "id": "af_isaf2",
+  "title": "Der Brunnen",
+  "era": "afghan",
+  "start": "23:10",
+  "speed": 30,
+  "hasTime": true,
+  "nightF": [
+   1,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   0.93,
+   1,
+   1,
+   1
+  ],
+  "campaign": "afghan-isaf",
+  "idx": 1
+ },
+ {
+  "id": "af_isaf3",
+  "title": "Bergung",
+  "era": "afghan",
+  "start": "13:20",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "afghan-isaf",
+  "idx": 2
+ },
+ {
+  "id": "af_isaf4",
+  "title": "Die Brücke am Kunduz-Fluss",
+  "era": "afghan",
+  "start": "17:20",
+  "speed": 8,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0.93
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   0.93
+  ],
+  "campaign": "afghan-isaf",
+  "idx": 3
+ },
+ {
+  "id": "af_isaf5",
+  "title": "Abzug",
+  "era": "afghan",
+  "start": "06:10",
+  "speed": 8,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "afghan-isaf",
+  "idx": 4
+ },
+ {
+  "id": "af_sov1",
+  "title": "Salang",
+  "era": "afghan",
+  "start": "08:10",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "afghan-soviet",
+  "idx": 0
+ },
+ {
+  "id": "af_sov2",
+  "title": "Pandschir",
+  "era": "afghan",
+  "start": "10:30",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "afghan-soviet",
+  "idx": 1
+ },
+ {
+  "id": "af_sov3",
+  "title": "Nachschubroute",
+  "era": "afghan",
+  "start": "21:30",
+  "speed": 18,
+  "hasTime": true,
+  "nightF": [
+   1,
+   1,
+   1,
+   0
+  ],
+  "binoMul": [
+   0.93,
+   0.93,
+   0.93,
+   1
+  ],
+  "campaign": "afghan-soviet",
+  "idx": 2
+ },
+ {
+  "id": "af_sov4",
+  "title": "Höhe 3234",
+  "era": "afghan",
+  "start": "15:10",
+  "speed": 10,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0.01,
+   1,
+   1
+  ],
+  "binoMul": [
+   1,
+   1,
+   0.93,
+   0.93
+  ],
+  "campaign": "afghan-soviet",
+  "idx": 3
+ },
+ {
+  "id": "af_sov5",
+  "title": "Die Brücke von Termez",
+  "era": "afghan",
+  "start": "08:40",
+  "speed": 5,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "afghan-soviet",
+  "idx": 4
+ },
+ {
+  "id": "a1",
+  "title": "Dünkirchen – Der Kanal hält",
+  "era": "ww2",
+  "start": "12:00",
+  "speed": 4,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 0
+ },
+ {
+  "id": "a2",
+  "title": "El Alamein – Teufelsgärten",
+  "era": "ww2",
+  "start": "06:10",
+  "speed": 4,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 1
+ },
+ {
+  "id": "a3",
+  "title": "Pegasus Bridge – Coup de main",
+  "era": "ww2",
+  "start": "00:16",
+  "speed": 24,
+  "hasTime": true,
+  "nightF": [
+   1,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   0.93,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 2
+ },
+ {
+  "id": "a4",
+  "title": "Omaha – Der blutige Strand",
+  "era": "ww2",
+  "start": "07:00",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 3
+ },
+ {
+  "id": "a5",
+  "title": "Carentan – Häuserkampf im Bocage",
+  "era": "ww2",
+  "start": "07:00",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 4
+ },
+ {
+  "id": "b1",
+  "title": "Arnheim – Die Brücke",
+  "era": "ww2",
+  "start": "10:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 5
+ },
+ {
+  "id": "b2",
+  "title": "Hürtgenwald – Der Kall-Trail",
+  "era": "ww2",
+  "start": "08:10",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 6
+ },
+ {
+  "id": "b3",
+  "title": "Bastogne – Eingeschlossen",
+  "era": "ww2",
+  "start": "07:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 7
+ },
+ {
+  "id": "b4",
+  "title": "Remagen – Die Brücke steht",
+  "era": "ww2",
+  "start": "15:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-allies",
+  "idx": 8
+ },
+ {
+  "id": "b5",
+  "title": "Adlerhorst",
+  "era": "ww2",
+  "start": "23:10",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "binoMul": [
+   0.93,
+   0.93,
+   0.93,
+   0.93
+  ],
+  "campaign": "ww2-allies",
+  "idx": 9
+ },
+ {
+  "id": "sw1",
+  "title": "Festung Brest",
+  "era": "ww2",
+  "start": "03:50",
+  "speed": 5,
+  "hasTime": true,
+  "nightF": [
+   0.02,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 0
+ },
+ {
+  "id": "sw2",
+  "title": "Vor Moskau",
+  "era": "ww2",
+  "start": "09:10",
+  "speed": 2,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 1
+ },
+ {
+  "id": "sw3",
+  "title": "Stalingrad – das Eckhaus",
+  "era": "ww2",
+  "start": "07:20",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 2
+ },
+ {
+  "id": "sw4",
+  "title": "Operation Uranus",
+  "era": "ww2",
+  "start": "07:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 3
+ },
+ {
+  "id": "sw5",
+  "title": "Prochorowka",
+  "era": "ww2",
+  "start": "08:10",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 4
+ },
+ {
+  "id": "sw6",
+  "title": "Operation Bagration",
+  "era": "ww2",
+  "start": "04:20",
+  "speed": 4,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 5
+ },
+ {
+  "id": "sw7",
+  "title": "Seelower Höhen",
+  "era": "ww2",
+  "start": "03:20",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "binoMul": [
+   0.93,
+   0.93,
+   0.93,
+   0.93
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 6
+ },
+ {
+  "id": "sw8",
+  "title": "Berlin – Reichstag",
+  "era": "ww2",
+  "start": "17:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-soviet",
+  "idx": 7
+ },
+ {
+  "id": "c1",
+  "title": "Eben-Emael – Handstreich",
+  "era": "ww2",
+  "start": "04:25",
+  "speed": 6,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-axis",
+  "idx": 0
+ },
+ {
+  "id": "c2",
+  "title": "Kreta – Flugplatz Maleme",
+  "era": "ww2",
+  "start": "07:50",
+  "speed": 4,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-axis",
+  "idx": 1
+ },
+ {
+  "id": "c3",
+  "title": "Gazala – Die Box",
+  "era": "ww2",
+  "start": "11:00",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-axis",
+  "idx": 2
+ },
+ {
+  "id": "c4",
+  "title": "Charkow – Häuserkampf",
+  "era": "ww2",
+  "start": "08:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-axis",
+  "idx": 3
+ },
+ {
+  "id": "c5",
+  "title": "Ardennen – Brücke im Nebel",
+  "era": "ww2",
+  "start": "07:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-axis",
+  "idx": 4
+ },
+ {
+  "id": "c6",
+  "title": "Halbe – Ausbruch aus dem Kessel",
+  "era": "ww2",
+  "start": "04:30",
+  "speed": 3,
+  "hasTime": true,
+  "nightF": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "binoMul": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "campaign": "ww2-axis",
+  "idx": 5
+ }
+]

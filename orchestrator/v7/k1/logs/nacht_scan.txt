@@ -1,0 +1,16 @@
+NACHT {"id":"m3","title":"Nacht der Hyperschallraketen","era":"modern","start":null,"speed":0,"hasTime":false,"nightF":[1,1,1,1],"binoMul":[0.98,0.98,0.98,0.98],"campaign":"ukraine","idx":2}
+NACHT {"id":"m4","title":"Durchbruch bei Saporischschja","era":"modern","start":"16:30","speed":12,"hasTime":true,"nightF":[0,0,0.24,1],"binoMul":[1,1,0.99,0.98],"campaign":"ukraine","idx":3}
+NACHT {"id":"m5","title":"Die Krimbrücke","era":"modern","start":"02:30","speed":10,"hasTime":true,"nightF":[0.99,0,0,0],"binoMul":[0.98,1,1,1],"campaign":"ukraine","idx":4}
+NACHT {"id":"ua6_bachmut","title":"Die letzten Häuser","era":"modern","start":"17:40","speed":8,"hasTime":true,"nightF":[0,0,0.11,1],"binoMul":[1,1,1,0.98],"campaign":"ukraine","idx":5}
+NACHT {"id":"ua7_krynky","title":"Brückenkopf Krynky","era":"modern","start":"02:20","speed":6,"hasTime":true,"nightF":[1,1,1,0.75],"binoMul":[0.98,0.98,0.98,0.98],"campaign":"ukraine","idx":6}
+NACHT {"id":"ua8_awdijiwka","title":"Der Korridor","era":"modern","start":"00:40","speed":6,"hasTime":true,"nightF":[1,1,1,1],"binoMul":[0.98,0.98,0.98,0.98],"campaign":"ukraine","idx":7}
+NACHT {"id":"ua11_dunkles_netz","title":"Dunkles Netz","era":"modern","start":"01:30","speed":6,"hasTime":true,"nightF":[1,0.99,0.24,0],"binoMul":[0.98,0.98,0.99,1],"campaign":"ukraine","idx":10}
+NACHT {"id":"ua12_kertsch","title":"Die Brücke von Kertsch","era":"modern","start":"03:10","speed":8,"hasTime":true,"nightF":[1,1,0.12,0],"binoMul":[0.98,0.98,1,1],"campaign":"ukraine","idx":11}
+NACHT {"id":"af_isaf2","title":"Der Brunnen","era":"afghan","start":"23:10","speed":30,"hasTime":true,"nightF":[1,0,0,0],"binoMul":[0.93,1,1,1],"campaign":"afghan-isaf","idx":1}
+NACHT {"id":"af_isaf4","title":"Die Brücke am Kunduz-Fluss","era":"afghan","start":"17:20","speed":8,"hasTime":true,"nightF":[0,0,0,0.93],"binoMul":[1,1,1,0.93],"campaign":"afghan-isaf","idx":3}
+NACHT {"id":"af_sov3","title":"Nachschubroute","era":"afghan","start":"21:30","speed":18,"hasTime":true,"nightF":[1,1,1,0],"binoMul":[0.93,0.93,0.93,1],"campaign":"afghan-soviet","idx":2}
+NACHT {"id":"af_sov4","title":"Höhe 3234","era":"afghan","start":"15:10","speed":10,"hasTime":true,"nightF":[0,0.01,1,1],"binoMul":[1,1,0.93,0.93],"campaign":"afghan-soviet","idx":3}
+NACHT {"id":"a3","title":"Pegasus Bridge – Coup de main","era":"ww2","start":"00:16","speed":24,"hasTime":true,"nightF":[1,0,0,0],"binoMul":[0.93,1,1,1],"campaign":"ww2-allies","idx":2}
+NACHT {"id":"b5","title":"Adlerhorst","era":"ww2","start":"23:10","speed":3,"hasTime":true,"nightF":[1,1,1,1],"binoMul":[0.93,0.93,0.93,0.93],"campaign":"ww2-allies","idx":9}
+NACHT {"id":"sw7","title":"Seelower Höhen","era":"ww2","start":"03:20","speed":3,"hasTime":true,"nightF":[1,1,1,1],"binoMul":[0.93,0.93,0.93,0.93],"campaign":"ww2-soviet","idx":6}
+MISSIONEN 49 NACHT 15

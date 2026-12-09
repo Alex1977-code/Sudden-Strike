@@ -1,0 +1,14 @@
+== ww2-allies:1 pb_alamein_r3.cjs easy seed 4243
+   win 389 Der Durchbruch ist gelungen. Die Achsenlinie ist auf | t 391 | loss 61% (27/44) | nan 0 | break:done flak:done sappers:failed | errs 0
+    KILLERS {"pak40":4,"de_mg42":2,"de_rifle":12,"artillery":2,"pz4":5} APmines left 0 known 0
+== ww2-allies:2 pb_pegasus.cjs easy seed 4242
+   win 720 Beide Brücken sind intakt in britischer Hand. Der We | t 722 | loss None | nan 0 | canal:done orne:done hold:done tank:done men:done | errs 0
+== ww2-allies:6 autoplayer easy seed 4242
+RUN {"m":"ww2-allies:6","diff":"easy","mode":"uni","seed":4242,"res":"win","why":"Kommerscheidt ist gehalten. Der Preis im Hürtgenwald war hoch – aber der Weg über die Kall","t":483,"own":61,"lost":28,"kills":52,"obj":"2/2","objF":0,"opt":"1/2","objs":"bunk:d town:d mines:f burst:d","nan":0,"hash":"a0a37a87","cmds":2759,"wall":6647,"stepMs":2.225,"apMs":2.202,"apMax":91.2,"hinted":false,"lossP
+== ww2-axis:0 pb_emael3.cjs easy seed 4242
+   win 687 Das Fort ist gefallen. Nach wenigen Stunden hat der  | t 689 | loss None | nan 0 | cas:done hold:done all:open men:open brk:open | errs 0
+   kp 29:i-6,14Panze 56:E-54,-70Panze 66:E-54,-72Falls 85:E38,-5140-mm 88:E44,-5040-mm 108:i97,-59Kasem 129:i93,-46Kasem 136:i89,-59Kasem 154:E94,-56Kasem 182:i101,43Kasem 220:E53,-76Rifle 220:i51,-74Rifle 220:i50,-74Rifle 222:E40,-88Falls 223:E52,-94Kasem 257:E38,-93Kasem 259:E38,-92Kasem 261:i50,-102Kasem 263:i50,-102Kasem 273:E40,-89Kasem 297:E37,-86Kasem 312:i42,-88Kasem 322:i36,-85Kasem 507:i2,-137Kasem 528:i3,-140Kasem 543:i2,-139Kasem 643:i-140,24Rifle 643:i-143,22Rifle 644:i-141,24Rifle 652:i-138,6Rifle 687:i-118,-27Rifle 689:i-116,-25Rifle
+== ww2-axis:2 pb_gazala.cjs easy seed 4242
+   win 157 Die Box ist gefallen. Gefangene, Verwundete, ausgebr | t 160 | loss None | nan 0 | box:done lanes:done tross:done pak:done | errs 0
+   kp 84:Pionier@-46,5 88:Pionier@-48,12 88:Pionier@-47,6 89:Pionier@-48,15 97:Offizier@-46,3 97:Sd.Kfz. 251 Halbkette@-53,18 103:Sd.Kfz. 251 Halbkette@-54,11 110:MP-40-Schütze@-65,-7 112:Schütze (K98)@-64,-7 112:Schütze (K98)@-65,-5 116:Bergepanther@-80,-8 121:Schütze (K98)@-66,27 148:MG-42-Trupp@-103,23 152:Sanitäter@-113,12
+DONE

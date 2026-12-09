@@ -306,7 +306,7 @@ export class Tactics {
     const g = this.g, fx = g.effects;
     if (!g.active) return;
     const y = g.terrain.surface(x, z), r = w.splash || 5, launcher = isLauncher(w);
-    const src = s && s.side ? s : { pos: new THREE.Vector3(x, y, z), alive: false, side, owner };
+    const src = s && s.side ? s : { pos: new THREE.Vector3(x, y, z), alive: false, side, owner, type: { key: w.kind || 'grenade', name: w.name || 'Granate', source: true } }; // K1: Typ für Verlustprotokolle
     if (!src.pos) src.pos = new THREE.Vector3(x, y, z);
     const house = target?.type?.key === 'house' && target.alive ? target : null;
     if (w.incendiary) { fx.explosion(x, y + 0.3, z, 0.45, { crater: false }); fx.firePool(x, y + 0.1, z, 9); }

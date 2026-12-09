@@ -74,6 +74,9 @@ export function daypartName(hours, elev) {
 
 // Setup-Hilfe (Gefecht): Auswahl → time/weather-Definitionen. Zufall deterministisch aus dem Seed (Host/Client gleich).
 export const SK_WEATHER = { random: 'Zufall', clear: 'Klar', rain: 'Regen', snow: 'Schnee', fog: 'Nebel', rasputiza: 'Rasputiza' };
+// K1: Fernglas nachts – Reichweite × (1 − BINO_NIGHT·nightRed), nightRed ≤ 0,3. 0,25 → volle Nacht 92,5 % der Tagesreichweite.
+// Angestrebt waren 50–60 % (1,5); mehr als 0,25 hält der Adlerhorst-Nachweis (A1-Playbook) nicht, siehe docs/v7_k1_kernfehler.md.
+export const BINO_NIGHT = 0.25;
 export const SK_DAYTIME = { day: 'Tag', morning: 'Morgen', evening: 'Abend', night: 'Nacht', cycle: 'Wechsel' };
 export function skirmishWeatherDef(choice, seed, season) {
   let c = SK_WEATHER[choice] ? choice : 'clear';
@@ -486,6 +489,21 @@ export class Weather {
     }
     if (o.type.air && this.airFactor > 1) m *= 1 / (1 + 0.12 * (this.airFactor - 1));
     return m;
+  }
+  // K1: Fernglas (type.observer) nachts. Bisher galt die Nachtminderung nur für die Grundsicht; das Glas reichte nachts so weit wie
+  // am Tag. Jetzt Reichweite × (1 − BINO_NIGHT·nightRed); mit Nachtsicht (moderne Infanterie, Luft) ein Drittel davon. Leuchtrakete am
+  // Beobachter oder am Ziel (x, z) hebt die Minderung auf. Rein aus Spielzustand (Uhrzeit, Leuchtraketen) – deterministisch.
+  binoMul(o, x, z) {
+    if (this.nightRed <= 0.005) return 1;
+    const t = o.type, nv = t.air || (t.infantry && (!t.era || t.era === 'modern'));
+    if (this.flares.length) {
+      for (const f of this.flares) {
+        const r2 = f.r * f.r;
+        if ((o.pos.x - f.x) ** 2 + (o.pos.z - f.z) ** 2 < r2) return 1;
+        if (x !== undefined && (x - f.x) ** 2 + (z - f.z) ** 2 < r2) return 1;
+      }
+    }
+    return 1 - BINO_NIGHT * (nv ? this.nightRed / 3 : this.nightRed);
   }
   moveMul(u) {
     const t = u.type;

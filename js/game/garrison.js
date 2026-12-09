@@ -14,6 +14,11 @@ export const GAR = {
 // Denkmäler/Anlagen ohne begehbares Inneres (V3-LM): nicht besetzbar
 export const NO_GARRISON = new Set(['siegessaeule', 'obelisk', 'mig17_monument', 'barmaley_fountain', 'factory_chimney', 'chimney_modern', 'cooling_tower', 'water_tanks', 'water_tower', 'headframe', 'panzerkuppel', 'avalanche_gallery', 'tunnel_portal', 'salang_portal', 'brandenburger_tor', 'brandenburger_tor_s']);
 export const canGarrison = (h) => !NO_GARRISON.has(h?.houseDef?.kind || h?.houseKind || '');
+// K1: Schutzobjekte (Häftlingsbaracke, Lazarett …) und Zivilgebäude wählt keine Gegner-KI als Stellung: Kennzeichen am Kartenobjekt
+// (Feature protect/civil → houseDef) oder Tag 'protect'/'civil' am Haus, oder Zivilisten darin (type.civilian bzw. Tag 'civil').
+// Spielerbefehle bleiben unberührt (der Spieler entscheidet selbst).
+export const shelteredHouse = (h) => !!(h && (h.houseDef?.protect || h.houseDef?.civil || h.tags?.has('protect') || h.tags?.has('civil')
+  || h.occupants?.some((o) => o.alive && (o.type.civilian || o.tags?.has('civil')))));
 export const houseCap = (h) => Math.max(4, Math.min(12, Math.round(h.w * h.d * h.floors / 14) + 2));
 export const floorsOf = (house) => house.houseDef?.floors || 1;
 // Ist die Feindbesatzung eines Hauses für `team` aufgeklärt? (feuert gerade / wurde am Haus entdeckt) – MP-T7

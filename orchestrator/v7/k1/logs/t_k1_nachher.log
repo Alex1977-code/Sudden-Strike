@@ -1,0 +1,10 @@
+PASS M_bekannte_schuetzenminen_nicht_ausgeloest {"ausloeseradius":4.5,"laeufe":[{"lat":0,"infAusgeloest":0,"infMinAbstand":6,"angekommen":4,"fzAusgeloest":0,"fzMinAbstand":6.1},{"lat":2.5,"infAusgeloest":0,"infMinAbstand":6.3,"angekommen":4,"fzAusgeloest":0,"fzMinAbstand":7.3},{"lat":4.5,"infAusgeloest":0,"infMinAbstand":6.8,"angekommen":4,"fzAusgeloest":0,"fzMinAbstand":7.5}]}
+PASS A_verlassenes_geraet_zaehlt_nicht {"vorher":1,"verlassen":0,"countTag":0,"kiBesetztWieder":1,"kiSeite":"RU","tagsZurueck":true,"spielerUebernimmt_gegnerZaehler":0,"alleMitTag":0,"seite":"UA","gefechtKampfeinheiten":false}
+PASS G_schutzhaus_keine_garnison {"normalesHaus":{"chosen":true,"inside":true,"anderesHaus":null},"schutzKennzeichen":{"chosen":false,"inside":false,"anderesHaus":"haus#2"},"zivilhaus":{"chosen":false,"inside":false,"anderesHaus":"haus#2"},"tagProtect":{"chosen":false,"inside":false,"anderesHaus":"haus#2"},"zivilistDarin":{"chosen":false,"inside":false,"anderesHaus":"haus#2"},"art":"generisch"}
+PASS B_fernglas_nachts_vermindert {"fernglasAn":true,"BINO_NIGHT":0.25,"tag":80,"nacht":74,"erwartet":74,"anteil":0.9,"nachtSichtOhneGlas":16.8,"leuchtraketeBeimBeobachter":80,"leuchtraketeAmZiel":80}
+PASS K_killquellen_mit_typ {"schuetzenmine":"mine_ap|Schützenmine","panzermine":"mine_at|Panzermine","artillerie":"artillery|Artillerie"}
+PASS C_ladung_keine_eigenen_toten {"ww2_de_engineer":{"ladungen":7,"bunkerSchaden":5417,"eigeneTote":0,"eigenerSchaden":0,"minAbstand":7.7},"ww2_uk_engineer":{"ladungen":8,"bunkerSchaden":5057,"eigeneTote":0,"eigenerSchaden":0,"minAbstand":7.7},"wurf_geballte":{"eigenerSchaden":[0,0,0],"tote":0,"splash":4.5,"vsSoft":0}}
+SUMMARY 6/6
+RESULT {"M_bekannte_schuetzenminen_nicht_ausgeloest":true,"A_verlassenes_geraet_zaehlt_nicht":true,"G_schutzhaus_keine_garnison":true,"B_fernglas_nachts_vermindert":true,"K_killquellen_mit_typ":true,"C_ladung_keine_eigenen_toten":true}
+ERRORS 0
+WARNINGS 0

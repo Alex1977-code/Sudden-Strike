@@ -23,6 +23,7 @@
 import { Effects } from '../engine/effects.js';
 import { SIM_RNG } from '../engine/util.js';
 import { UNIT_TYPES } from './unitTypes.js';
+import { restTags, wakeTags } from './logistics.js'; // K1: Tags verlassenen Geräts
 
 const NATIVE = Math.random;
 const Q = 240;          // dt-Raster (1/240 s)
@@ -400,14 +401,14 @@ export class SimRecorder {
       if (!u.alive || !u.type.vehicle) continue;
       const w = wantAb.get(u.id);
       if (w && !u.abandoned) {
-        u.abandoned = true; u.prevSide = w[1]; u.prevOwner = w[2]; u.side = 'N'; u.owner = null; u.ai = null; u.crew = 0;
+        u.abandoned = true; u.prevSide = w[1]; u.prevOwner = w[2]; u.side = 'N'; u.owner = null; u.ai = null; u.crew = 0; restTags(g, u, w[2]); // K1
         u.order = null; u.path = null; u.moving = false; u.job = null; u.seenBy = { UA: true, RU: true }; if (u.root) u.root.visible = true;
         u.holdFire = false; if (u.ring) u.ring.visible = false; if (g.selected?.includes(u)) g.select(g.selected.filter((q) => q !== u)); // V6-E: wie logistics.bailOut
         for (const ws of u.weapons) ws.target = null;
         rep.abandoned = (rep.abandoned || 0) + 1;
       } else if (!w && u.abandoned) {
         const r = s.u.find((q) => q[0] === u.id);
-        if (r && r[2] !== 'N') { u.abandoned = false; u.side = r[2]; u.owner = r[3]; u.crew = 1; u.seenBy = { UA: u.side === 'UA', RU: u.side === 'RU' }; if (u.ring && g.ringMatFor) u.ring.material = g.ringMatFor(u); rep.abandoned = (rep.abandoned || 0) + 1; } // V6-E: Ringfarbe der neuen Seite
+        if (r && r[2] !== 'N') { wakeTags(u, r[2]); u.abandoned = false; u.side = r[2]; u.owner = r[3]; u.crew = 1; u.seenBy = { UA: u.side === 'UA', RU: u.side === 'RU' }; if (u.ring && g.ringMatFor) u.ring.material = g.ringMatFor(u); rep.abandoned = (rep.abandoned || 0) + 1; } // V6-E: Ringfarbe der neuen Seite
       }
     }
     if (!T) return;

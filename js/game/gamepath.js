@@ -70,16 +70,23 @@ export class GamePathfinder extends Pathfinder {
 // Je Team ein Uint8-Raster terrain.gMine[team] (erst angelegt, wenn es solche Minen gibt; kein Abstandsfeld, keine Kopie des Rasters):
 //   0 frei · 1 für Fahrzeuge gesperrt (Zellmitte näher als Auslöseradius + 3,5 m bei Panzerminen: geglättete Wegstücke schneiden
 //   Zellen bis 1,4 m neben der Mitte, dazu Lenkabweichung und Gedränge – früher hielten Sperre + Abstandsfeld Fahrzeuge ähnlich weit
-//   weg; bei Schützenminen, die Fahrzeugen nur ein Viertel schaden, + 1 m) · 2 für alle gesperrt (Zellmitte ≤ max(2, 0,8·Radius),
-//   wie die frühere Sperre). Ein Team kennt ein Minenfeld, wenn es seins ist oder seenBy[team] gilt (Aufklärung durch Pioniere/Aufklärer
-//   in logistics.detectMines, Auslösung in logistics.mineTick, Missionsskript). Unentdeckte gegnerische Minen werden also durchfahren
-//   und lösen aus; danach meidet das Opfer-Team das Feld (Einheiten mit Weg hindurch planen neu, game.onObstacleAdded mit team).
+//   weg; bei Schützenminen, die Fahrzeugen nur ein Viertel schaden, + 1 m) · 2 für alle gesperrt (Panzerminen: Zellmitte ≤ max(2,
+//   0,8·Radius) wie die frühere Sperre; Schützenminen und Felder ohne Art: Auslöseradius + MINE_INF_PAD, K1).
+//   Ein Team kennt ein Minenfeld, wenn es seins ist oder seenBy[team] gilt (Aufklärung durch Pioniere/Aufklärer in logistics.detectMines,
+//   Auslösung in logistics.mineTick, Missionsskript). Unentdeckte gegnerische Minen werden also durchfahren und lösen aus;
+//   danach meidet das Opfer-Team das Feld (Einheiten mit Weg hindurch planen neu, game.onObstacleAdded mit team).
 // sync() läuft in jedem Simulationsschritt (game.stepSim, deterministisch aus dem Spielzustand); geändert wird nur bei Wechseln.
 const MINE_TEAMS = ['UA', 'RU'];
 const CELL = 2; // Rasterweite (terrain.js CELL)
+// K1: Auslöseradius 0,9·Radius (logistics.mineTick). Felder, die Infanterie auslösen (Schützenminen, Minenfelder ohne Art), sperren
+//   Infanterie bis Auslöseradius + MINE_INF_PAD (vorher 0,8·Radius = 4 m < 4,5 m Auslöseradius: bekannte Felder wurden gestreift).
+//   Der Rand deckt wie bei Fahrzeugen das Schneiden geglätteter Wegstücke (bis 1,4 m neben der Zellmitte) und Ausweichen im Trupp ab.
+//   Panzerminen lösen bei Infanterie nicht aus: dort bleibt die alte Sperre max(2, 0,8·Radius).
+export const MINE_INF_PAD = 2;
 const mineRadii = (m) => {
-  const ri = Math.max(2, m.radius * 0.8), ap = (m.type.build?.mineKind || m.type.mineKind) === 'ap';
-  return [ri, Math.max(ri, m.radius * 0.9 + (ap ? 1 : 3.5))];
+  const mk = m.type.build?.mineKind || m.type.mineKind, trig = m.radius * 0.9;
+  const ri = mk === 'at' ? Math.max(2, m.radius * 0.8) : Math.max(2, trig + MINE_INF_PAD);
+  return [ri, Math.max(ri, trig + (mk === 'ap' ? 1 : 3.5))];
 };
 export class MineNav {
   constructor(g) { this.g = g; this.list = []; }

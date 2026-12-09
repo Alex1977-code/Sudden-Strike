@@ -79,6 +79,19 @@ import { setTextureQuality } from '../engine/textures.js'; // V4-BLD: Auflösung
 import { TelegraphLines } from './poles.js'; // V5-OBJ
 import { setFortTerrain, setFortWeather } from './fortworks.js'; // V5-T7b
 
+// K1: Typangabe für Splash-Verursacher ohne Einheit (Verlustprotokolle zeigten „?“): Artillerie/Mörser (kind 'artillery' oder
+// Missions-Granaten KIT_SHELLS ohne kind) als „Artillerie“, sonst Waffenart/-name. Je Waffe einmal erzeugt, nie verändert.
+const BLAST_T = new WeakMap(), BOOM_T = { key: 'blast', name: 'Explosion', source: true };
+function blastSrcType(w) {
+  if (!w) return BOOM_T;
+  let t = BLAST_T.get(w);
+  if (!t) {
+    const art = w.kind === 'artillery' || (!w.kind && w.splash);
+    t = art ? { key: 'artillery', name: 'Artillerie', weapon: w.name || null, source: true } : { key: w.kind || 'blast', name: w.name || 'Explosion', source: true };
+    BLAST_T.set(w, t);
+  }
+  return t;
+}
 export const TEAMS = ['UA', 'RU'];
 export const otherTeam = (t) => (t === 'UA' ? 'RU' : t === 'RU' ? 'UA' : null);
 const DEFAULT_PLAYERS = [
@@ -458,9 +471,11 @@ export class Game {
     u.fireUntil = this.time + dur;
     this.effects.addEmitter(buildingFxPoint(u.root, (u.damageStage || 0) >= 2 ? 'roof' : 'win'), 0, dur, intensity);
   }
-  splashDamage(x, z, r, dmg, w, side, exclude, hitAll = false, owner = null) {
+  // srcType (K1): Typangabe des Verursachers für Verlustprotokolle (sonst aus der Waffe: Artillerie/Granate …)
+  splashDamage(x, z, r, dmg, w, side, exclude, hitAll = false, owner = null, srcType = null) {
     this.tac?.onBlast(x, z, r, dmg, side, hitAll);
     this.mapobj?.onBlast(x, z, r, dmg, w); // V3-M2: Brücken unter Beschuss
+    let src = null;
     for (const u of [...this.units]) {
       if (!u.alive || u === exclude) continue;
       if (u.garrison) continue; // V3-R: Insassen nur über das Haus (Garrison.onHouseHit), nicht alle auf einem Punkt
@@ -471,7 +486,8 @@ export class Game {
       const k = 1 - Math.max(0, d) / r;
       let mul = 1;
       if (u.side === side) mul = 0.5; // Eigenbeschuss (Artillerie) abgeschwächt
-      this.applyDamage(u, dmg * k * mul, w, { pos: new THREE.Vector3(x, 0, z), alive: false, side, owner }, { topAttack: true });
+      src ||= { pos: new THREE.Vector3(x, 0, z), alive: false, side, owner, type: srcType || blastSrcType(w) };
+      this.applyDamage(u, dmg * k * mul, w, src, { topAttack: true });
     }
   }
   // Neues Hindernis (Wrack): Einheiten, deren Weg hindurchführt, planen neu
@@ -816,15 +832,17 @@ export class Game {
     if (this.weather && !this.weather.idle) s *= this.weather.sightMul(o); // V3-W: Regen/Schnee/Nebel/Nacht
     return s;
   }
+  // K1: Fernglasreichweite (Nacht mindert, Leuchtrakete am Beobachter bzw. am Ziel hebt auf; weather.binoMul)
+  binoRange(o, tgt) { const r = o.type.observer.range; return this.weather && !this.weather.idle ? r * this.weather.binoMul(o, tgt?.pos.x, tgt?.pos.z) : r; }
   // Sektor-Sichtradien (Nebeltextur) je Beobachter, gecacht
   _observerSectors(o) {
     const N = 24, now = this.time;
-    const sight = this.sightOf(o), bino = o.bino?.on ? o.type.observer.range : 0;
+    const sight = this.sightOf(o), bino = o.bino?.on ? this.binoRange(o) : 0;
     const key = (bino ? 1 : 0) + (o.garrison ? 2 : 0) + (bino ? Math.round(o.bino.yaw * 10) * 4 : 0);
     let c = o._sec;
-    if (c && c.key === key && c.sight === sight && now - c.t < 1.5 + (o.id % 5) * 0.12 && Math.abs(c.x - o.pos.x) < 1.5 && Math.abs(c.z - o.pos.z) < 1.5) return c;
+    if (c && c.key === key && c.sight === sight && c.bino === bino && now - c.t < 1.5 + (o.id % 5) * 0.12 && Math.abs(c.x - o.pos.x) < 1.5 && Math.abs(c.z - o.pos.z) < 1.5) return c;
     if (!c) c = o._sec = { r: new Float32Array(N), n: N };
-    c.key = key; c.sight = sight; c.t = now; c.x = o.pos.x; c.z = o.pos.z;
+    c.key = key; c.sight = sight; c.bino = bino; c.t = now; c.x = o.pos.x; c.z = o.pos.z;
     c.rMax = Math.max(sight, bino);
     const cone = o.type.observer?.cone || 0, yaw = o.bino?.yaw || 0;
     const fn = bino ? (a) => { let d = Math.abs(((a - yaw) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); return d < cone / 2 ? bino : sight; } : null;
@@ -897,7 +915,7 @@ export class Game {
         range *= kk; // V7-T: Aufklärer/Fernglas entdecken Getarntes etwas weiter
         if (o.bino?.on && !air) {
           let a = Math.abs(((Math.atan2(dx, dz) - o.bino.yaw) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
-          if (a < o.type.observer.cone / 2) range = Math.max(range, o.type.observer.range * kk);
+          if (a < o.type.observer.cone / 2) range = Math.max(range, this.binoRange(o, u) * kk); // K1: nachts gemindert
         }
         if (d2 >= range * range) return false;
         if (air || o.type.air) return true; // Luftaufklärung sieht von oben über alles
@@ -1191,7 +1209,7 @@ export class Game {
         this.scene.add(m);
       }
       m.visible = true;
-      const R = u.type.observer.range * (u.bino.on ? 1 : 0.35 + 0.65 * Math.min(1, u.bino.t / u.type.observer.delay) * 0.5);
+      const R = this.binoRange(u) * (u.bino.on ? 1 : 0.35 + 0.65 * Math.min(1, u.bino.t / u.type.observer.delay) * 0.5);
       m.scale.set(R, 1, R);
       m.position.set(u.pos.x, u.pos.y + 0.7, u.pos.z);
       m.rotation.y = u.bino.yaw;

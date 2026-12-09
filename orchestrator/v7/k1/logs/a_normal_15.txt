@@ -1,0 +1,10 @@
+== ww2-allies:9 pb_adlerhorst_a1.cjs normal seed 4242
+   open | 9% (2/22) | ofa:open docs:open stand:open free:open escape:open quiet:open safe:open | {'team': 19, 'pris': 14, 'alarm': False, 'eng': 10} | errs 0 | nan 0
+    KILLERS {"flak37":1,"de_rifle":1} | FEIND-VERLUSTE {"uk_sniper":7,"uk_bren":2,"uk_rifle":3}
+== ww2-allies:9 pb_adlerhorst_a1.cjs normal seed 4243
+   lose 577 Der Kommandotrupp ist aufgerieb | 95% (21/22) | ofa:open docs:open stand:open free:open escape:open quiet:failed safe:open | {'team': 0, 'pris': 14, 'alarm': True, 'eng': 3} | errs 0 | nan 0
+    KILLERS {"de_rifle":13,"de_mg42":2,"flak37":6} | FEIND-VERLUSTE {"uk_sniper":5,"uk_bren":9,"uk_rifle":8,"uk_sten":2}
+== ww2-allies:9 pb_adlerhorst_a1.cjs normal seed 4244
+   open | 0% (0/22) | ofa:open docs:open stand:open free:open escape:open quiet:open safe:open | {'team': 21, 'pris': 14, 'alarm': False, 'eng': 0} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":9,"uk_bren":1}
+DONE

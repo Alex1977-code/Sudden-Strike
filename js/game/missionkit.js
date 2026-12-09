@@ -34,7 +34,7 @@
 //     Alle Bausteine laufen nur auf dem Host (Online-Clients simulieren nicht) und nutzen nur den Sim-Zufall.
 import { srandom, srand, clamp } from '../engine/util.js';
 import { UNIT_TYPES } from './unitTypes.js';
-import { houseCap, canGarrison } from './garrison.js';
+import { houseCap, canGarrison, shelteredHouse } from './garrison.js';
 
 // ---------------------------------------------------------------- Schwierigkeit
 const HARD = { tick: 1.0, auto: true, cover: true, garrison: 1, hold: 'fort', leash: 26, retreatMode: 'fight', relocate: true, ambushK: 0.6, camo: true, retreatAt: 0.3, counter: 3, counterDelay: 30, counterMax: 10, counterR: 220, arty: true, artyMin: 3, escort: true, vehWithdraw: 0.35, bridgeFire: true, dig: true, prep: true, offmapK: 0.8, react: 0.5, support: true, supportR: 140, bound: true, mortar: { first: 50, cd: 55, shells: 5, min: 4 } };
@@ -221,7 +221,7 @@ export class MissionAI {
     if (!own) return false;
     let best = null, bd = R * R;
     for (const h of this._houseList()) {
-      if (!h.alive || h.hp < h.maxHp * 0.45 || !canGarrison(h)) continue;
+      if (!h.alive || h.hp < h.maxHp * 0.45 || !canGarrison(h) || shelteredHouse(h)) continue; // K1: keine Schutz-/Zivilhäuser
       const d = d2(h.pos.x, h.pos.z, u.pos.x, u.pos.z);
       if (d > bd) continue;
       if (h.occupants?.length && h.garrisonSide !== u.side) continue;

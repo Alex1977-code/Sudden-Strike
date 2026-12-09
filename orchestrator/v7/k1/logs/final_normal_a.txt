@@ -1,0 +1,10 @@
+== ww2-allies:9 pb_adlerhorst_a1.cjs normal seed 4242
+   win 1156 Das Kommandounternehmen ist gel | 5% (1/22) | ofa:done docs:done stand:done free:done escape:done quiet:done safe:done | {'team': 20, 'pris': 14, 'alarm': False, 'eng': 18} | errs 0 | nan 0
+    KILLERS {"de_rifle":1} | FEIND-VERLUSTE {"uk_sniper":16,"uk_bren":3,"uk_rifle":2,"uk_sten":1}
+== ww2-allies:9 pb_adlerhorst_a1.cjs normal seed 4243
+   win 1000 Das Kommandounternehmen ist gel | 0% (0/22) | ofa:done docs:done stand:done free:done escape:done quiet:done safe:done | {'team': 21, 'pris': 14, 'alarm': False, 'eng': 18} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":14,"uk_rifle":3,"uk_bren":4,"uk_sten":1}
+== ww2-allies:9 pb_adlerhorst_a1.cjs normal seed 4244
+   lose 614 Der Kommandotrupp ist aufgerieb | 95% (21/22) | ofa:open docs:open stand:open free:open escape:open quiet:failed safe:open | {'team': 0, 'pris': 14, 'alarm': True, 'eng': 6} | errs 0 | nan 0
+    KILLERS {"de_rifle":16,"de_mp40":3,"de_mg42":2} | FEIND-VERLUSTE {"uk_sniper":6,"uk_bren":5,"uk_rifle":4,"uk_engineer":4,"uk_sten":3}
+DONE

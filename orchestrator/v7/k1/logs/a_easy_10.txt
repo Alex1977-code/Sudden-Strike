@@ -1,0 +1,10 @@
+== ww2-allies:9 pb_adlerhorst_a1.cjs easy seed 4242
+   open | 0% (0/30) | ofa:open docs:open stand:open free:open escape:open quiet:open safe:open | {'team': 29, 'pris': 14, 'alarm': False, 'eng': 0} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":6,"uk_rifle":1}
+== ww2-allies:9 pb_adlerhorst_a1.cjs easy seed 4243
+   open | 0% (0/30) | ofa:open docs:open stand:open free:open escape:open quiet:open safe:open | {'team': 29, 'pris': 14, 'alarm': False, 'eng': 0} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":5,"uk_rifle":1,"uk_bren":1}
+== ww2-allies:9 pb_adlerhorst_a1.cjs easy seed 4244
+   open | 0% (0/30) | ofa:open docs:open stand:open free:open escape:open quiet:open safe:open | {'team': 29, 'pris': 14, 'alarm': False, 'eng': 0} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":5,"uk_rifle":1,"uk_bren":1}
+DONE

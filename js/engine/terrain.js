@@ -716,7 +716,7 @@ export class Terrain {
       }
     }
     // explizite Gebäude
-    for (const f of this.features) if (f.type === 'house') this.objects.houses.push({ x: f.x, z: f.z, rot: f.rot || 0, w: f.w || 7, d: f.d || 6, floors: f.floors || 1, style: f.style ?? 0, kind: f.kind, modern: f.modern, snow: f.snow, lit: f.lit, name: f.name });
+    for (const f of this.features) if (f.type === 'house') this.objects.houses.push({ x: f.x, z: f.z, rot: f.rot || 0, w: f.w || 7, d: f.d || 6, floors: f.floors || 1, style: f.style ?? 0, kind: f.kind, modern: f.modern, snow: f.snow, lit: f.lit, name: f.name, ...(f.protect ? { protect: true } : {}), ...(f.civil ? { civil: true } : {}) }); // K1: Schutz-/Zivilgebäude (keine KI-Garnison)
 
     // Wälder
     this.objects.hedges = [];

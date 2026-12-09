@@ -85,7 +85,8 @@ const feats = [
   bldg('tunnel_portal', 212, -96, 14, 12, faceTo(212, -96, 150, -80), 2, 'Stolleneingang Ost'),
   bldg('hangar', 112, -80, 30, 18, 0, 2, 'Montagehalle'),
   bldg('fachwerk', ARCH.x, ARCH.z - 6, 18, 11, faceTo(ARCH.x, ARCH.z - 6, 60, 10), 2, 'Verwaltung (Archiv)'),
-  bldg('harbour_shed', -26, -128, 20, 8, 0, 1, 'Lagerbaracke'), bldg('harbour_shed', 6, -128, 20, 8, 0, 1), bldg('harbour_shed', -26, -96, 20, 8, Math.PI, 1), bldg('harbour_shed', 6, -96, 20, 8, Math.PI, 1),
+  // Häftlingsbaracken: Schutzobjekt (K1: protect – keine Gegner-KI besetzt sie)
+  ...[bldg('harbour_shed', -26, -128, 20, 8, 0, 1, 'Lagerbaracke'), bldg('harbour_shed', 6, -128, 20, 8, 0, 1), bldg('harbour_shed', -26, -96, 20, 8, Math.PI, 1), bldg('harbour_shed', 6, -96, 20, 8, Math.PI, 1)].map((b) => ({ ...b, protect: true })),
   bldg('norman_stone', 92, -18, 12, 8, 0, 2, 'Wachquartier'),
 ];
 
@@ -145,7 +146,8 @@ const mission = {
     const campGuards = g.spawnGroup([['ww2_de_rifle', 3], ['ww2_de_mp40', 1]], 'RU', CAMP.x, CAMP.z + 24, { spacing: 3.6, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['gar', 'camp'] });
     // A1 (Fehlerbehebung): Ab Normal besetzte die Missions-KI mit den Lagerwachen die Häftlingsbaracken. Dort waren sie unsichtbar,
     // solange sie nicht schossen – das Ziel „Wachen im Lager ausschalten“ ließ sich nur lösen, indem man blind Handgranaten in die
-    // Häftlingsbaracken warf. Die Wachen stehen jetzt draußen in Deckung (Hauswand, Draht), nie in den Baracken.
+    // Häftlingsbaracken warf. Die Wachen stehen jetzt draußen in Deckung (Hauswand, Draht), nie in den Baracken (die Baracken sind seit
+    // K1 zudem als Schutzobjekt gekennzeichnet, siehe feats – das gilt für jede Gegner-KI, nicht nur für diesen Trupp).
     if (g.diff?.id !== 'easy') defendZone(g, { units: campGuards, x: CAMP.x, z: CAMP.z + 24, r: 22, garrison: 0, hold: false });
     fort(g, 'ww2_mgnest', 'RU', CAMP.x - 22, CAMP.z + 28, { heading: PI, tags: ['gar', 'camp'] });
     for (let k = -4; k <= 4; k++) { fort(g, 'ww2_barbedwire', 'RU', CAMP.x + k * 6, CAMP.z + 14, { tags: ['wire'] }); }
@@ -203,10 +205,8 @@ const mission = {
       this.engaged += eng * dt;
       if (eng >= 5 || this.engaged > 70) this.raiseAlarm(g);
     }
-    // Radar & Flak
-    // A1 (Fehlerbehebung): Eine verlassene Flak (Besatzung ausgestiegen, Geschütz neutral) zählt als ausgeschaltet – vorher blieb das Ziel
-    // bei 2/3 hängen, bis jemand das leere Geschütz zusätzlich zerstörte.
-    const left = g.units.filter((u) => u.alive && !u.abandoned && (u.tags.has('radar') || u.tags.has('flak'))).length;
+    // Radar & Flak (eine verlassene Flak zählt als ausgeschaltet – seit K1 im Kern: verlassenes KI-Gerät trägt keine Tags, bis es wieder besetzt ist)
+    const left = g.countTag('radar') + g.countTag('flak');
     setText(g, 'ofa', `Radar und beide Flak ausschalten (${3 - Math.min(3, left)}/3)`);
     if (left === 0 && g.objState('ofa') === 'open') { g.setObjective('ofa', 'done'); g.say('Fenwick', 'Radar und Flak sind aus – keine Ortung mehr, kein Luftabwehrfeuer.', 5); }
     // Unterlagen

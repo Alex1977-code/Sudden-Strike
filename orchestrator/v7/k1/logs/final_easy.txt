@@ -1,0 +1,10 @@
+== ww2-allies:9 pb_adlerhorst_a1.cjs easy seed 4242
+   win 1113 Das Kommandounternehmen ist gel | 0% (0/30) | ofa:done docs:done stand:done free:done escape:done quiet:done safe:done | {'team': 29, 'pris': 14, 'alarm': False, 'eng': 2} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":15,"uk_bren":5,"uk_rifle":2}
+== ww2-allies:9 pb_adlerhorst_a1.cjs easy seed 4243
+   win 1081 Das Kommandounternehmen ist gel | 0% (0/30) | ofa:done docs:done stand:done free:done escape:done quiet:done safe:done | {'team': 29, 'pris': 14, 'alarm': False, 'eng': 1} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":19,"uk_bren":4,"uk_rifle":1}
+== ww2-allies:9 pb_adlerhorst_a1.cjs easy seed 4244
+   win 1072 Das Kommandounternehmen ist gel | 0% (0/30) | ofa:done docs:done stand:done free:done escape:done quiet:done safe:done | {'team': 29, 'pris': 14, 'alarm': False, 'eng': 1} | errs 0 | nan 0
+    KILLERS {} | FEIND-VERLUSTE {"uk_sniper":15,"uk_bren":6,"uk_rifle":1}
+DONE

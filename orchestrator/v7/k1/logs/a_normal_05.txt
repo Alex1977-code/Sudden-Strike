@@ -1,0 +1,4 @@
+== ww2-allies:9 pb_adlerhorst_a1.cjs normal seed 4242
+   open | 5% (1/22) | ofa:open docs:open stand:open free:open escape:open quiet:open safe:open | {'team': 20, 'pris': 14, 'alarm': False, 'eng': 1} | errs 0 | nan 0
+    KILLERS {"flak37":1} | FEIND-VERLUSTE {"uk_sniper":13,"uk_bren":1,"uk_rifle":1}
+DONE

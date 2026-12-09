@@ -65,7 +65,27 @@ export const LOGI = {
 };
 const MINE_W = { vs: { soft: 1, light: 1, heavy: 0.75, air: 0, struct: 1 }, name: 'Mine', mine: true };
 const CHARGE_W = { vs: { soft: 1, light: 1, heavy: 1, air: 0, struct: 1 }, name: 'Sprengladung' };
+// K1: Verursacher ohne Einheit (Mine, Ladung) mit Typangabe – Verlustprotokolle zeigten „?“. key/name wie bei Einheitentypen.
+const SRC_T = { at: { key: 'mine_at', name: 'Panzermine', source: true }, ap: { key: 'mine_ap', name: 'Schützenmine', source: true },
+  mine: { key: 'mine', name: 'Mine', source: true }, charge: { key: 'demo_charge', name: 'Sprengladung', source: true } };
+const mineSrcType = (m, mk) => SRC_T[mk] || (m.type.key === 'minefield' ? SRC_T.mine : { key: m.type.key, name: m.type.name, source: true });
 const d2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
+// K1: Verlassenes KI-Gerät (Geschütz, Fahrzeug) gilt für Zähler und Siegbedingungen als ausgeschaltet, bis es wieder besetzt wird.
+// Missionen zählen ihre Ziele über Tags (g.countTag, missionkit trig killed, eigene Filter u.alive && u.tags.has(…)); ein verlassenes
+// Geschütz blieb mit seinen Tags „lebend“ stehen (Adlerhorst-Flak, Pandschir-Flak, Krynky-Artillerie …). Die Tags ruhen deshalb in
+// u._abTags: Besetzt die eigene Seite wieder, kommen sie zurück; übernimmt die Gegenseite, verfallen sie (wie bisher onCaptured).
+// Nur Gerät von KI-Spielern bzw. ohne Besitzer: Markierungen menschlicher Spieler (Schutzziele …) bleiben unverändert.
+export function restTags(g, u, owner) {
+  if (!u.tags?.size || u._abTags) return;
+  if (owner !== null && owner !== undefined && !g.playerById(owner)?.ai) return;
+  u._abTags = u.tags; u.tags = new Set();
+}
+export function wakeTags(u, side) {
+  const t = u._abTags;
+  if (!t) return;
+  u._abTags = null;
+  if (side && side === u.prevSide) { for (const k of u.tags) t.add(k); u.tags = t; }
+}
 
 export class Logistics {
   constructor(game) {
@@ -304,6 +324,7 @@ export class Logistics {
     if (u.cargo?.length) g.trans?.unloadAll(u); // V6-A: Insassen sitzen mit ab
     u.abandoned = true; u.prevSide = side; u.prevOwner = owner;
     u.side = 'N'; u.owner = null;
+    restTags(g, u, owner); // K1: zählt nicht mehr als lebender Gegner
     u.order = null; u.path = null; u.moving = false; u.job = null; u.ai = null; u.crew = 0; u.holdFire = false;
     for (const ws of u.weapons) ws.target = null;
     u.seenBy = { UA: true, RU: true };
@@ -329,6 +350,7 @@ export class Logistics {
   takeOver(t, inf) {
     const g = this.g;
     const prev = t.prevSide;
+    wakeTags(t, inf.side); // K1: gleiche Seite → Tags zurück, Gegenseite → verfallen
     t.abandoned = false; t.side = inf.side; t.owner = inf.owner; t.crew = 1; t.holdFire = false;
     t.seenBy = { UA: t.side === 'UA', RU: t.side === 'RU' };
     for (const ws of t.weapons) ws.target = null;
@@ -695,7 +717,7 @@ export class Logistics {
         const victimSide = u.side; // V7-P1: vor dem Schaden merken – steigt die Besatzung aus, ist u.side danach 'N'
         g.effects.explosion(u.pos.x, u.pos.y + 0.3, u.pos.z, veh ? 0.9 : 0.5, { crater: false });
         const dmg = (veh ? LOGI.mineDmg.veh : LOGI.mineDmg.inf) * (mk === 'ap' && veh ? 0.25 : mk === 'at' ? 1.4 : 1);
-        g.applyDamage(u, dmg, MINE_W, { pos: m.pos, alive: false, side: m.side, owner: m.owner }, { topAttack: true });
+        g.applyDamage(u, dmg, MINE_W, { pos: m.pos, alive: false, side: m.side, owner: m.owner, type: mineSrcType(m, mk) }, { topAttack: true });
         if (veh && u.alive && mk !== 'ap' && !u.immobilized && srandom() < 0.5 * (1 - (u.type.iedResist || 0))) { u.immobilized = true; u.selfFixT = 0; g.alertTo(u.owner, `⚠ ${u.name}: Mine – Kette zerstört`, 3); }
         m.mines -= 1;
         m.seenBy[victimSide] = true; // Opfer-Team kennt das Minenfeld jetzt
@@ -730,11 +752,11 @@ export class Logistics {
       if (c.t > 0) continue;
       g.charges.splice(i, 1);
       const t = g.unitById(c.target);
-      const src = { pos: new THREE.Vector3(c.x, 0, c.z), alive: false, side: c.side, owner: c.owner };
+      const src = { pos: new THREE.Vector3(c.x, 0, c.z), alive: false, side: c.side, owner: c.owner, type: SRC_T.charge };
       g.effects.explosion(c.x, g.terrain.surface(c.x, c.z) + 1.5, c.z, 2.4);
       g.effects.shake = Math.max(g.effects.shake || 0, 1.2);
       if (t && t.alive) { g.applyDamage(t, 9000, CHARGE_W, src, { topAttack: true }); this.stats.demolished++; }
-      g.splashDamage(c.x, c.z, 9, 500, CHARGE_W, c.side, t, true, c.owner);
+      g.splashDamage(c.x, c.z, 9, 500, CHARGE_W, c.side, t, true, c.owner, SRC_T.charge);
       g.emit('chargeDetonated', c);
     }
   }
