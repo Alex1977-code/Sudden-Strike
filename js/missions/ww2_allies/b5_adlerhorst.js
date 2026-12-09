@@ -122,20 +122,22 @@ const mission = {
       ...g.spawnGroup([[uk.smg, 6], [uk.rifle, 4], [uk.sniper, 2], [uk.lmg, 3]], 'UA', START.x, START.z, { spacing: 3.2, cols: 6, heading: 0.9, tags: ['team'] }),
       ...g.spawnGroup([[uk.engineer, 3], [uk.officer, 1], [uk.medic, 2]], 'UA', START.x - 8, START.z + 6, { spacing: 3.4, cols: 3, heading: 0.9, tags: ['team'] }),
     ];
+    if (g.diff?.id === 'easy') this.team.push(...g.spawnGroup([[uk.rifle, 4], [uk.lmg, 2], [uk.smg, 2]], 'UA', START.x + 6, START.z - 6, { spacing: 3.2, cols: 4, heading: 0.9, tags: ['team'] })); // R2-L3: Leicht – 8 Mann mehr
     // Festung: Radar auf dem Grat, Flak, Prüfstand
     g.spawn('ww2_adler_radar', 'RU', RAD.x, RAD.z, { tags: ['radar'] });
-    g.spawn('ww2_flak37', 'RU', RAD.x - 20, RAD.z + 8, { hpMul: 0.6, heading: PI, ai: { mode: 'hold' }, tags: ['flak', 'gar'] });
-    g.spawn('ww2_flak37', 'RU', RAD.x + 22, RAD.z + 6, { hpMul: 0.6, heading: PI, ai: { mode: 'hold' }, tags: ['flak', 'gar'] });
-    g.spawnGroup([['ww2_de_rifle', 2], ['ww2_de_mg42', 1]], 'RU', RAD.x, RAD.z + 18, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 20 }, tags: ['gar', 'radarwache'] });
+    g.spawn('ww2_flak37', 'RU', RAD.x - 20, RAD.z + 8, { hpMul: g.diff?.id === 'easy' ? 0.3 : 0.6, heading: PI, ai: { mode: 'hold' }, tags: ['flak', 'gar'] });
+    g.spawn('ww2_flak37', 'RU', RAD.x + 22, RAD.z + 6, { hpMul: g.diff?.id === 'easy' ? 0.3 : 0.6, heading: PI, ai: { mode: 'hold' }, tags: ['flak', 'gar'] });
+    g.spawnGroup([['ww2_de_rifle', g.diff?.id === 'easy' ? 1 : 2], ['ww2_de_mg42', 1]], 'RU', RAD.x, RAD.z + 18, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 20 }, tags: ['gar', 'radarwache'] });
     g.spawn('ww2_adler_stand', 'RU', STAND.x, STAND.z, { tags: ['stand'] });
     g.spawnGroup([['ww2_de_rifle', 2], ['ww2_de_mg42', 1]], 'RU', STAND.x - 18, STAND.z + 14, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 22 }, tags: ['gar', 'stand'] });
     // Tor und Wachquartier (Wachen schlafen bzw. stehen, KI hält Stellung)
-    fort(g, 'ww2_mgnest', 'RU', GATE.x + 6, GATE.z + 10, { heading: -2.4, tags: ['gar', 'gate'] }); fort(g, 'ww2_mgnest', 'RU', GATE.x - 4, GATE.z - 12, { heading: -2.4, tags: ['gar', 'gate'] });
+    // R2-L3: Leicht – kein MG-Nest am Tor, schwächere Kasernenwache, verstärkter Trupp (der Trupp hat „nur Handwaffen und Ladungen“)
+    if (g.diff?.id !== 'easy') { fort(g, 'ww2_mgnest', 'RU', GATE.x + 6, GATE.z + 10, { heading: -2.4, tags: ['gar', 'gate'] }); fort(g, 'ww2_mgnest', 'RU', GATE.x - 4, GATE.z - 12, { heading: -2.4, tags: ['gar', 'gate'] }); }
     g.spawnGroup([['ww2_de_rifle', 2]], 'RU', GATE.x + 10, GATE.z - 2, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 18 }, tags: ['gar', 'gate'] });
     g.spawnGroup([['ww2_de_rifle', 2]], 'RU', -24, 8, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 14 }, tags: ['gar', 'patrol'] });
     g.spawnGroup([['ww2_de_rifle', 2]], 'RU', -98, 80, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 14 }, tags: ['gar', 'patrol'] });
     g.spawnGroup([['ww2_de_rifle', 2], ['ww2_de_mp40', 1]], 'RU', 30, -50, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 16 }, tags: ['gar', 'arch'] });
-    g.spawnGroup([['ww2_de_rifle', 2]], 'RU', 96, -36, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 18 }, tags: ['gar', 'barracks'] });
+    g.spawnGroup([['ww2_de_rifle', g.diff?.id === 'easy' ? 1 : 2]], 'RU', 96, -36, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 18 }, tags: ['gar', 'barracks'] });
     // Häftlingslager: Wachen, Draht, Häftlinge (unbewaffnet, bis zur Befreiung festgesetzt)
     g.spawnGroup([['ww2_de_rifle', 3], ['ww2_de_mp40', 1]], 'RU', CAMP.x, CAMP.z + 24, { spacing: 3.6, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['gar', 'camp'] });
     fort(g, 'ww2_mgnest', 'RU', CAMP.x - 22, CAMP.z + 28, { heading: PI, tags: ['gar', 'camp'] });
@@ -151,8 +153,8 @@ const mission = {
       minefield(g, { x: 26, z: -54, w: 20, h: 14, density: byDiff(g, { easy: 0, normal: 0.3, hard: 0.5 }), kind: 'ap' });
     }
     wire(g, [[-30, -80], [0, -84], [20, -82]]);
-    reserve(g, { x: 100, z: -30, units: [['ww2_de_rifle', byDiff(g, { easy: 3, normal: 5, hard: 7 })], ['ww2_de_mg42', 1], ['ww2_de_mp40', 2]], tag: 'resB' });
-    counterattack(g, { trigger: () => this.freed, at: [-60, 48], units: 'tag:resB', delay: byDiff(g, { easy: 70, normal: 35, hard: 22 }), msg: '⚠ Reserve aus der Kaserne sperrt den Passweg!' });
+    reserve(g, { x: 100, z: -30, units: [['ww2_de_rifle', byDiff(g, { easy: 2, normal: 5, hard: 7 })], ['ww2_de_mg42', 1], ['ww2_de_mp40', byDiff(g, { easy: 1, normal: 2, hard: 2 })]], tag: 'resB' });
+    counterattack(g, { trigger: () => this.freed, at: [-60, 48], units: 'tag:resB', delay: byDiff(g, { easy: 120, normal: 35, hard: 22 }), msg: '⚠ Reserve aus der Kaserne sperrt den Passweg!' });
     g.addObjective('ofa', 'Radar und beide Flak ausschalten (3 Ziele)');
     g.addObjective('docs', 'Unterlagen im Verwaltungsbau sichern');
     g.addObjective('stand', 'Raketenprüfstand sprengen (Pionier mit Ladung)');
@@ -176,9 +178,10 @@ const mission = {
       g.spawnGroup(list, 'RU', 100, -32, { spacing: 4, cols: 5, ai: { mode: 'attackMove', points: [[GATE.x, GATE.z], tgt], aggressive: true, aggroRadius: 60, after: 'guard' }, tags: ['react'] });
       g.alert('⚠ Verstärkung aus der Kaserne!', 3);
     });
-    send(8, [['ww2_de_rifle', 6], ['ww2_de_mg42', 1], ['ww2_de_mp40', 1]]);
-    send(80, [['ww2_de_rifle', 6], ['ww2_de_mp40', 2], ['ww2_de_mg42', 1]]);
-    if (radar) { send(150, [['ww2_sdkfz251', 1], ['ww2_de_rifle', 6], ['ww2_de_mg42', 1]]); send(240, [['ww2_de_rifle', 7], ['ww2_de_mp40', 2], ['ww2_de_panzer', 1]]); }
+    send(g.diff?.id === 'easy' ? 25 : 8, [['ww2_de_rifle', g.diff?.id === 'easy' ? 4 : 6], ['ww2_de_mg42', 1], ['ww2_de_mp40', 1]]);
+    send(g.diff?.id === 'easy' ? 110 : 80, [['ww2_de_rifle', g.diff?.id === 'easy' ? 4 : 6], ['ww2_de_mp40', g.diff?.id === 'easy' ? 1 : 2], ['ww2_de_mg42', 1]]);
+    if (radar && g.diff?.id === 'easy') send(190, [['ww2_de_rifle', 4], ['ww2_de_mp40', 1], ['ww2_de_mg42', 1]]); // R2-L3: Leicht – nur eine weitere, kleine Welle
+    else if (radar) { send(150, [['ww2_sdkfz251', 1], ['ww2_de_rifle', 6], ['ww2_de_mg42', 1]]); send(240, [['ww2_de_rifle', 7], ['ww2_de_mp40', 2], ['ww2_de_panzer', 1]]); }
     else g.say('Dunn', 'Das Radar ist aus – sie wissen weniger über uns, das Ganze bleibt kleiner.', 4);
   },
   update(g, dt) {

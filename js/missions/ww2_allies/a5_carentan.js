@@ -37,15 +37,17 @@ const mission = placeMission(PLACE, {
     g.spawnGroup([[us.rifle, 8], [us.lmg, 2], [us.at, 3]], 'UA', -22, -22, { spacing: 3.3, cols: 5, heading: -2.2 });
     g.spawnGroup([[us.engineer, 2], [us.officer, 1], [us.medic, 1], [us.mortar, 1]], 'UA', -52, -46, { spacing: 3.6, cols: 3, heading: -2.2 });
     // Verteidiger in den Häusern und Gassen (Fallschirmjäger der Wehrmacht)
-    g.spawnGroup([['ww2_de_fj', 2], ['ww2_de_rifle', 2], ['ww2_de_mg42', 1]], 'RU', 70, 26, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['town', 'markt'] });
-    g.spawnGroup([['ww2_de_fj', 2], ['ww2_de_rifle', 1], ['ww2_de_mp40', 1]], 'RU', 56, 6, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 24 }, tags: ['town', 'markt'] });
+    const E = g.diff?.id === 'easy'; // R2-L3: Leicht – schwächere Besatzungen und früh eintreffende Shermans (Einsteiger)
+    g.spawnGroup([['ww2_de_fj', E ? 1 : 2], ['ww2_de_rifle', 2], ['ww2_de_mg42', 1]], 'RU', 70, 26, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['town', 'markt'] });
+    g.spawnGroup([['ww2_de_fj', E ? 1 : 2], ['ww2_de_rifle', 1], ['ww2_de_mp40', 1]], 'RU', 56, 6, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 24 }, tags: ['town', 'markt'] });
     g.spawnGroup([['ww2_de_fj', 2], ['ww2_de_rifle', 1], ['ww2_de_mg42', 1]], 'RU', 85, 100, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 24 }, tags: ['town', 'bahnhof'] });
     g.spawnGroup([['ww2_de_fj', 2], ['ww2_de_rifle', 1], ['ww2_de_mp40', 1]], 'RU', 118, -16, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 24 }, tags: ['town', 'hafen'] });
     fort(g, 'ww2_mgnest', 'RU', 40, 4, { heading: -2.4, tags: ['town', 'markt'] });
     fort(g, 'ww2_foxhole', 'RU', 30, -8, {}); fort(g, 'ww2_foxhole', 'RU', 28, -2, {});
     // V7-L3 (Normal nachgeschärft): Hecken-Stellungen, Hinterhalt-Pak, Minen auf den Feldwegen, Scharfschütze, Mörser, Reserve mit frühem Gegenstoß
-    ambush(g, { x: 14, z: 40, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 52, face: [-20, -10], tag: 'hedge' });
-    ambush(g, { x: 46, z: -34, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 40, face: [10, -20], tag: 'hedge' });
+    // R2-L3: Leicht ohne die Schützen-Hinterhalte in den Hecken (nur die Pak lauert) – Einsteiger sollen die Stadt erreichen können
+    ambush(g, { x: 14, z: 40, units: byDiff(g, { easy: [['ww2_pak40', 1]], normal: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], hard: [['ww2_pak40', 1], ['ww2_de_mg42', 1]] }), range: 52, face: [-20, -10], tag: 'hedge' });
+    if (g.diff?.id !== 'easy') ambush(g, { x: 46, z: -34, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 40, face: [10, -20], tag: 'hedge' });
     minefield(g, { x: -2, z: -4, w: 30, h: 26, density: byDiff(g, { easy: 0.12, normal: 0.55, hard: 0.8 }), kind: 'mixed' });
     minefield(g, { x: 30, z: 66, w: 34, h: 16, density: byDiff(g, { easy: 0, normal: 0.45, hard: 0.7 }), kind: 'ap' });
     wire(g, [[22, -14], [34, -2], [40, 20]]);
@@ -54,6 +56,10 @@ const mission = placeMission(PLACE, {
     artilleryOnCluster(g, { interval: byDiff(g, { easy: 100, normal: 56, hard: 44 }), shells: byDiff(g, { easy: 3, normal: 5, hard: 6 }), weapon: 'mortar', min: 4, first: 60 });
     reserve(g, { x: -30, z: 200, units: [['ww2_stug3', 1], ['ww2_de_rifle', 5], ['ww2_de_mg42', 1]], tag: 'resv' });
     if (g.diff?.id !== 'easy') counterattack(g, { trigger: () => this.captured.size >= 1 && this.tCap === null, at: [70, 30], units: 'tag:resv', delay: byDiff(g, { easy: 90, normal: 55, hard: 40 }), artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Gegenstoß der Reserve auf den Marktplatz – die Stadt ist noch nicht unser!' });
+    if (E) g.later(35, () => { // R2-L3: Leicht – zwei Shermans und eine Schützengruppe stoßen früh über den Damm nach
+      g.spawnGroup([['ww2_sherman', 2], [us.rifle, 6], [us.at, 1]], 'UA', -70, -52, { spacing: 7, cols: 3, heading: -2.2, ai: { mode: 'attackMove', points: [[10, -10]], after: 'hold' } });
+      g.say('Doyle', 'Zwei Shermans und eine Schützengruppe stoßen über den Damm nach – Panzer vor, Infanterie dahinter!', 5);
+    });
     g.addObjective('town', 'Carentan einnehmen: Marktplatz, Bahnhof, Hafenviertel (0/3)');
     g.addObjective('hold', 'Stadt halten, bis die Panzerunterstützung eintrifft');
     g.addObjective('stugs', 'Mindestens 2 Sturmgeschütze zerstören (0/2)', { optional: true });

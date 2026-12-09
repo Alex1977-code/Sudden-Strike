@@ -45,7 +45,8 @@ const mission = placeMission(PLACE, {
       ...g.spawnGroup([[uk.engineer, 2], [uk.officer, 1], [uk.medic, 1], [uk.mortar, 1]], 'UA', 60, 62, { spacing: 3.6, cols: 3, heading: Math.PI, tags: ['own'] }),
       g.spawn('ww2_6pdr', 'UA', 46, 92, { heading: 0, tags: ['own'] }), g.spawn('ww2_6pdr', 'UA', 76, 92, { heading: 0, tags: ['own'] }), g.spawn('ww2_6pdr', 'UA', 58, 38, { heading: Math.PI, tags: ['own'] }),
     ];
-    limitAmmo(own, 0.5);
+    const EZ = g.diff?.id === 'easy'; // R2-L3: Leicht – mehr Munition, kleinere Panzerangriffe (Einsteiger sollen den Ausbruch erleben)
+    limitAmmo(own, EZ ? 0.85 : 0.5);
     fort(g, 'ww2_foxhole', 'UA', 34, 30, { tags: ['pos'] }); fort(g, 'ww2_foxhole', 'UA', 88, 30, { tags: ['pos'] });
     fort(g, 'ww2_foxhole', 'UA', 32, 84, { tags: ['pos'] }); fort(g, 'ww2_foxhole', 'UA', 90, 86, { tags: ['pos'] });
     fort(g, 'ww2_mgnest', 'UA', 52, 36, { heading: Math.PI, tags: ['pos'] }); fort(g, 'ww2_mgnest', 'UA', 70, 36, { heading: Math.PI, tags: ['pos'] });
@@ -54,7 +55,7 @@ const mission = placeMission(PLACE, {
     ambush(g, { x: 96, z: 112, units: [['ww2_de_sniper', 1]], range: 70, face: [60, 66], tag: 'snip' });
     if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) ambush(g, { x: 24, z: 96, units: [['ww2_de_sniper', 1]], range: 70, face: [56, 70], tag: 'snip' });
     ambush(g, { x: 150, z: 70, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 55, face: [90, 50], tag: 'flankPak' });
-    ambush(g, { x: -150, z: -52, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 58, face: [-120, -38], tag: 'block' });
+    if (g.diff?.id !== 'easy') ambush(g, { x: -150, z: -52, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 58, face: [-120, -38], tag: 'block' }); // R2-L3: Leicht ohne Pak-Falle am Entlastungstrupp
     bridgeWatch(g, { bridge: CREEK, tag: 'block' });
     g.addObjective('hold', `Nordende der Brücke halten – Ablösung erwartet (${mmss(HOLD)})`);
     g.addObjective('break', `Ausbruch nach Oosterbeek: mindestens ${NEED_OUT} Mann im Sammelraum`, { hidden: true });
@@ -67,9 +68,9 @@ const mission = placeMission(PLACE, {
     W(50, [['ww2_puma', 1], ['ww2_sdkfz251', 1], ['ww2_de_rifle', 4], ['ww2_de_mg42', 1]], S, [[60, 200], [60, 130], [60, 98]], { msg: '⚠ Gepanzerte Spähwagen und Halbkettenfahrzeuge über die Brücke!' });
     W(150, [['ww2_de_rifle', 6], ['ww2_de_mg42', 1], ['ww2_de_mp40', 1]], EA, [[180, 0], [120, 30], [80, 50]], { msg: '⚠ Infanterie greift von Osten an!' });
     W(260, [['ww2_pz4', 1], ['ww2_de_rifle', 5], ['ww2_de_mg42', 1]], N, [[56, -90], [58, -10], [60, 36]], { msg: '⚠ Panzer von Norden!' });
-    W(390, [['ww2_sdkfz251', 2], ['ww2_de_rifle', 6], ['ww2_de_mp40', 2], ['ww2_puma', 1]], S, [[60, 200], [60, 130], [60, 98]], { msg: '⚠ Zweiter Vorstoß über die Brücke!' });
-    W(470, [['ww2_pz4', 1], ['ww2_stug3', 1], ['ww2_de_rifle', 6], ['ww2_de_mg42', 1]], EA, [[190, -10], [120, 20], [84, 48]], { msg: '⚠ Panzer und Sturmgeschütz von Osten!' });
-    W(590, [['ww2_pz4', 1], ['ww2_de_rifle', 5], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]], N, [[50, -100], [56, -20], [60, 34]], { msg: '⚠ Panzer von Norden!' });
+    W(390, [['ww2_sdkfz251', EZ ? 1 : 2], ['ww2_de_rifle', EZ ? 4 : 6], ['ww2_de_mp40', 2], ['ww2_puma', 1]], S, [[60, 200], [60, 130], [60, 98]], { msg: '⚠ Zweiter Vorstoß über die Brücke!' });
+    W(470, [['ww2_pz4', 1], ['ww2_stug3', EZ ? 0 : 1], ['ww2_de_rifle', EZ ? 4 : 6], ['ww2_de_mg42', 1]].filter((q) => q[1] > 0), EA, [[190, -10], [120, 20], [84, 48]], { msg: '⚠ Panzer und Sturmgeschütz von Osten!' });
+    W(590, [['ww2_pz4', EZ ? 0 : 1], ['ww2_de_rifle', EZ ? 4 : 5], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]].filter((q) => q[1] > 0), N, [[50, -100], [56, -20], [60, 34]], { msg: '⚠ Panzer von Norden!' });
     W(690, [['ww2_de_rifle', 4], ['ww2_de_mp40', 2]], EA, [[190, 0], [120, 28], [80, 52]], { msg: '⚠ Infanterieangriff von Osten!' });
     // Verstärkung aus Oosterbeek und Versorgungsabwürfe
     g.later(380, () => {
@@ -106,6 +107,7 @@ const mission = placeMission(PLACE, {
     const m = g.objectives.find((q) => q.id === 'men'); if (m) { m.hidden = false; g.emit('objectives'); }
     g.markerTo('UA', OUT.x, OUT.z, 0x5db8ff, 60, OUT.r);
     g.addAbilityCharges('smoke', 2); g.addAbilityCharges('ww2_artillery', 1);
+    if (g.diff?.id === 'easy') { refill(alive(g, 'UA', (u) => u.tags.has('own')), 0.8); g.say('Ashby', 'Letzter Abwurf der Division – Munition für den Ausbruch, PIATs und Bren nachladen!', 5); } // R2-L3: Leicht – Munition zum Ausbruch
     g.say('Ashby', 'Die Division schickt einen Entlastungstrupp aus Oosterbeek den Utrechtseweg entlang – er räumt uns den Weg.', 5);
     limitAmmo(g.spawnGroup([[uk.rifle, 6], [uk.lmg, 2], [uk.at, 2]], 'UA', -196, -34, { spacing: 3.4, cols: 5, heading: -Math.PI / 2, ai: { mode: 'attackMove', points: [[-130, -34]], after: 'guard' }, tags: ['own', 'sortie'] }), 0.7);
   },

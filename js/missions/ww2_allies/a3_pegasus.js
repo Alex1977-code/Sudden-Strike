@@ -59,7 +59,7 @@ const mission = placeMission(PLACE, {
       first = Math.min(first, t); if (gl.i === 1) second = t;
     }
     // V7-L3: Nicht alles schläft – verdeckte MG-Nester/Scharfschütze am Ostufer, Draht und Schützenminen auf den Zufahrten, Reserve mit Gegenstoß
-    ambush(g, { x: 168, z: 22, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 38, face: [141, 0], tag: 'flank' });
+    if (g.diff?.id !== 'easy') ambush(g, { x: 168, z: 22, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 38, face: [141, 0], tag: 'flank' }); // R2-L3: Leicht ohne verdeckte Ost-Gruppe
     if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
       ambush(g, { x: -62, z: 30, units: [['ww2_de_sniper', 1]], range: 60, face: [-40, 0], tag: 'flank' });
       ambush(g, { x: -110, z: -8, units: [['ww2_pak40', 1]], range: 60, face: [-60, 2], tag: 'flank' });
@@ -91,20 +91,20 @@ const mission = placeMission(PLACE, {
     // Gegenangriffe
     g.later(300, () => {
       g.alert('⚠ Panzer Richtung Pegasus-Brücke!', 4); g.say('Wood', 'Panzer IV von Westen auf der Hauptstraße! PIATs nach vorn!', 5);
-      g.spawnGroup([['ww2_pz4', 1], ['ww2_de_rifle', 6], ['ww2_de_mg42', 1]], 'RU', -250, 6, { spacing: 7, cols: 4, ai: { mode: 'attackMove', points: [[-90, 4], [-52, 2]], aggressive: true, after: 'guard' } });
+      g.spawnGroup([['ww2_pz4', 1], ['ww2_de_rifle', g.diff?.id === 'easy' ? 3 : 6], ['ww2_de_mg42', 1]], 'RU', -250, 6, { spacing: 7, cols: 4, ai: { mode: 'attackMove', points: [[-90, 4], [-52, 2]], aggressive: true, after: 'guard' } });
     });
     g.later(450, () => {
       g.alert('⚠ Infanterie greift von Osten an!', 3);
-      g.spawnGroup([['ww2_de_rifle', 6], ['ww2_de_mg42', 1], ['ww2_de_mp40', 1]], 'RU', 235, 42, { spacing: 4, cols: 5, ai: { mode: 'attackMove', points: [[190, 12], [145, 4]], aggressive: true, after: 'guard' } });
+      g.spawnGroup([['ww2_de_rifle', g.diff?.id === 'easy' ? 3 : 6], ['ww2_de_mg42', 1], ['ww2_de_mp40', g.diff?.id === 'easy' ? 0 : 1]].filter((q) => q[1] > 0), 'RU', 235, 42, { spacing: 4, cols: 5, ai: { mode: 'attackMove', points: [[190, 12], [145, 4]], aggressive: true, after: 'guard' } });
     });
     g.later(430, () => {
       g.say('Howard', 'Verstärkung: Fallschirmjäger springen über dem Kanal ab!', 4);
       const pp = g.playerById(0);
-      try { g.support.paraDrop(pp, 30, -10, { unit: 'ww2_uk_para', n: 6 }); } catch (e) { g.spawnGroup([[uk.para, 6]], 'UA', 30, -10, { spacing: 3 }); }
+      try { g.support.paraDrop(pp, 30, -10, { unit: 'ww2_uk_para', n: g.diff?.id === 'easy' ? 9 : 6 }); } catch (e) { g.spawnGroup([[uk.para, 6]], 'UA', 30, -10, { spacing: 3 }); }
     });
     g.later(560, () => {
       g.alert('⚠ Starker Gegenangriff aus Bénouville!', 4);
-      g.spawnGroup([['ww2_pz4', 1], ['ww2_de_rifle', 6], ['ww2_de_mp40', 1]], 'RU', -170, 40, { spacing: 6, cols: 5, ai: { mode: 'attackMove', points: [[-90, 18], [-52, 6]], aggressive: true, after: 'guard' } });
+      g.spawnGroup([['ww2_pz4', g.diff?.id === 'easy' ? 0 : 1], ['ww2_de_rifle', g.diff?.id === 'easy' ? 4 : 6], ['ww2_de_mp40', 1]].filter((q) => q[1] > 0), 'RU', -170, 40, { spacing: 6, cols: 5, ai: { mode: 'attackMove', points: [[-90, 18], [-52, 6]], aggressive: true, after: 'guard' } });
     });
     g.later(HOLD - 120, () => g.say('Wood', 'Weit im Westen: Dudelsack! Lord Lovat ist unterwegs. Noch zwei Minuten!', 5));
     g.later(HOLD - 60, () => g.say('Wood', 'Kommandos am Kanal – haltet bis zum Schluss!', 4));
