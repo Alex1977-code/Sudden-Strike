@@ -2,6 +2,12 @@
 // hält aber vor jedem Abschnitt, aus dem noch geschossen wird. Ort: Salang (Ortsvorlage js/maps/places/salang.js).
 import { PLACE_BY_ID } from '../../maps/places/index.js';
 import { alive, setText, objCount, settle, wave, post, fort, Convoy, vanish } from '../afghan_isaf/_h.js';
+import { sc, mines, lurk, slope, counterattack, brokenBridge } from '../afghan_isaf/_l2.js'; // V7-L2
+
+// V7-L2: Gebirgsbach quert die Passstraße bei (0, 86); die Brücke ist gesprengt – Pioniere schlagen eine Notbrücke
+const BRIDGE_AT = [-2, 88];
+const STREAM = { type: 'river', pts: [[-130, 62], [-70, 78], [-2, 88], [40, 94], [76, 100]], width: 9, depth: 2.4, bank: 3, name: 'Gebirgsbach' };
+const BRIDGE_FEATS = [{ type: 'causeway', pts: [[-18, 97], [14, 79]], width: 9, name: 'Bachbrücke (gesprengt)', style: 'wood' }];
 
 const P = PLACE_BY_ID.salang;
 const ROUTE = [[-40, 280], [-30, 200], [40, 160], [-40, 110], [40, 60], [-30, 10], [30, -40], [-20, -100], [10, -160], [0, -204]];
@@ -16,11 +22,11 @@ export default {
     { s: 'Hauptmann Andrej Wolkow (Kompaniechef)', t: 'Januar 1980. Seit drei Wochen sind wir in diesem Land. Man hat uns gesagt, wir sollen Straßen sichern und helfen – mehr nicht. Heute: vier Lkw mit Treibstoff und Mehl über den Salang bis zum Tunnel.' },
     { s: 'Oberfeldwebel Pawel Lebedew', t: 'Die Kolonne fährt von selbst, aber nur, wenn der Abschnitt vor ihr ruhig ist. An den unteren Serpentinen, über der Lawinengalerie und am Tunnelportal liegen Gruppen in den Felsen. Über der Galerie sitzt ein schweres MG – das hält uns am längsten auf.' },
     { s: 'Gefreiter Sascha Kowaljow (Fahrer)', t: 'Neunzehn bin ich. Zu Hause in Tambow liegt jetzt auch Schnee. Nur dass da keiner von oben auf einen schießt.' },
-    { s: 'Wolkow', t: 'Absitzen, Hänge räumen, Kolonne nachziehen lassen. Die Artillerie im Tal schießt nach Karte – genau ist sie nicht. Bei Bedarf kommt ein Hubschrauber, wenn das Wetter es zulässt.' },
+    { s: 'Wolkow', t: 'Absitzen, Hänge räumen, Kolonne nachziehen lassen. An den Kehren am Bach haben sie die Brücke gesprengt – die beiden Pioniere im BTR müssen eine Notbrücke schlagen, solange die Hänge darüber gesichert sind. Sprengfallen liegen auch neben der Straße, und östlich über dem Bach sitzt ein MG-Nest im Fels. Die Artillerie im Tal schießt nach Karte – genau ist sie nicht. Bei Bedarf kommt ein Hubschrauber, wenn das Wetter es zulässt.' },
   ],
-  objectivesPreview: ['Die Hänge entlang der Passstraße räumen, damit die Kolonne weiterfahren kann', 'Mindestens 3 von 4 Lkw in den Tunnel bringen (am Portal auf freie Einfahrt warten)', 'Optional: Alle vier Lkw', 'Optional: Höchstens 6 Gefallene'],
-  forces: ['Kolonne: 4× Ural-Versorgung', '2× BTR-70, 1× BMP-1, 1× UAZ-469', '9× Mot.-Schützen (AK-74), 2× PK-Schütze, 1× RPG-Trupp, 1× Offizier, 1× Sanitäter', 'Verstärkung: ZSU-23-4 Schilka, BTR-70 mit 6 Mann', 'Fähigkeiten: Artilleriefeuer 122 mm (3×), Mi-24-Unterstützung (1×), Nebel (2×)'],
-  map: { ...P.map },
+  objectivesPreview: ['Die Hänge entlang der Passstraße räumen, damit die Kolonne weiterfahren kann', 'Gesprengte Brücke am Bach durch eine Notbrücke ersetzen (Pioniere, ca. 40 s)', 'Mindestens 3 von 4 Lkw in den Tunnel bringen (am Portal auf freie Einfahrt warten)', 'Optional: Alle vier Lkw', 'Optional: Höchstens 6 Gefallene'],
+  forces: ['Kolonne: 4× Ural-Versorgung', '2× BTR-70, 1× BMP-1, 1× UAZ-469', '9× Mot.-Schützen (AK-74), 2× PK-Schütze, 1× RPG-Trupp, 2× Pionier, 1× Offizier, 1× Sanitäter', 'Verstärkung: ZSU-23-4 Schilka, BTR-70 mit 6 Mann', 'Fähigkeiten: Artilleriefeuer 122 mm (3×), Mi-24-Unterstützung (1×), Nebel (2×)'],
+  map: { ...P.map, features: [...P.map.features, STREAM, ...BRIDGE_FEATS] },
   env: { ...P.env, sunElev: 18 },
   weather: { type: 'snow', intensity: 0.4, changes: [{ at: 420, type: 'snow', intensity: 0.65, fade: 90 }] }, time: { start: '08:10', speed: 6 },
   camera: { x: -30, z: 240, dist: 95, yaw: 0 },
@@ -30,10 +36,11 @@ export default {
 
   setup(g) {
     this.lost = 0; this.inTunnel = 0; this.cleared = new Set();
+    this.bridge = brokenBridge(g, BRIDGE_AT[0], BRIDGE_AT[1], { r: 45, wait: 75, speaker: 'Pioniere', msg: 'Notbrücke steht – die Kolonne kann den Bach queren!' });
     const trucks = [0, 1, 2, 3].map((i) => g.spawn('af_sa_ural', 'UA', -42 + (i % 2) * 6, 250 + i * 11, { heading: Math.PI, tags: ['convoy'] }));
-    this.convoy = new Convoy(g, trucks, ROUTE, { allowed: () => { for (const G of GATES) if (g.countTag(G.tag)) return G.upto; return Infinity; }, gap: 14 });
+    this.convoy = new Convoy(g, trucks, ROUTE, { allowed: () => { for (const G of GATES) if (g.countTag(G.tag)) return Math.min(G.upto, this.bridge.ok() ? 99 : 3); return this.bridge.ok() ? Infinity : 3; }, gap: 14 });
     g.spawn('af_sa_btr70', 'UA', -34, 236, { heading: Math.PI, cargo: [['af_sa_rifle', 4], ['af_sa_pk', 1]] });
-    g.spawn('af_sa_btr70', 'UA', -48, 250, { heading: Math.PI, cargo: [['af_sa_rifle', 4], ['af_sa_rpg', 1]] });
+    g.spawn('af_sa_btr70', 'UA', -48, 250, { heading: Math.PI, cargo: [['af_sa_rifle', 2], ['af_sa_engineer', 2], ['af_sa_rpg', 1]] });
     g.spawn('af_sa_bmp1', 'UA', -26, 252, { heading: Math.PI, cargo: [['af_sa_rifle', 1], ['af_sa_pk', 1], ['af_sa_officer', 1], ['af_sa_medic', 1]] });
     g.spawn('af_sa_uaz', 'UA', -50, 228, { heading: Math.PI });
     g.spawn('af_sa_brem', 'UA', -36, 272, { heading: Math.PI }); // V6-B: Bergepanzer am Ende der Kolonne
@@ -46,6 +53,17 @@ export default {
     g.spawn('af_muj_dshk', 'RU', -70, 22, { heading: Math.PI / 2, tags: ['gal'] });
     post(g, [['af_muj_ak', 3], ['af_muj_rpg', 1], ['af_muj_commander', 1]], -78, 34, { r: 30, tags: ['gal'] });
     for (const [x, z] of [[-62, 12], [-66, 40]]) fort(g, 'af_sangar', 'RU', x, z, { rot: Math.PI / 2 });
+    // V7-L2: MG-Nest über dem Bach (Hangstellung, bergab auf die Brückenstelle), Hinterhalt an den Kehren, Sprengfallen neben der Straße,
+    // Gegenstoß, wenn die Galerie genommen ist
+    slope(g, { x: 44, z: 118, r: 34, face: [-2, 88], dig: true, camo: true, tag: 'steil',
+      units: sc(g, [['af_muj_ak', 1], ['af_muj_dshk', 1]], [['af_muj_ak', 2], ['af_muj_dshk', 1], ['af_muj_rpg', 1]], [['af_muj_ak', 2], ['af_muj_dshk', 1], ['af_muj_rpg', 2]]) });
+    lurk(g, { x: 66, z: 30, face: [12, 30], range: 38, tag: 'kehr',
+      units: sc(g, [], [['af_muj_rpg', 1], ['af_muj_ak', 2]], [['af_muj_rpg', 2], ['af_muj_ak', 2]]) });
+    mines(g, { x: -24, z: 44, w: 14, h: 12, density: 0.55, tag: 'ied' });
+    mines(g, { x: 38, z: -12, w: 14, h: 12, density: 0.55, tag: 'ied' });
+    mines(g, { x: -56, z: 150, w: 14, h: 10, density: 0.5, tag: 'ied' });
+    counterattack(g, { trigger: () => this.cleared.has('gal'), at: [-30, 10], from: [-190, -60], delay: 40, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Mörser und Gegenstoß von den Westhängen auf die Kehren!',
+      units: [['af_muj_ak', 3], ['af_muj_rpg', 1], ['af_muj_rifle', 2]] });
     post(g, [['af_muj_rifle', 3], ['af_muj_ak', 2], ['af_muj_rpg', 1]], 46, -150, { r: 32, tags: ['top'] });
     fort(g, 'af_sangar', 'RU', 40, -140, { rot: 0 });
 
@@ -57,6 +75,8 @@ export default {
       { x: -84, z: 150, r: 18, label: 'Untere Serpentinen (Hang)', color: '#ffb347' },
       { x: -72, z: 26, r: 18, label: 'Stellung über der Lawinengalerie', color: '#ffb347' },
       { x: 46, z: -150, r: 18, label: 'Felsen am Tunnelportal', color: '#ffb347' },
+      { x: 44, z: 118, r: 22, label: 'Vermutetes MG-Nest (Hang)', color: '#ffb347' },
+      { x: BRIDGE_AT[0], z: BRIDGE_AT[1], r: 16, label: 'Gesprengte Brücke (Bach)', color: '#5db8ff' },
       { x: 0, z: -214, r: 16, label: 'Salang-Tunnel', color: '#5db8ff' },
     ];
     g.later(2, () => g.say('Wolkow', 'Kolonne „Taiga“, Marsch. Schützen absitzen an den Kehren, Hang links zuerst. Langsam – auf dem Eis rutscht alles.', 6));
@@ -86,6 +106,7 @@ export default {
     objCount(g, 'slopes', 'Hänge räumen: untere Serpentinen, Kehren, Galerie, Tunnelportal', this.cleared.size, 4);
     if (this.cleared.size >= 4) settle(g, 'slopes', 'done');
     this._t = (this._t || 0) + dt;
+    this.bridge.step(dt);
     if (this._t % 0.5 < dt) this.convoy.step();
     // Am Portal: warten, bis der einspurige Tunnel für die Kolonne frei ist, dann einfahren
     const atPortal = this.convoy.vehicles.filter((v) => v.alive && v.arrivedConvoy);

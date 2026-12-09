@@ -1,6 +1,7 @@
 // Sowjetkrieg 3 – „Nachschubroute“ (Oktober 1985): nächtliche Patrouille im Grenzgebirge. Den Saumpfad sperren, Karawanen
 // aufhalten – Lasttiere und Material sichern statt Menschen bekämpfen, wo es geht – und vor dem Morgen zum Abholpunkt.
-import { near, alive, setText, settle, wave, post, fort, vanish } from '../afghan_isaf/_h.js';
+import { near, alive, setText, settle, wave, post, fort, vanish, clearByEngineers } from '../afghan_isaf/_h.js';
+import { sc, mines, lurk, slope } from '../afghan_isaf/_l2.js'; // V7-L2
 
 const START = [-40, 160], LZ = [-46, 150], BLOCK = [-36, 8], EAST = [178, 4], WEST = [-178, 12];
 const PATH = [EAST, [120, 16], [60, 22], [10, 10], BLOCK, [-90, 6], WEST];
@@ -25,10 +26,11 @@ export default {
   briefing: [
     { s: 'Oberleutnant Dmitri Kasakow (Aufklärungszug)', t: 'Oktober 1985. Über diese Pässe kommen Waffen und Munition aus dem Grenzgebiet. Wir haben zwei Nächte Zeit, bevor die Hubschrauber uns wieder holen. Heute Nacht sperren wir den Saumpfad an der Einmündung unseres Seitentals.' },
     { s: 'Kasakow', t: 'Pioniere an die markierte Stelle: Sperre und Minen legen. Dann kommen die Karawanen von Osten. Wenn die Begleiter fallen oder fliehen, gehören uns Lasttiere und Ladung. Lasttiere schießen wir nicht – wer sie sichert, nimmt dem Gegner mehr als jeder Treffer.' },
+    { s: 'Kasakow', t: 'Die Aufklärung hat im Seitental frische Spuren gefunden – dort können Sprengfallen liegen, die Pioniere gehen vor. Und über der Einmündung liegt ein Kamm; wer sich dort eingenistet hat, sieht auf unsere Sperre. Ob wir ihn vorher oder nachher erwischen, entscheidet die Nacht.' },
     { s: 'Sergeant Ruslan Achmetow', t: 'In der Hütte am Pfad wohnt im Sommer ein Hirte. Jetzt ist sie leer. Hoffe ich.' },
     { s: 'Kasakow', t: 'Leuchtraketen sparsam. Wir haben keine Nachtsichtgeräte für alle – nur die Zielfernrohre der Scharfschützen. Um halb fünf ist der Hubschrauber am Abholpunkt, mit oder ohne uns.' },
   ],
-  objectivesPreview: ['Stellung an der Einmündung beziehen', 'Den Saumpfad sperren (Pionier)', 'Fünf Karawanen aufhalten – höchstens eine darf durchkommen', 'Vor dem Morgengrauen (ca. 21 Minuten) zum Abholpunkt zurückkehren', 'Optional: Mindestens zwei Karawanen sichern statt zerstören', 'Optional: Höchstens 2 Gefallene'],
+  objectivesPreview: ['Stellung an der Einmündung beziehen', 'Den Saumpfad sperren (Pionier)', 'Fünf Karawanen aufhalten – höchstens eine darf durchkommen', 'Vor dem Morgengrauen (ca. 21 Minuten) zum Abholpunkt zurückkehren', 'Optional: Mindestens zwei Karawanen sichern statt zerstören', 'Achtung: Sprengfallen im Seitental, Beobachter auf dem Kamm über der Sperre', 'Optional: Höchstens 2 Gefallene'],
   forces: ['8× Fallschirmjäger (WDW), 1× PK-Schütze, 1× RPG-Trupp, 2× Scharfschütze (Nachtzielgerät), 2× Pionier, 1× Offizier, 1× Sanitäter', 'Fähigkeiten: Leuchtrakete, Artilleriefeuer 122 mm nach Karte (2×)'],
   map: { size: 360, seed: 1985, terrainStyle: 'mountains', palette: 'afghan', relief: 16, baseHeight: 6, seaLevel: 0, scatterTrees: 6, features: feats },
   env: { season: 'autumn', sunElev: 20, sunAzim: 220, fogDensity: 0.0026, night: true },
@@ -45,6 +47,11 @@ export default {
     // Posten der Gegenseite am Pfad
     post(g, [['af_muj_rifle', 2]], -30, 46, { r: 20, tags: ['picket'] });
     post(g, [['af_muj_ak', 2]], 40, 30, { r: 22, tags: ['picket'] });
+    // V7-L2: Sprengfallen im Seitental (Pioniere räumen), Hangstellung auf dem Kamm über der Sperre (getarnt, Nachtziel nur auf kurze Distanz)
+    mines(g, { x: -42, z: 98, w: 14, h: 12, density: 0.55, tag: 'ied' });
+    mines(g, { x: -34, z: 62, w: 12, h: 10, density: 0.5, tag: 'ied' });
+    slope(g, { x: 30, z: -34, r: 40, face: [-36, 8], dig: true, camo: true, tag: 'kamm',
+      units: sc(g, [['af_muj_ak', 1], ['af_muj_rifle', 1]], [['af_muj_ak', 2], ['af_muj_rifle', 1]], [['af_muj_ak', 2], ['af_muj_dshk', 1], ['af_muj_rifle', 2]]) });
 
     g.addObjective('pos', 'Stellung an der Einmündung des Seitentals beziehen');
     g.addObjective('block', 'Saumpfad sperren (Pionier an der Markierung)');
@@ -78,6 +85,7 @@ export default {
   },
   update(g, dt) {
     if (g.ended) return;
+    clearByEngineers(g, dt, 'UA');
     const us = alive(g, 'UA');
     if (!us.length) { g.lose('Die Patrouille ist verloren.'); return; }
     if (g.time > LIMIT && !this.heli) { settle(g, 'exfil', 'failed'); g.lose('Der Morgen graut. Der Hubschrauber konnte nicht länger warten – die Patrouille muss sich zu Fuß durchschlagen.'); return; }
@@ -125,7 +133,8 @@ export default {
         settle(g, 'stop', 'done'); settle(g, 'secure', this.secured >= 2 ? 'done' : 'failed');
         this.phase = 'exfil';
         const o = g.objectives.find((q) => q.id === 'exfil'); o.hidden = false; g.emit('objectives');
-        g.say('Kasakow', 'Genug für diese Nacht. Alle zum Abholpunkt – der Hubschrauber wartet nicht.', 5);
+        g.say('Kasakow', 'Genug für diese Nacht. Alle zum Abholpunkt – der Hubschrauber wartet nicht. Achtung: Im Seitental könnten sie sich inzwischen eingegraben haben.', 5);
+        g.later(20, () => { if (!g.ended) lurk(g, { x: -62, z: 88, face: [-42, 100], range: 36, tag: 'rueck', units: sc(g, [['af_muj_ak', 2]], [['af_muj_ak', 2], ['af_muj_rpg', 1]], [['af_muj_ak', 3], ['af_muj_rpg', 1]]) }); });
         g.later(30, () => { if (!g.ended) wave(g, [['af_muj_ak', 4], ['af_muj_rpg', 1]], EAST, [[60, 22], BLOCK, [-40, 60]], { tags: ['esc'] }); });
       }
       return;

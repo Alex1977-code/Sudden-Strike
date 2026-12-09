@@ -1,6 +1,7 @@
 // ISAF 2 – „Der Brunnen“ (Herbst 2009): Nachtverteidigung. Ein Brunnenbau mitten im Dorf wird bis zum Morgen abgesichert –
 // Stellungen um das Dorf halten, Leuchtraketen und Nachtsicht nutzen, das Dorf selbst so weit wie möglich schonen.
 import { near, setText, settle, wave, post, fort, villageWatch, overrun, nightVision, mmss } from './_h.js';
+import { sc, lurk, slope, mines, counterattack, artilleryOnCluster } from './_l2.js'; // V7-L2
 
 const WELL = [0, 2];
 const BUILD = 660; // s Bauzeit (ungestört)
@@ -29,8 +30,9 @@ export default {
     { s: 'Oberfeldwebel Katrin Wendt', t: 'Wir brauchen gut elf Minuten ungestörte Arbeit. Kommt die Gegenseite bis an die Baustelle, ruht der Bohrer. Das Bohrgerät darf nicht verloren gehen.' },
     { s: 'Sprachmittler Farid', t: 'Die Leute bleiben in ihren Häusern. Sie haben Angst – vor denen da draußen und auch vor uns. Bitte schießt nicht in die Höfe.' },
     { s: 'Albrecht', t: 'Vier Stellungen um das Dorf: Nord zu den Hügeln, West zur Grünen Zone am Fluss, Ost zum Wadi, Süd am Fahrweg. Nachtsichtgeräte auf, Leuchtraketen nur, wenn ihr etwas seht. Der Mörser im Feldlager unterstützt – aber nicht ins Dorf.' },
+    { s: 'Wendt', t: 'Die Aufklärung meldet Beobachter auf dem Hügel im Norden – von dort sehen sie in die Stellung hinunter, und ein MG schießt bergab weit. Außerdem rechnen wir damit, dass sie die Zufahrt von Süden belauern, sobald Verstärkung kommt. Gegenstoß nach Mörserfeuer ist ihr Muster.' },
   ],
-  objectivesPreview: ['Die Baustelle schützen, bis der Brunnen fertig ist (ca. 11 Minuten)', 'Das Bohrgerät nicht verlieren', 'Optional: Keine Schäden im Dorf', 'Optional: Mörsertrupp in den Hügeln ausschalten'],
+  objectivesPreview: ['Die Baustelle schützen, bis der Brunnen fertig ist (ca. 11 Minuten)', 'Das Bohrgerät nicht verlieren', 'Optional: Keine Schäden im Dorf', 'Optional: Mörsertrupp in den Hügeln ausschalten', 'Optional: Beobachter auf der Nordhöhe ausschalten (Belohnung: 2× Mörserfeuer)'],
   forces: ['8× Schützentrupp, 3× MG4, 1× Scharfschütze, 1× Panzerfaust 3, 2× Pionier, 1× Sanitäter, 1× JTAC', '4× Sandsackstellung (MG), 1× Dingo, 1× Eagle IV', 'Bohrgerät (Lkw)', 'Verstärkung: Dingo mit Schützentrupp', 'Fähigkeiten: Leuchtrakete, Drohnenaufklärung, Mörserfeuer 120 mm (3×)'],
   map: { size: 320, seed: 9092, terrainStyle: 'hills', palette: 'afghan', relief: 5, baseHeight: 4, seaLevel: 0, scatterTrees: 12, features: feats },
   env: { season: 'summer', sunElev: 30, sunAzim: 200, fogDensity: 0.0022, night: true },
@@ -65,6 +67,16 @@ export default {
     g.addObjective('rig', 'Bohrgerät nicht verlieren');
     g.addObjective('village', 'Keine Schäden im Dorf', { optional: true });
     g.addObjective('mortar', 'Mörsertrupp in den Hügeln ausschalten', { optional: true, hidden: true });
+    // V7-L2: Hangstellung auf der Nordhöhe (getarnt, feuert bergab), Hinterhalt an der Südzufahrt, Gegenstoß nach Mörserfeuer
+    this.hh = slope(g, { x: 10, z: -136, r: 45, face: [0, -64], dig: true, camo: true, tag: 'nordhoehe',
+      units: sc(g, [['af_tal_pkm', 1], ['af_tal_fighter', 1]], [['af_tal_pkm', 1], ['af_tal_sniper', 1], ['af_tal_fighter', 2]], [['af_tal_pkm', 1], ['af_tal_sniper', 1], ['af_tal_fighter', 3], ['af_tal_rpg', 1]]) });
+    g.addObjective('nord', 'Beobachter auf der Nordhöhe ausschalten (Belohnung: 2× Mörserfeuer)', { optional: true });
+    lurk(g, { x: 26, z: 112, face: [2, 100], range: 34, tag: 'suedamb',
+      units: sc(g, [], [['af_tal_rpg', 1], ['af_tal_fighter', 2]], [['af_tal_rpg', 2], ['af_tal_fighter', 2], ['af_tal_pkm', 1]]) });
+    mines(g, { x: -44, z: -52, w: 18, h: 10, density: 0.5, tag: 'zufahrt' });   // Wege im Vorfeld
+    artilleryOnCluster(g, { interval: sc(g, 80, 40, 36), shells: sc(g, 4, 7, 8), weapon: 'mortar', min: 4, first: sc(g, 240, 85, 70), spotter: 'nordhoehe' });
+    counterattack(g, { trigger: { time: 330 }, at: [0, -30], from: [30, -170], delay: 30, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Mörserfeuer – danach Gegenstoß von Norden, auseinanderziehen!',
+      units: [['af_tal_fighter', 4], ['af_tal_pkm', 1], ['af_tal_rpg', 1]] });
     this.markers = [
       { x: WELL[0], z: WELL[1], r: 12, label: 'Brunnen (Baustelle)', color: '#5db8ff' },
       ...Object.entries(POS).map(([k, [x, z]]) => ({ x, z, r: 9, label: 'Stellung ' + { N: 'Nord', W: 'West', E: 'Ost', S: 'Süd' }[k], color: '#8fb573' })),
@@ -90,6 +102,12 @@ export default {
     T(340, () => { atk(N, [['af_tal_fighter', 4], ['af_tal_pkm', 1], ['af_tal_commander', 1]], 'Größere Gruppe aus dem Norden!'); atk(W, [['af_tal_fighter', 2], ['af_tal_rpg', 1]], null); });
     T(430, () => atk(E, [['af_tal_technical', 1], ['af_tal_fighter', 3]], 'Fahrzeug mit schwerem MG im Wadi!', { spacing: 6 }));
     T(510, () => atk(S, [['af_tal_fighter', 3], ['af_tal_sniper', 1]], 'Kontakt am Fahrweg im Süden – sie versuchen es von hinten!'));
+    if (sc(g, 0, 1, 1)) { // V7-L2: Normal/Schwer – zusätzliche Wellen und Mörserfeuer auf gehäufte Kräfte (Beobachter auf der Nordhöhe lenkt es)
+      T(175, () => atk(N, [['af_tal_fighter', 5], ['af_tal_rpg', 1], ['af_tal_pkm', 1]], 'Zweiter Trupp von den Hügeln im Norden!'));
+      T(395, () => atk(E, [['af_tal_technical', 2], ['af_tal_fighter', 3], ['af_tal_rpg', 1]], 'Wieder Fahrzeuge im Wadi!', { spacing: 6 }));
+      T(470, () => atk(W, [['af_tal_fighter', 5], ['af_tal_pkm', 1], ['af_tal_rpg', 1]], 'Zweiter Angriff aus der Grünen Zone!'));
+      T(560, () => atk(S, [['af_tal_fighter', 5], ['af_tal_rpg', 1], ['af_tal_pkm', 1]], 'Sie kommen wieder von Süden!'));
+    }
     T(590, () => { atk(N, [['af_tal_fighter', 4], ['af_tal_pkm', 1], ['af_tal_rpg', 1]], 'Letzter Ansturm von Norden!'); atk(W, [['af_tal_fighter', 3]], null); });
   },
   update(g, dt) {
@@ -100,6 +118,10 @@ export default {
     const left = BUILD - this.prog;
     setText(g, 'well', this.paused ? `Baustelle schützen – Arbeiten unterbrochen (${mmss(left)})` : `Baustelle schützen – Brunnen fertig in ${mmss(left)}`);
     if (g.objState('mortar') === 'open' && g.objectives.find((o) => o.id === 'mortar')?.hidden === false && g.countTag('mortar') === 0) { settle(g, 'mortar', 'done'); g.say('Wendt', 'Mörsertrupp ist still.', 3); }
+    if (g.objState('nord') === 'open' && !g.countTag('nordhoehe')) {
+      settle(g, 'nord', 'done'); g.addAbilityCharges('af_c2_mortar120', 2);
+      g.say('Wendt', 'Nordhöhe ist still. Der Mörser im Lager hat euch zwei Feuerschläge gutgeschrieben.', 5);
+    }
     if (this.village.loss() > 0.15) settle(g, 'village', 'failed');
     if (!this.rig.alive) { settle(g, 'rig', 'failed'); settle(g, 'well', 'failed'); g.lose('Das Bohrgerät ist zerstört. Der Brunnen wird in diesem Jahr nicht mehr fertig.'); return; }
     if (overrun(g, this.st, 'well', WELL[0], WELL[1], 30, { dt, grace: 15 })) { settle(g, 'well', 'failed'); g.lose('Die Baustelle ist überrannt. Der Bohrtrupp musste sich zurückziehen.'); return; }
@@ -107,7 +129,7 @@ export default {
     if (left <= 0) {
       settle(g, 'well', 'done'); settle(g, 'rig', 'done'); settle(g, 'village', 'done');
       if (g.objectives.find((o) => o.id === 'mortar')?.hidden) g.objectives.find((o) => o.id === 'mortar').hidden = false;
-      settle(g, 'mortar', g.countTag('mortar') === 0 ? 'done' : 'failed');
+      settle(g, 'mortar', g.countTag('mortar') === 0 ? 'done' : 'failed'); settle(g, 'nord', g.countTag('nordhoehe') === 0 ? 'done' : 'failed');
       g.say('Wendt', 'Wasser! Der Brunnen läuft. Der Dorfälteste kommt heraus – er nickt nur. Das reicht.', 6);
       g.win('Bei Sonnenaufgang läuft der Brunnen. Der Bohrtrupp rückt ab, die Stellungen werden geräumt.');
     }
