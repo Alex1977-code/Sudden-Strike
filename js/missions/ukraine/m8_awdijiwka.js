@@ -1,6 +1,11 @@
 // Mission 8 – Awdijiwka, Februar 2024: Rückzugsgefecht aus der Kokerei. Verwundete und Ausrüstung durch den schmalen
 // Korridor nach Westen bringen, die Nachhut deckt; Su-34 werfen Gleitbomben (KAB, Skript über js/eras/modern m_kab).
-import { placeMap, wave, near, ground, living, enemyKab, clusterIn, objCount } from './_util.js';
+import { placeMap, wave as wave0, near, ground, living, enemyKab, clusterIn, objCount } from './_util.js';
+// V7-L1: anspruchsvoller – Minen an den Korridorflanken, getarnte Panzerabwehr (Kornet/RPG) in den Flanken des Bahndamms,
+// FPV auf die Evakuierungsfahrzeuge (Normal/Schwer), Sturmgruppen nach Schwierigkeit, zweiter Lkw als Belohnung für die freie Sperrstellung.
+import { fpvStrikes, reinforceOnObjective } from '../../game/missionkit.js';
+import { hide, mines, n, rank } from './_hard.js';
+const wave = (g, list, ...rest) => wave0(g, list.map(([k, c]) => (k === 'm_storm' ? [k, Math.max(2, c + n(g, -1, 0, 1))] : [k, c])), ...rest);
 
 const PLANT = [-145, -175];   // Kokerei (Ofenbatterien)
 const EX = [-258, 36];        // Sammelpunkt West (Korridor Richtung Lastotschkyne)
@@ -23,6 +28,7 @@ export default {
     { s: 'Hauptmann Taras Lytvyn (Nachhut)', t: 'Am Verbandsplatz in der Kokerei liegen die ersten Verwundeten, weitere werden aus den Stellungen gebracht – vierzehn insgesamt. Wir haben einen Lastwagen, einen BMP, einen Versorgungs-Lkw und einen Logistik-Roboter. Alles muss zum Sammelpunkt im Westen, notfalls in mehreren Fahrten. Meine Leute halten die Werkshallen, bis alle draußen sind – dann ziehen wir nach.' },
     { s: 'Sova (Aufklärung)', t: 'Der Korridor ist schmal: Am Bahndamm westlich der Kokerei hat sich eine Sperrstellung eingenistet – die muss zuerst weg. Von Norden und Süden schieben sich Sturmgruppen heran, um ihn zu schließen. Su-34 werfen KAB auf jede Ansammlung – bei der Warnung den markierten Kreis sofort räumen. Der BMP kann die gehenden Verwundeten aufnehmen (Rechtsklick der Infanterie auf das Fahrzeug).' },
     { s: 'Lytvyn', t: 'In zwölf Minuten ist der Korridor zu. Niemand bleibt zurück, der noch gerettet werden kann.' },
+    { s: 'Sova', t: 'Der Bahndamm ist gesperrt, und seine Flanken sind es auch: Rechts und links des Korridors liegen Minen, im Gleisbett sitzen getarnte Kornet-Teams, die jedes Fahrzeug fassen, das vor der Räumung durchfährt. Über der Kokerei kreist ihre Orlan, und FPV-Piloten suchen die Lkw. Erst räumen, dann fahren – ist die Sperre weg, kommt ein zweiter Lkw für die Verwundeten.' },
   ],
   objectivesPreview: ['Sperrstellung am Bahndamm ausschalten', `Mindestens ${NEED} von 14 Verwundeten zum Sammelpunkt West bringen`, 'Korridor schließt nach 12 Minuten', 'Optional: Ausrüstung bergen (Versorgungs-Lkw oder Logistik-UGV)', 'Optional: Mindestens 4 Mann der Nachhut kehren zurück'],
   forces: ['14 Verwundete (nach und nach am Verbandsplatz), 1× Sanitäter', '1× Lkw, 1× BMP-2', '1× Versorgungs-Lkw, 1× Logistik-UGV', 'Nachhut: 6× Schützen, 2× MG, 2× Javelin, 1× Scharfschütze, 1× Offizier, 1× Glasfaser-FPV-Operator', 'Artillerie, Glasfaser-FPV, Nebel'],
@@ -36,7 +42,7 @@ export default {
   noDefaultDefeat: true,
 
   setup(g) {
-    this.saved = 0; this.equipSaved = 0; this.rearSaved = 0; this.kabN = 0;
+    this.saved = 0; this.equipSaved = 0; this.rearSaved = 0; this.kabN = 0; this.spawned = 0; // V7-L1: spawned wurde bei „Erneut versuchen“ nicht zurückgesetzt (sofortige Niederlage)
     this.markers = [
       { x: EX[0], z: EX[1], r: EXR, label: 'Sammelpunkt West', color: '#5db8ff' },
       { x: PLANT[0], z: PLANT[1], r: 40, label: 'Kokerei', color: '#ffd500' },
@@ -60,6 +66,13 @@ export default {
     // weitere Verwundete werden aus den Stellungen zum Verbandsplatz gebracht
     for (let k = 1; k <= 5; k++) g.later(k * 48, () => { if (!g.ended) { this.addWounded(g, 2); g.say('Sanitäter', `Zwei weitere Verwundete am Verbandsplatz (${4 + k * 2}/14).`, 3); } });
 
+    // V7-L1: Minen an den Korridorflanken, getarnte Panzerabwehr in den Flanken des Bahndamms, FPV auf Fahrzeuge, Belohnung: zweiter Lkw
+    mines(g, -238, -74, { normal: 0.35, hard: 0.6, r: 9, kind: 'at' });
+    mines(g, -198, -40, { normal: 0.35, hard: 0.6, r: 9, kind: 'mixed' });
+    hide(g, { x: -246, z: -104, normal: [['e_atgm', 1], ['e_rpg', 1]], hard: [['e_atgm', 2], ['e_rpg', 1]], range: 42, face: [-218, -66], tag: 'flank' });
+    hide(g, { x: -192, z: -14, normal: [['e_atgm', 1], ['e_mg', 1]], hard: [['e_atgm', 1], ['e_rpg', 1], ['e_mg', 1]], range: 42, face: [-222, -50], tag: 'flank' });
+    if (rank(g) > 0) fpvStrikes(g, { from: [20, -160], interval: 80, count: 1, type: 'm_kvn', first: 100, zone: { x: -180, z: -140, r: 140 } });
+    reinforceOnObjective(g, { trigger: { objective: 'block' }, units: [['ua_truck', 1]], at: [-150, -190], to: [-176, -160], msg: 'Sperrstellung frei – ein zweiter Lkw für die Verwundeten trifft am Verbandsplatz ein.' });
     g.addObjective('block', 'Sperrstellung am Bahndamm ausschalten');
     g.addObjective('wounded', `Verwundete zum Sammelpunkt West bringen (0/${NEED})`);
     g.addObjective('corridor', 'Rückzug abschließen, bevor der Korridor schließt');

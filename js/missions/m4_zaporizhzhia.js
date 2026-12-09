@@ -1,4 +1,9 @@
 // Mission 4 – Durchbruch bei Saporischschja (Gegenoffensive mit Leopard 2, Minenfeldern, HIMARS)
+// V7-L1: anspruchsvoller – zusätzliche verdeckte Minen auf der Straße, Draht vor dem Dorf, getarnte Kornet-Teams in den Flanken,
+// Höhenstellung bei der Batterie, Gegenstoß nach der Einnahme (Halten-Phase), Verstärkung als Belohnung. Leicht: wie bisher.
+import { holdHeight, reserve, counterattack, reinforceOnObjective, byDiff } from '../game/missionkit.js';
+import { hide, mines, fence, n, rank } from './ukraine/_hard.js';
+import { overrun } from './ukraine/_util.js';
 const VILLAGE = [0, -72];
 const MINES = [[-46, -14, 16], [-12, -10, 12], [20, -18, 14], [56, -14, 15], [-80, -20, 14], [88, -22, 13]];
 
@@ -11,6 +16,7 @@ export default {
     { s: 'Oberst Koval', t: 'Die Gegenoffensive beginnt. Vor uns: Nowa Dolyna, dahinter die Surowikin-Linie. Der Gegner hatte Monate Zeit, sich einzugraben – und er hat das Land mit Minen gepflastert.' },
     { s: 'Sova', t: 'Unsere Aufklärungsdrohnen machen die Minenfelder sichtbar. Fahrt NICHT blind hinein. Hinter dem Dorf feuert eine Artilleriebatterie, und im Nordwesten liegt ein Munitionsdepot – ein Ziel für HIMARS.' },
     { s: 'Leutnant Andrij Shevchuk (Leopard-Zug)', t: 'Drei Leoparden, frisch aus Deutschland. Wir zeigen ihnen die Front – aber nicht die Flanke. Und haltet uns die Ka-52 vom Hals.' },
+    { s: 'Sova', t: 'Neu in der Lage: Zwischen den Baumreihen liegen Kornet-Teams getarnt – wer in die Lücke zwischen den Feldern fährt, wird von der Flanke gefasst. Vor dem Dorf zieht sich Stacheldraht, auf der Straße selbst vermuten wir weitere Minen. Und sobald wir im Dorf stehen, kommt der Gegenstoß aus der Reserve – dann Leoparden hinter die Häuser. Der Nachschub-Lkw bleibt hinter den Panzern.' },
   ],
   objectivesPreview: ['Artilleriebatterie hinter dem Dorf zerstören', 'Munitionsdepot im Nordwesten zerstören', 'Nowa Dolyna einnehmen', 'Optional: Höchstens einen Leopard verlieren'],
   forces: ['3× Leopard 2A6', '2× M2 Bradley', '1× Gepard', '6× Schützen', '2× Javelin', '1× Stinger', '1× Drohnenpilot', '2× Aufklärungsdrohne', '1× HIMARS', 'Fähigkeiten: Aufklärung, HIMARS, FPV (4×), Artillerie'],
@@ -71,6 +77,20 @@ export default {
     g.spawnGroup([['e_rifle', 3], ['e_mg', 1]], 'RU', -90, -96, { spacing: 3, ai: { mode: 'guard', radius: 30 } });
     g.spawn('orlan', 'RU', 0, -100, { ai: { mode: 'loiter', center: [0, 20], radius: 60 } });
 
+    // V7-L1: verdeckte Minen auf der Straße (zusätzlich zu den markierbaren Feldern), Draht, getarnte Kornet-Teams in den Flanken
+    mines(g, 0, -30, { normal: 0.3, hard: 0.55, r: 9, kind: 'at' });
+    mines(g, -56, -26, { normal: 0.3, hard: 0.5, r: 10, kind: 'ap' });
+    fence(g, [[-46, -40], [-16, -42]]); fence(g, [[16, -42], [48, -40]]);
+    hide(g, { x: -60, z: -42, normal: [['e_atgm', 1], ['e_mg', 1]], hard: [['e_atgm', 2], ['e_mg', 1]], range: 42, face: [-30, 0], tag: 'flank' });
+    hide(g, { x: 62, z: -44, normal: [['e_atgm', 1], ['e_rpg', 1]], hard: [['e_atgm', 2], ['e_rpg', 1]], range: 42, face: [30, 0], tag: 'flank' });
+    // Höhenstellung bei der Batterie (Hügel im Südosten): MG/Kornet mit Blick auf die Ostflanke
+    if (rank(g) > 0) holdHeight(g, { x: 100, z: -105, r: 30, face: [60, -30], units: byDiff(g, { easy: [['e_mg', 1], ['e_rifle', 2]], normal: [['e_mg', 1], ['e_atgm', 1], ['e_rifle', 2]], hard: [['e_mg', 2], ['e_atgm', 1], ['e_rifle', 3]] }), dig: true, camo: true });
+    // Reserve hinter dem Dorf für den Gegenstoß nach der Einnahme
+    if (rank(g) > 0) reserve(g, { x: 6, z: -118, units: byDiff(g, { easy: [['bmp', 1], ['e_rifle', 3]], normal: [['bmp', 1], ['t72', 1], ['e_rifle', 4]], hard: [['bmp', 2], ['t72', 1], ['e_rifle', 5], ['e_rpg', 1]] }), tag: 'reserve', radius: 24 });
+    if (rank(g) > 0) counterattack(g, { trigger: { objective: 'village' }, at: [VILLAGE[0], VILLAGE[1]], units: 'reserve', delay: 30, max: 10, radius: 120, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Gegenstoß aus der Reserve auf Nowa Dolyna!' });
+    // Belohnung: Batterie zerstört → Schützentrupp mit Javelin als Nachschub
+    reinforceOnObjective(g, { trigger: { objective: 'arty' }, units: [['rifle', 4], ['javelin', 1]], at: [0, 140], to: [0, 96], msg: 'Die Batterie schweigt – ein Schützentrupp mit Javelin stößt zur Spitze.' });
+    this.holdStarted = false; this.st = {};
     g.addObjective('arty', 'Artilleriebatterie hinter dem Dorf zerstören');
     g.addObjective('depot', 'Munitionsdepot im Nordwesten zerstören');
     g.addObjective('village', 'Nowa Dolyna einnehmen (Dorf von Feinden säubern)');
@@ -87,7 +107,7 @@ export default {
     });
     g.every(80, () => {
       if (g.ended) return false;
-      for (let i = 0; i < 2; i++) g.spawn('lancet', 'RU', -30 + i * 60, -128, { ai: { mode: 'hunt', huntRadius: 280, points: [[0, 60], [0, 100]] } });
+      for (let i = 0; i < n(g, 1, 2, 3); i++) g.spawn('lancet', 'RU', -30 + i * 60, -128, { ai: { mode: 'hunt', huntRadius: 280, points: [[0, 60], [0, 100]] } });
       g.alert('⚠ Lancet-Drohnen jagen unsere Fahrzeuge!', 3);
     }, 85);
   },
@@ -127,7 +147,15 @@ export default {
         if (this.capT > 3) { g.setObjective('village', 'done'); g.say('Shevchuk', 'Nowa Dolyna ist frei! Die Flagge weht über der Schule.', 5); }
       } else this.capT = 0;
     }
-    if (!g.ended && ['arty', 'depot', 'village'].every((id) => g.objState(id) === 'done')) {
+    // V7-L1: nach der Einnahme Halten-Phase gegen den Gegenstoß (Normal 100 s, Schwer 110 s; Leicht ohne Halten-Phase)
+    if (!g.ended && rank(g) > 0 && !this.holdStarted && g.objState('village') === 'done') {
+      this.holdStarted = true;
+      g.addObjective('hold', 'Nowa Dolyna gegen den Gegenstoß halten');
+      g.say('Sova', 'Reserve formiert sich hinter dem Dorf – Gegenstoß in Kürze. Leoparden hinter die Häuser, Javelins an die Ostseite!', 6);
+      g.setCountdown(n(g, 60, 100, 110), 'Dorf gesichert in', () => { if (!g.ended) g.setObjective('hold', 'done'); });
+    }
+    if (!g.ended && g.objState('hold') === 'open' && overrun(g, this.st, 'vil', VILLAGE[0], VILLAGE[1], 36, { dt, grace: 14 })) { g.setObjective('hold', 'failed'); g.lose('Nowa Dolyna wurde zurückerobert.'); return; }
+    if (!g.ended && ['arty', 'depot', 'village', ...(rank(g) > 0 ? ['hold'] : [])].every((id) => g.objState(id) === 'done')) {
       if (g.objState('leo') === 'open') g.setObjective('leo', 'done');
       g.win('Der Durchbruch ist gelungen. Nowa Dolyna ist befreit.');
     }

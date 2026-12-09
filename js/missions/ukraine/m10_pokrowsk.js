@@ -1,6 +1,11 @@
 // Mission 10 – Pokrowsk, Herbst 2025: Logistikstraße gegen Infiltrationstrupps und Drohnenschwärme halten (Glasfaser-FPV,
 // EloKa, Abfangdrohnen). Ortsvorlage Pokrowsk, Rasputiza und Morgennebel.
-import { placeMap, wave, near, ground, living, objCount, housesNear, garrisonNow } from './_util.js';
+import { placeMap, wave as wave0, near, ground, living, objCount, housesNear, garrisonNow } from './_util.js';
+// V7-L1: anspruchsvoller – getarnte Panzerabwehr/MG am Straßenrand, Minen an den Banketten, Pioniere zum Räumen, Gegenstoß auf den
+// Stützpunkt nach der vierten Fahrt, Infiltrationstrupps nach Schwierigkeit, Belohnungen (Glasfaser-FPV/EloKa) für ausgeschaltete Drohnenteams.
+import { counterattack } from '../../game/missionkit.js';
+import { hide, mines, n, rank } from './_hard.js';
+const wave = (g, list, ...rest) => wave0(g, list.map(([k, c]) => (k === 'm_storm' ? [k, Math.max(2, c + n(g, -1, 1, 2))] : [k, c])), ...rest);
 
 const HQ = [4, 50];                 // Umschlagpunkt an der E 50 (Stützpunkt)
 const ROUTE = [[-118, -200], [-112, -80], [-104, 40], [-60, 52], [HQ[0], HQ[1]]];
@@ -20,6 +25,7 @@ export default {
     { s: 'Hauptfeldwebel Olena Kravets (Drohnenabwehr)', t: 'Die Straße kommt von Norden über die H 32 und biegt an der E 50 nach Osten zu unserem Stützpunkt ab. Wir müssen acht Fahrten durchbringen – Lastwagen und Logistik-Roboter. Funkgesteuerte Drohnen holen Störsender und Abfangtrupp herunter. Gegen Glasfaser-Drohnen hilft das nicht: die müssen wir abschießen – oder ihre Piloten finden.' },
     { s: 'Sova (Aufklärung)', t: 'Drei feindliche Drohnenteams verstecken sich in Häusern im Süden. Solange sie arbeiten, kommen Schwärme. Unsere Glasfaser-Operatoren reichen 55 Meter weit – mit Deckung heranführen.' },
     { s: 'Kravets', t: 'Schlamm überall: abseits der Straße kommen Räder kaum voran. Und der Nebel am Morgen hilft beiden Seiten.' },
+    { s: 'Sova', t: 'Neu: Am Straßenrand sitzen getarnte Teams mit RPG und MG, die Bankette sind stellenweise vermint – zwei Pioniere sind bei uns, sie finden und räumen Minen. Nach der vierten Fahrt greifen sie den Stützpunkt an. Für jedes ausgeschaltete Drohnenteam gibt es Nachschub für Glasfaser-FPV und Störsender.' },
   ],
   objectivesPreview: [`${NEED} Nachschubfahrten zum Stützpunkt bringen`, 'Gefechtsstand darf nicht fallen', `Nicht mehr als ${MAXLOST - 1} Fahrzeuge verlieren`, 'Optional: drei feindliche Drohnenteams ausschalten'],
   forces: ['Gefechtsstand', '6× Schützen, 2× MG, 1× Javelin, 1× Scharfschütze', '2× Drohnenabwehr-Trupp, 1× Abfangdrohnen-Trupp, 1× Skynex', '2× Glasfaser-FPV-Operator, 1× Drohnenpilot', '2× UGV Themis (MG)', 'EloKa-Störsender, Glasfaser-FPV, FPV, Artillerie, Aufklärung'],
@@ -33,7 +39,7 @@ export default {
   noDefaultDefeat: true,
 
   setup(g) {
-    this.delivered = 0; this.lost = 0; this.sent = 0; this.teams = 0;
+    this.delivered = 0; this.lost = 0; this.sent = 0; this.teams = 0; this.rew = 0;
     this.markers = [
       { x: HQ[0], z: HQ[1], r: 16, label: 'Stützpunkt', color: '#5db8ff' },
       { x: START[0], z: START[1] + 20, r: 14, label: 'Nachschub (H 32)', color: '#5db8ff' },
@@ -47,6 +53,13 @@ export default {
     g.spawn('m_interceptor', 'UA', -40, 40);
     g.spawn('m_skynex', 'UA', 26, 40);
     g.spawn('m_ugv_mg', 'UA', -110, 70); g.spawn('m_ugv_mg', 'UA', 2, 90);
+    // V7-L1: Pioniere (Minen räumen), Versorgungs-Lkw für den Stützpunkt, getarnte Teams am Straßenrand, Bankett-Minen, Gegenstoß
+    g.spawnGroup([['ua_engineer', 2]], 'UA', -84, 52, { spacing: 3 });
+    hide(g, { x: -138, z: -108, normal: [['e_atgm', 1], ['e_rpg', 1], ['e_mg', 1]], hard: [['e_atgm', 1], ['e_rpg', 1], ['e_mg', 1]], range: 45, face: [-112, -80], tag: 'roadwatch' });
+    hide(g, { x: -86, z: -10, normal: [['e_atgm', 1], ['e_rpg', 1], ['e_mg', 1]], hard: [['e_atgm', 1], ['e_rpg', 1], ['e_mg', 1]], range: 42, face: [-106, 12], tag: 'roadwatch' });
+    mines(g, -126, -150, { normal: 0.25, hard: 0.45, r: 8, kind: 'at' });
+    mines(g, -92, -50, { normal: 0.25, hard: 0.45, r: 8, kind: 'mixed' });
+    if (rank(g) > 0) counterattack(g, { trigger: () => this.delivered >= 4, at: [HQ[0], HQ[1] - 10], units: [['m_moto', 3], ['m_storm', 4]], from: [200, 120], delay: 20, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Gegenstoß auf den Stützpunkt aus Osten!' });
 
     // Feindliche Drohnenteams versteckt im Süden (in Häusern)
     [[-40, 186], [96, 172], [170, 210]].forEach(([x, z], i) => {
@@ -80,7 +93,7 @@ export default {
       for (let i = 0; i < n; i++) g.spawn('m_molniya', 'RU', -150 + i * 80, 255, { ai: { mode: 'hunt', huntRadius: 420, targetTag: 'supply', points: [[-104, 40], [-110, -60]] } });
       g.alert(`⚠ Molniya-Schwarm (${n}) aus dem Süden!`, 2.5);
     }, 60);
-    g.every(110, () => {
+    g.every(n(g, 130, 100, 85), () => {
       if (g.ended) return false;
       g.spawn('lancet', 'RU', 200, 250, { ai: { mode: 'hunt', huntRadius: 460, points: [[-100, 0]] } });
     }, 150);
@@ -111,6 +124,12 @@ export default {
       }
     }
     const killed = 3 - this.teams;
+    // Belohnungen für ausgeschaltete Drohnenteams (je einmal)
+    this.rew = this.rew || 0;
+    if (killed > this.rew) {
+      for (let k = this.rew; k < killed; k++) { if (k === 0) g.addAbilityCharges('m_fiberfpv', 1); else if (k === 1) g.addAbilityCharges('ew', 1); }
+      this.rew = killed; g.say('Kravets', 'Ein Drohnenteam weniger – Nachschub für Glasfaser-FPV und Störsender ist freigegeben.', 4);
+    }
     objCount(g, 'dteam', 'Feindliche Drohnenteams ausschalten', killed, 3);
     if (killed >= 3 && g.objState('dteam') === 'open') { g.setObjective('dteam', 'done'); g.say('Sova', 'Die Drohnenteams sind ausgeschaltet. Die Schwärme werden kleiner.', 5); }
     // Ankunft am Stützpunkt

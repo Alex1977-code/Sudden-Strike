@@ -1,4 +1,8 @@
 // Mission 2 – Schwarm über Charkiw (Drohnenkrieg: Aufklärer abschießen, Artillerie mit FPV jagen, Gegenangriff halten)
+// V7-L1: anspruchsvoller – Dammstraße im Westen gesprengt (Umweg/Notbrücke), Minen und getarnte Panzerabwehr an den Ausgängen,
+// EloKa-Störsender des Gegners (verbaut Spielerdrohnen), Höhenstellung bei der Batterie, stärkere Gegenangriffe. Leicht: wie bisher.
+import { bridgeDestroyed, blowBridgeOnRetreat, bridgeWatch, ewZone, holdHeight, byDiff } from '../game/missionkit.js';
+import { hide, mines, rank, n } from './ukraine/_hard.js';
 export default {
   id: 'm2',
   title: 'Schwarm über Charkiw',
@@ -8,9 +12,10 @@ export default {
     { s: 'Oberst Koval', t: 'Die Gegenoffensive bei Charkiw läuft. Jenseits des Flusses steht eine Batterie Msta-S, die jeden unserer Vorstöße zerhackt. Ihre Augen sind zwei Orlan-Drohnen.' },
     { s: 'Sova', t: 'Ohne Orlan keine Zielkoordinaten. Erst blenden wir sie – Gepard und Stinger holen die Aufklärer vom Himmel. Dann schicken wir die FPV-Schwärme über den Fluss.' },
     { s: 'Drohnenpilot „Taras"', t: 'Achtung: Der Gegner setzt Lancet-Kamikazedrohnen gegen Fahrzeuge ein. Der Störsender verschafft uns Luft. Und: Die Drohnenpiloten sind unser wertvollstes Gut. Haltet sie aus dem Feuer.' },
+    { s: 'Sova', t: 'Die westliche Dammstraße haben sie gesprengt, als wir kamen – bleibt die östliche Furt, und die ist vermint und überwacht. Zwei Pioniere sind dabei: Minen räumen, notfalls eine Notbrücke schlagen. Und irgendwo im Gelände steht ein Störsender: Wo er läuft, stürzen unsere Drohnen ab. Ihre Batterie sitzt auf der Höhe – von dort sehen sie weit.' },
   ],
   objectivesPreview: ['Beide Orlan-Aufklärer abschießen', 'Artilleriebatterie (2× Msta-S) zerstören', 'Munitionsdepot bei Hrakowe zerstören', 'Sosnivka gegen den Gegenangriff halten'],
-  forces: ['2× Drohnenpilot', '2× Aufklärungsdrohne', '5× Schützen', '1× MG', '2× Javelin', '1× Stinger', '2× M2 Bradley', '1× Gepard', 'Fähigkeiten: FPV-Schwarm, Aufklärung, EloKa'],
+  forces: ['2× Drohnenpilot', '2× Pionier', '2× Aufklärungsdrohne', '5× Schützen', '1× MG', '2× Javelin', '1× Stinger', '2× M2 Bradley', '1× Gepard', 'Fähigkeiten: FPV-Schwarm, Aufklärung, EloKa'],
   map: {
     size: 240, seed: 23, season: 'autumn', relief: 7, baseHeight: 4, scatterTrees: 50,
     features: [
@@ -55,6 +60,25 @@ export default {
     g.spawn('orlan', 'RU', -40, -40, { tags: ['orlan'], ai: { mode: 'loiter', center: [-10, 20], radius: 55 } });
     g.spawn('orlan', 'RU', 60, -40, { tags: ['orlan'], ai: { mode: 'loiter', center: [40, 40], radius: 45 } });
 
+    // V7-L1: Pioniere für Minen/Notbrücke; Dammstraße West gesprengt (Normal/Schwer); Ostfurt vermint und mit getarnter Panzerabwehr
+    g.spawnGroup([['ua_engineer', 2]], 'UA', -22, 98, { spacing: 3 });
+    if (rank(g) > 0) bridgeDestroyed(g, { x: -28, z: -17, r: 40 });
+    if (rank(g) > 1) blowBridgeOnRetreat(g, { bridge: { x: 71, z: -18, r: 40 }, fuse: 25, msg: '⚠ Der Gegner bereitet die Sprengung der Ostfurt vor – Pioniere zur Brückenmitte!' });
+    bridgeWatch(g, { bridge: { x: 71, z: -18, r: 40 }, tag: 'bwatch' });
+    bridgeWatch(g, { bridge: { x: -28, z: -17, r: 40 }, tag: 'wwatch' }); // Notbrücke/Ponton an der Westfurt steht unter Feuer
+    mines(g, 72, -54, { normal: 0.5, hard: 0.75, r: 13, kind: 'mixed' });
+    mines(g, -28, -52, { normal: 0.4, hard: 0.6, r: 12, kind: 'at' });
+    hide(g, { x: 60, z: -44, normal: [['e_atgm', 1], ['e_mg', 1]], hard: [['e_atgm', 2], ['e_mg', 1]], range: 40, face: [70, 10], tag: 'bwatch' });
+    hide(g, { x: -44, z: -50, normal: [['e_rpg', 1], ['e_mg', 1]], hard: [['e_atgm', 1], ['e_rpg', 1], ['e_mg', 1]], range: 36, face: [-28, 0], tag: 'wwatch' });
+    // Höhenstellung der Batterie: Schützen/MG mit Kornet auf dem Kamm (Feuer bergab auf die Furt)
+    if (rank(g) > 0) holdHeight(g, { x: 42, z: -100, r: 34, face: [40, 20], units: byDiff(g, { easy: [['e_mg', 1], ['e_rifle', 2]], normal: [['e_mg', 1], ['e_atgm', 1], ['e_rifle', 2]], hard: [['e_mg', 2], ['e_atgm', 1], ['e_rifle', 3]] }), dig: true, camo: true });
+    // EloKa des Gegners: Störsender-Fahrzeug im Vorfeld (Normal/Schwer) – solange es lebt, stürzen Spielerdrohnen in 55 m ab
+    if (rank(g) > 0) {
+      g.spawn('m_dronehunter_ru', 'RU', 8, -66, { tags: ['ew'], ai: { mode: 'guard', radius: 16 } });
+      ewZone(g, { r: 55, unitTag: 'ew' });
+      g.addObjective('ew', 'Störsender des Gegners ausschalten', { optional: true });
+    }
+
     g.addObjective('orlan', 'Beide Orlan-Aufklärer abschießen (0/2)');
     g.addObjective('arty', 'Artilleriebatterie (2× Msta-S) zerstören');
     g.addObjective('depot', 'Munitionsdepot bei Hrakowe zerstören');
@@ -65,11 +89,15 @@ export default {
     // Lancet-Angriffe
     g.every(65, () => {
       if (this.phase > 2) return;
-      for (let i = 0; i < 2; i++) g.spawn('lancet', 'RU', -20 + i * 40, -118, { ai: { mode: 'hunt', huntRadius: 260, points: [[22, 50], [0, 90]] } });
+      for (let i = 0; i < n(g, 1, 2, 3); i++) g.spawn('lancet', 'RU', -20 + i * 40, -118, { ai: { mode: 'hunt', huntRadius: 260, points: [[22, 50], [0, 90]] } });
       g.alert('⚠ Lancet-Drohnen im Anflug! Gepard / EloKa einsetzen.', 3);
     }, 75);
   },
   onKill(g, u) {
+    if (u.tags.has('ew') && g.objState('ew') === 'open') {
+      g.setObjective('ew', 'done'); g.addAbilityCharges('fpv', 2);
+      g.say('Taras', 'Störsender zerstört – die Drohnen fliegen wieder! Zwei weitere FPV-Starts freigegeben.', 5);
+    }
     if (u.tags.has('orlan')) {
       this.orlanKills++;
       const o = g.objectives.find((o) => o.id === 'orlan'); o.text = `Beide Orlan-Aufklärer abschießen (${this.orlanKills}/2)`; g.emit('objectives');
@@ -88,10 +116,10 @@ export default {
         g.setObjective('hold', 'done');
         g.win('Die Gegenoffensive rollt weiter. Die Region Charkiw wird befreit.');
       });
-      const wave = (n) => {
-        g.spawnGroup([['t72', 1 + n], ['bmp', 2], ['e_rifle', 4], ['e_rpg', 1]], 'RU', -28, -110, { spacing: 5, ai: { mode: 'attackMove', points: [[-28, -40], [-28, 10], [10, 40]], aggressive: true } });
+      const wave = (k) => {
+        g.spawnGroup([['t72', 1 + k], ['bmp', n(g, 1, 2, 2)], ['e_rifle', n(g, 3, 4, 5)], ['e_rpg', 1]], 'RU', -28, -110, { spacing: 5, ai: { mode: 'attackMove', points: [[-28, -40], [-28, 10], [10, 40]], aggressive: true } });
         g.spawnGroup([['btr', 1], ['e_rifle', 4], ['e_mg', 1]], 'RU', 68, -112, { spacing: 4, ai: { mode: 'attackMove', points: [[72, -40], [70, 10], [30, 40]], aggressive: true } });
-        for (let i = 0; i < 3; i++) g.spawn('lancet', 'RU', -40 + i * 30, -118, { ai: { mode: 'hunt', huntRadius: 260, points: [[22, 50], [0, 90]] } });
+        for (let i = 0; i < n(g, 2, 3, 4); i++) g.spawn('lancet', 'RU', -40 + i * 30, -118, { ai: { mode: 'hunt', huntRadius: 260, points: [[22, 50], [0, 90]] } });
       };
       g.later(60, () => { wave(0); g.alert('⚠ Gegenangriff an den Furten!', 3); });
       g.later(140, () => { wave(1); g.say('Sova', 'Zweite Welle! Panzer an beiden Furten!', 4); });

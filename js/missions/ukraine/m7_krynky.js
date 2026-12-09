@@ -1,6 +1,11 @@
 // Mission 7 – Krynky, Herbst 2023: nächtliche Flussüberquerung mit Sturmbooten, Brückenkopf am linken Dnipro-Ufer halten
 // bis zur Ablösung. Eigene Karte, angelehnt an Krynky (Gebiet Cherson): breiter Dnipro, Auwald, Straßendorf am Ufer.
-import { wave, near, ground, living, enemyKab, clusterIn, autoUnload, overrun } from './_util.js';
+import { wave as wave0, near, ground, living, enemyKab, clusterIn, autoUnload, overrun } from './_util.js';
+// V7-L1: anspruchsvoller – Minen und Draht an den Landestellen (Gegner), verdeckte MG/RPG-Stellung am Ostflügel, Störsender im
+// Dorf (Spielerdrohnen stürzen ab; Glasfaser-FPV nicht), Sturmgruppen nach Schwierigkeit, zweites Boot nur als Belohnung.
+import { ewZone } from '../../game/missionkit.js';
+import { hide, mines, fence, n, rank } from './_hard.js';
+const wave = (g, list, ...rest) => wave0(g, list.map(([k, c]) => (k === 'm_storm' ? [k, Math.max(2, c + n(g, -1, 0, 1))] : [k, c])), ...rest);
 
 const LZ = [-8, -64];      // Landeplatz am Südufer
 const BH = [0, -22];       // Brückenkopf (Dorfrand)
@@ -41,6 +46,7 @@ export default {
     { s: 'Kapitänleutnant Ostap Melnyk (Marineinfanterie)', t: 'Drei Sturmboote, je ein Zug. Wir landen am markierten Platz, nehmen den Uferstreifen und die ersten Häuser und richten uns ein. Halten, bis die Ablösung übersetzt – etwa fünfeinhalb Minuten nach der Landung.' },
     { s: 'Sova (Aufklärung)', t: 'Der Nebel über dem Fluss deckt euch, aber Leuchtgranaten und Wärmebild nicht. Am Ufer liegen Postenstellungen, im Süden Mörser und Haubitzen. Ihre Su-34 werfen Gleitbomben auf alles, was sich am Ufer bewegt – wenn die Warnung kommt: raus aus der Markierung!' },
     { s: 'Melnyk', t: 'Boote: Rechtsklick ans Ufer, abgesessen wird automatisch am Landeplatz oder mit U. Danach die Boote zurückziehen – sie bringen später Nachschub.' },
+    { s: 'Sova', t: 'Rechts und links der Landestelle liegen Minen und Draht, am Ostflügel sitzt ein MG mit RPG im Hang, und im Dorf läuft ein Störsender – unsere Funkdrohnen stürzen ab, Glasfaser-FPV nicht. Das zweite Boot legt erst ab, wenn die Uferposten schweigen.' },
   ],
   objectivesPreview: ['Übersetzen und am Landeplatz anlanden', 'Brückenkopf bis zur Ablösung halten (5:30 nach der Landung)', 'Optional: Haubitzenstellung im Süden ausschalten', 'Optional: Mindestens zwei Boote erhalten'],
   forces: ['3× Sturmboot (je 6–7 Mann)', '11× Schützen', '2× MG', '3× Javelin', '1× Scharfschütze', '1× Offizier', '1× Sanitäter', '1× Drohnenpilot', '1× Glasfaser-FPV-Operator', 'Artillerie vom rechten Ufer, FPV, Glasfaser-FPV, Nebel, Aufklärung'],
@@ -79,6 +85,17 @@ export default {
     g.spawnGroup([['e_rifle', 3]], 'RU', -118, 186, { spacing: 4, ai: { mode: 'guard', radius: 25 } });
     g.spawn('orlan', 'RU', 0, 100, { ai: { mode: 'loiter', center: [0, -60], radius: 70 } });
 
+    // V7-L1: Minen/Draht beiderseits der Landestelle, verdeckter Ostflügel, Störsender im Dorf (Normal/Schwer)
+    this.boat2 = false;
+    mines(g, -36, -54, { normal: 0.4, hard: 0.65, r: 9, kind: 'mixed' });
+    mines(g, 20, -54, { normal: 0.4, hard: 0.65, r: 9, kind: 'mixed' });
+    fence(g, [[-48, -60], [-30, -58]]); fence(g, [[14, -58], [36, -60]]);
+    hide(g, { x: 38, z: -30, normal: [['e_mg', 1], ['e_rpg', 1]], hard: [['e_mg', 2], ['e_rpg', 1]], range: 34, face: [0, -66], tag: 'flank' });
+    if (rank(g) > 0) {
+      g.spawn('m_dronehunter_ru', 'RU', 26, 4, { tags: ['ew'], ai: { mode: 'guard', radius: 14 } });
+      ewZone(g, { r: 50, unitTag: 'ew' });
+      g.addObjective('ew', 'Störsender im Dorf ausschalten', { optional: true });
+    }
     g.addObjective('land', 'Übersetzen und am Landeplatz anlanden');
     g.addObjective('hold', 'Brückenkopf bis zur Ablösung halten');
     g.addObjective('arty', 'Haubitzenstellung im Süden ausschalten', { optional: true });
@@ -106,10 +123,16 @@ export default {
     T(60, () => { for (let i = 0; i < 2; i++) g.spawn('lancet', 'RU', -40 + i * 80, 200, { ai: { mode: 'hunt', huntRadius: 320, points: [[0, -120]] } }); g.alert('⚠ Lancet-Drohnen jagen die Boote!', 3); });
     T(100, () => wave(g, [['m_storm', 4]], S[1][0], S[1][1], pts(1)));
     T(125, () => { const c = clusterIn(g, 'UA', BH[0], BH[1], 60); if (c) enemyKab(g, c[0], c[1]); });
-    T(150, () => {
+    // Zweites Boot nur als Belohnung: Uferposten ausgeschaltet; Leicht nach 150 s, sonst spätestens nach 220 s
+    g.every(3, () => {
+      if (g.ended || this.boat2) return false;
+      const shoreDown = g.countTag('shore') === 0, late = this.t0 + n(g, 150, 220, 260);
+      if (!shoreDown && g.time < late) return;
+      this.boat2 = true;
       g.spawn('ua_c1_boat', 'UA', -8, -150, { heading: 0, tags: ['boat'], cargo: [['rifle', 5], ['javelin', 1]], ai: { mode: 'convoy', points: [[-8, -96], [LZ[0], LZ[1] - 14]] } });
-      g.say('Melnyk', 'Zweites Boot mit Verstärkung legt ab: fünf Schützen und ein Javelin.', 4);
-    });
+      g.say('Melnyk', shoreDown ? 'Die Uferposten schweigen – zweites Boot legt ab: fünf Schützen und ein Javelin.' : 'Zweites Boot mit Verstärkung legt ab: fünf Schützen und ein Javelin.', 4);
+      return false;
+    }, 40);
     T(160, () => { wave(g, [['m_storm', 3], ['e_mg', 1]], S[2][0], S[2][1], pts(2)); g.spawn('bmp', 'RU', 10, 205, { ai: { mode: 'attackMove', points: [[5, 110], [BH[0], BH[1] + 30]], aggressive: true, after: 'guard' } }); g.alert('⚠ Schützenpanzer im Anmarsch!', 3); });
     T(215, () => { const c = clusterIn(g, 'UA', BH[0], BH[1], 60); if (c) enemyKab(g, c[0], c[1]); });
     T(235, () => wave(g, [['m_storm', 5], ['e_rpg', 1]], S[0][0], S[0][1], pts(0)));
@@ -122,6 +145,7 @@ export default {
       g.say('Melnyk', 'Boot verloren!', 3);
       if (this.boatsLost >= 2 && g.objState('boats') === 'open') g.setObjective('boats', 'failed');
     }
+    if (u.tags.has('ew') && g.objState('ew') === 'open') { g.setObjective('ew', 'done'); g.say('Sova', 'Störsender im Dorf zerstört – die Drohnen fliegen wieder.', 4); }
     if (u.tags.has('arty') && g.countTag('arty') === 0 && g.objState('arty') === 'open') { g.setObjective('arty', 'done'); g.say('Sova', 'Haubitzen schweigen. Gute Arbeit.', 4); }
   },
   finish(g) {

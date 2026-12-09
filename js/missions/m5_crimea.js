@@ -1,4 +1,8 @@
 // Mission 5 – Die Krimbrücke (Spezialkräfte, Seedrohnen, Storm Shadow)
+// V7-L1: anspruchsvoller – verdeckte Minen und Draht an den Küstenwegen, Scharfschützen/MG auf dem Hang über der S-400-Stellung,
+// Orlan-Aufklärung, Gegenstoß der Alarmgruppe nach dem Radarschlag, Verstärkung (Seedrohnen) als Belohnung. Leicht: wie bisher.
+import { holdHeight, reserve, counterattack, droneRecon, byDiff } from '../game/missionkit.js';
+import { mines, fence, rank } from './ukraine/_hard.js';
 const BZ = -70;           // Brückenachse (z)
 const SPAN_X = -30;       // Position der Zielsegmente
 
@@ -11,6 +15,7 @@ export default {
     { s: 'Oberst Koval', t: 'Die Brücke über die Straße von Kertsch ist die Lebensader der Besatzer auf der Krim. Über sie rollen Munition, Treibstoff und Panzer. Sie ist das bestbewachte Bauwerk des Gegners.' },
     { s: 'Sova', t: 'Der Plan hat drei Teile. Erstens: Ein SSO-Trupp landet nachts an der Küste und schaltet das S-400-Radar und die Panzir-Stellung am Brückenkopf aus. Zweitens: Seedrohnen greifen die Pfeiler aus dem Wasser an. Drittens: Storm-Shadow-Marschflugkörper geben den Rest.' },
     { s: 'Kapitän Marko Hrytsenko (Marine-Drohnen)', t: 'Unsere „Magura" sind schnell und flach – aber Patrouillenboote und Hubschrauber jagen sie. Ein Ka-52 über dem Wasser ist tödlich für uns. Die Panzir auf der Insel Tusla schützt die Brücke von der Mitte aus.' },
+    { s: 'Sova', t: 'Am Küstenweg nach Norden liegen Minen und Draht, und auf dem Hang über der S-400-Stellung sitzen Scharfschützen mit einem MG. Ihre Orlan sucht die Küste ab – bewegt euch in Deckung und schlagt den Radar, bevor die Alarmgruppe aus der Kaserne anrückt. Kein Nachschub-Lkw: Munition einteilen.' },
     { s: 'Oberst Koval', t: 'Ziel sind je ein Segment der Straßen- und der Eisenbahnbrücke. Keine zivilen Ziele. Viel Glück – Ruhm der Ukraine.' },
   ],
   objectivesPreview: ['S-400-Radar zerstören (SSO)', 'Beide Panzir-Stellungen ausschalten', 'Segment der Straßenbrücke zerstören', 'Segment der Eisenbahnbrücke zerstören', 'Optional: Beide Patrouillenboote versenken'],
@@ -38,6 +43,7 @@ export default {
   abilities: [{ id: 'stormshadow', charges: 4 }, { id: 'seadrone', charges: 4 }, 'scan'],
   friendlyEdge: [-60, 160],
   seaSpawn: [10, 125],
+  supplyTruck: false, stockMul: 2, // V7-M: Landung vom Meer – kein Lkw, dafür größerer Startvorrat
 
   setup(g) {
     this.markers = [{ x: SPAN_X, z: BZ, r: 20, label: 'Zielsegmente', color: '#ffd500' }, { x: -120, z: 26, r: 8, label: 'Landezone', color: '#5db8ff' }];
@@ -55,6 +61,14 @@ export default {
     g.spawnGroup([['e_rifle', 3], ['e_rpg', 1]], 'RU', -100, -40, { spacing: 3, ai: { mode: 'guard', radius: 28 } });
     g.spawnGroup([['e_rifle', 3], ['e_mg', 1]], 'RU', -108, -20, { spacing: 3, ai: { mode: 'patrol', points: [[-108, -20], [-100, -45], [-125, -35], [-122, -10]] } });
     g.spawn('btr', 'RU', -128, -60, { ai: { mode: 'patrol', points: [[-128, -60], [-100, -68], [-110, -40]] } });
+    // V7-L1: Minen/Draht an den Küstenwegen, Hangstellung über der S-400-Stellung, Alarmgruppe als Reserve, Orlan über der Küste
+    mines(g, -124, -26, { normal: 0.4, hard: 0.65, r: 11, kind: 'ap' });
+    mines(g, -112, -62, { normal: 0.4, hard: 0.6, r: 10, kind: 'mixed' });
+    fence(g, [[-142, -78], [-120, -80], [-100, -76]]);
+    if (rank(g) > 0) holdHeight(g, { x: -130, z: -130, r: 30, face: [-118, -70], units: byDiff(g, { easy: [['e_mg', 1], ['e_rifle', 2]], normal: [['e_sniper', 1], ['e_mg', 1], ['e_rifle', 2]], hard: [['e_sniper', 2], ['e_mg', 1], ['e_rifle', 3]] }), dig: true, camo: true });
+    if (rank(g) > 0) reserve(g, { x: -138, z: -140, units: byDiff(g, { easy: [['btr', 1], ['e_rifle', 3]], normal: [['btr', 1], ['e_rifle', 4], ['e_rpg', 1]], hard: [['btr', 1], ['e_rifle', 5], ['e_rpg', 2], ['e_mg', 1]] }), tag: 'qrf', radius: 22 });
+    if (rank(g) > 0) counterattack(g, { trigger: { objective: 'radar' }, at: [-118, -96], units: 'reserve', delay: 25, max: 9, radius: 120, msg: '⚠ Alarmgruppe aus der Kaserne rückt auf die Radarstellung vor!' });
+    if (rank(g) > 0) droneRecon(g, { x: -100, z: -10, r: 70, respawn: 140 });
     // Marine
     g.spawn('boat', 'RU', -30, -30, { tags: ['boat'], ai: { mode: 'patrol', points: [[-40, -35], [40, -28], [65, 20], [-30, 25]] } });
     g.spawn('boat', 'RU', 60, 30, { tags: ['boat'], ai: { mode: 'patrol', points: [[60, 30], [-40, 50], [-55, -20], [30, -35]] } });
@@ -88,7 +102,7 @@ export default {
     if (u.tags.has('pantsir')) {
       this.pantsirKills++;
       const o = g.objectives.find((o) => o.id === 'pantsir'); o.text = `Beide Panzir-Stellungen ausschalten (${this.pantsirKills}/2)`; g.emit('objectives');
-      if (this.pantsirKills >= 2) { g.setObjective('pantsir', 'done'); g.say('Sova', 'Die Brücke ist nackt. Jetzt alles, was wir haben!', 4); }
+      if (this.pantsirKills >= 2) { g.setObjective('pantsir', 'done'); g.addAbilityCharges('seadrone', 2); g.say('Sova', 'Die Brücke ist nackt. Zwei weitere Seedrohnen aus Odesa unterwegs – jetzt alles, was wir haben!', 5); }
     }
     if (u.tags.has('boat')) { this.boatKills++; if (this.boatKills >= 2) g.setObjective('boats', 'done'); }
     if (u.tags.has('road')) { g.setObjective('road', 'done'); g.say('Hrytsenko', 'Straßenbrücke: Segment ist ins Wasser gestürzt!', 4); }

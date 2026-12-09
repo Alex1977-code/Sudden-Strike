@@ -1,5 +1,9 @@
 // Mission 6 – Bachmut, Mai 2023: Häuserkampf im Westteil der Stadt, Hinterhalte aus Häusern, Nordbrücke sprengen.
 import { placeMap, placeLabel, wave, near, ground, housesNear, garrisonNow, objCount, overrun, living } from './_util.js';
+// V7-L1: anspruchsvoller – Sturmgruppen skaliert nach Schwierigkeit, Orlan-Beobachter, FPV auf Fahrzeuge/Ansammlungen,
+// zusätzlicher Flankenstoß durch den Südwesten, Panzer-Verstärkung nur als Belohnung (Nordbrücke gesprengt oder 6 Hausabschüsse).
+import { fpvStrikes, counterattack, reserve, byDiff } from '../../game/missionkit.js';
+import { n, rank } from './_hard.js';
 
 const HQ = [-150, 40];          // Gefechtsstand im Privatsektor westlich der Bachmutka
 const AMB = [-84, 30];          // Häuser am Westende der Brücke Zentrum (Hinterhalt)
@@ -23,6 +27,7 @@ export default {
     { s: 'Major Iryna Bondar (Bataillon)', t: 'Wir halten die Häuserblöcke westlich der Bachmutka. Drei Brücken führen über den Fluss: Nord, Zentrum und Süd. Über alle drei werden sie kommen. Unser Gefechtsstand liegt im Privatsektor an der Straße nach Tschassiw Jar.' },
     { s: 'Sova (Aufklärung)', t: 'Die Häuser sind unsere Panzerung. Setzt Trupps in die Häuser und stellt sie auf Hinterhalt (Taste J): Sie schweigen, bis der Gegner auf 25 Meter heran ist. Zwei Gruppen am Westende der Zentrumsbrücke liegen bereits so.' },
     { s: 'Major Bondar', t: 'Die Pioniere haben Sprengladungen dabei. Wenn die Nordbrücke fällt, bleibt dem Gegner ein Weg weniger. Haltet acht Minuten – dann sind die Flanken gesichert und wir können geordnet zurückgehen.' },
+    { s: 'Sova', t: 'Ihre Orlan zeichnet jeden Trupp im Freien auf – danach kommen Mörser und FPV. Wer ein Haus verlässt, ist sichtbar. Zwischendurch holen sie im Südwesten aus und greifen die Flanke des Gefechtsstands an. Der T-64 kommt nur, wenn wir ihn uns verdienen: Nordbrücke sprengen oder sechs Gegner aus den Häusern heraus erledigen. Munition ist knapp – der Versorgungs-Lkw bleibt im Privatsektor.' },
   ],
   objectivesPreview: ['Westufer acht Minuten halten', 'Gefechtsstand im Privatsektor darf nicht fallen', 'Optional: Nordbrücke mit Pionieren sprengen', 'Optional: 12 Gegner aus besetzten Häusern heraus ausschalten'],
   forces: ['10× Schützen', '2× MG', '2× Javelin', '2× Scharfschütze', '1× Offizier', '1× Sanitäter', '2× Pionier', '1× Drohnenpilot', '1× Glasfaser-FPV-Operator', 'Verstärkung: T-64BV + Schützen', 'Artillerie, FPV, Glasfaser-FPV'],
@@ -58,7 +63,15 @@ export default {
     // Gegner: Vorposten im Osten, erste Sturmgruppen
     g.spawnGroup([['e_rifle', 4], ['e_mg', 1]], 'RU', 40, -20, { spacing: 4, ai: { mode: 'guard', radius: 30 } });
     g.spawnGroup([['e_sniper', 1], ['e_rifle', 2]], 'RU', 30, 120, { spacing: 4, ai: { mode: 'guard', radius: 25 } });
-    g.spawn('orlan', 'RU', 60, -60, { ai: { mode: 'loiter', center: [-90, 30], radius: 70 } });
+    g.spawn('orlan', 'RU', 60, -60, { tags: ['beob'], ai: { mode: 'loiter', center: [-90, 30], radius: 70 } });
+    this.t64 = false;
+    // FPV auf Fahrzeuge und Ansammlungen (Normal/Schwer; Orlan lenkt)
+    if (rank(g) > 0) fpvStrikes(g, { from: [90, 10], interval: 80, count: 1, type: 'm_kvn', first: 110, zone: { x: -110, z: 30, r: 120 } });
+    // Flankenstoß aus dem Südwesten auf den Gefechtsstand (Reserve sammelt, Mörser-Vorbereitung, dann gemeinsamer Angriff)
+    if (rank(g) > 0) {
+      reserve(g, { x: -40, z: 175, units: byDiff(g, { normal: [['m_storm', 5], ['e_rpg', 1]], hard: [['m_storm', 6], ['e_rpg', 1], ['e_mg', 1]] }), tag: 'flankres', radius: 25 });
+      counterattack(g, { trigger: () => g.time > 300, at: [HQ[0] + 10, HQ[1] + 10], units: 'tag:flankres', delay: 10, msg: '⚠ Flankenstoß aus dem Südwesten auf den Gefechtsstand!', artyPrep: { shells: 6, weapon: 'mortar' } });
+    }
 
     g.addObjective('hold', `Westufer halten (${Math.round(HOLD / 60)}:00)`);
     g.addObjective('hq', 'Gefechtsstand im Privatsektor darf nicht fallen');
@@ -77,18 +90,26 @@ export default {
       const tg = living(g, 'UA', (u) => ground(u) && !u.garrison && u.seenBy?.RU).sort(() => g.rng() - 0.5)[0];
       if (tg) { g.artilleryBarrage(tg.pos.x, tg.pos.z, 9, 4, { delay: 4, dmg: 180 }); g.alert('⚠ Artilleriefeuer!', 2); }
     }, 60);
-    g.later(200, () => {
+    // V7-L1: Verstärkung als Belohnung: Nordbrücke gesprengt oder 6 Hausabschüsse; Leicht auch nach 200 s, Normal spätestens nach 400 s
+    g.every(4, () => {
+      if (g.ended || this.t64) return false;
+      const br = g.bridges.find((b) => b.name === 'Brücke Nord');
+      const earned = br?.state === 'destroyed' || this.houseKills >= 6;
+      const late = byDiff(g, { easy: 200, normal: 400, hard: 1e9 });
+      if (!earned && g.time < late) return;
+      this.t64 = true;
       g.spawnGroup([['m_t64', 1]], 'UA', -260, 42, { heading: -Math.PI / 2, order: [-150, 46] });
       g.spawnGroup([['rifle', 4], ['javelin', 1]], 'UA', -262, 52, { spacing: 2.5, heading: -Math.PI / 2, order: [-140, 52] });
-      g.say('Bondar', 'Verstärkung über die T 0504: ein T-64 und ein Trupp. Der Panzer bleibt hinter den Häusern – er ist unsere Reserve.', 6);
-    });
+      g.say('Bondar', earned ? 'Das war der Preis, den sie nicht zahlen wollten: Verstärkung über die T 0504 – ein T-64 und ein Trupp. Der Panzer bleibt hinter den Häusern.' : 'Verstärkung über die T 0504: ein T-64 und ein Trupp. Der Panzer bleibt hinter den Häusern – er ist unsere Reserve.', 6);
+      return false;
+    }, 4);
   },
   attack(g, key, lv) {
     if (g.ended) return;
     let r = ROUTES[key];
     const br = g.bridges.find((b) => b.name === r.bridge);
     if (br && br.state === 'destroyed') r = ROUTES.C; // Nordbrücke gesprengt → Umweg über das Zentrum
-    const list = [['m_storm', 5 + lv], ['e_rpg', 1]];
+    const list = [['m_storm', Math.max(3, 5 + lv + n(g, -2, 0, 1))], ['e_rpg', 1]];
     if (lv >= 2) list.push(['e_mg', 1]);
     wave(g, list, r.from[0], r.from[1], r.pts, { tags: ['wave'] });
     if (lv >= 1 && lv % 2 === 1) g.spawn(lv >= 3 ? 'bmp' : 'btr', 'RU', r.from[0] + 12, r.from[1], { ai: { mode: 'attackMove', points: r.pts, aggressive: true, after: 'guard' } });

@@ -1,4 +1,8 @@
 // Mission 3 – Nacht über Kyjiw (Flugabwehr gegen Shahed, Marschflugkörper und Kinschal-Hyperschallraketen)
+// V7-L1: anspruchsvoller – zweite Sabotagegruppe aus dem Süden mit Panzerabwehr, Orlan-Aufklärung und Lancet-Schläge gegen die
+// Starter (Normal/Schwer), Nachschub für die Patriot-Starter über einen Versorgungs-Lkw, Verstärkung als Belohnung.
+import { wave as kitWave, fpvStrikes, droneRecon, reinforceOnObjective } from '../game/missionkit.js';
+import { rank } from './ukraine/_hard.js';
 const PLANT = [8, -58], SUB = [-34, -36], BATT = [22, 26];
 
 export default {
@@ -10,9 +14,10 @@ export default {
     { s: 'Oberst Koval', t: 'Der Gegner hat genug von Panzern verloren. Jetzt greift er die Städte an – mit Schwärmen von Shahed-Drohnen, Kalibr-Marschflugkörpern und Kinschal-Hyperschallraketen. Die Kinschal galt als „nicht abfangbar".' },
     { s: 'Major Iryna Bondar (Patriot-Batterie)', t: 'Wir haben eine Patriot-Batterie. Zwei Starter, ein Radar. Jeder PAC-3-Flugkörper zählt. Für die Kinschal brauchen wir bis zu drei Abfangraketen – verschwendet sie nicht an Drohnen.' },
     { s: 'Sova', t: 'Die Shahed übernehmen Gepard, IRIS-T und unsere mobilen Feuergruppen. Und Vorsicht: Eine Sabotagegruppe könnte versuchen, das Patriot-Radar am Boden auszuschalten.' },
+    { s: 'Sova', t: 'Rechnen Sie nicht mit nur einer Gruppe: Ihre Orlan zeichnet unsere Stellungen auf, danach kommen Lancet-Drohnen auf die Starter – und aus dem Süden könnte ein zweiter Trupp mit Panzerabwehr anrücken. Der Versorgungs-Lkw füllt die Starter nach; stellen Sie ihn nahe an die Batterie.' },
   ],
   objectivesPreview: ['Wärmekraftwerk schützen', 'Patriot-Radar einsatzbereit halten', 'Bis zum Morgengrauen durchhalten (6:00)', 'Optional: Umspannwerk schützen', 'Optional: 4 Kinschal abfangen'],
-  forces: ['Patriot: 2× Starter + Radar', '2× IRIS-T SLM', '2× Gepard', '3× Mobile Feuergruppe', '4× Schützen', '1× MG', '1× Stinger', 'Fähigkeiten: Aufklärung, EloKa'],
+  forces: ['Patriot: 2× Starter + Radar', '1× Versorgungs-Lkw', '2× IRIS-T SLM', '2× Gepard', '3× Mobile Feuergruppe', '4× Schützen', '1× MG', '1× Stinger', 'Fähigkeiten: Aufklärung, EloKa'],
   map: {
     size: 240, seed: 31, season: 'summer', relief: 3, baseHeight: 3, scatterTrees: 40,
     features: [
@@ -37,7 +42,7 @@ export default {
 
   setup(g) {
     this.markers = [];
-    this.drg = null;
+    this.drg = null; this.drgSeen = false;
     g.spawn('powerplant', 'UA', PLANT[0], PLANT[1], { tags: ['protect', 'plant'], name: 'Wärmekraftwerk', hpMul: 1.5 });
     g.spawn('substation', 'UA', SUB[0], SUB[1], { tags: ['protect', 'sub'] });
     g.spawn('patriot', 'UA', BATT[0] - 8, BATT[1] - 2, { heading: Math.PI, tags: ['patriot'] });
@@ -49,6 +54,13 @@ export default {
     g.spawn('gepard', 'UA', -40, -66, { heading: Math.PI });
     g.spawn('pickup', 'UA', 0, -4); g.spawn('pickup', 'UA', -52, 4); g.spawn('pickup', 'UA', 52, 12);
     g.spawnGroup([['rifle', 4], ['mg', 1], ['stinger', 1]], 'UA', 18, 48, { spacing: 3 });
+    // V7-L1: Orlan über dem Kraftwerk deckt für den Gegner auf; Lancet-Schläge auf Starter/Fahrzeuge (Normal/Schwer; EloKa hilft)
+    if (rank(g) > 0) {
+      droneRecon(g, { x: 14, z: -10, r: 80, respawn: 150 });
+      fpvStrikes(g, { from: [112, -118], interval: 85, count: 1, type: 'lancet', zone: { x: 10, z: 10, r: 90 }, first: 140 });
+    }
+    // Belohnung: Sabotagegruppe vernichtet → zwei weitere mobile Feuergruppen aus der Stadt
+    reinforceOnObjective(g, { trigger: () => this.drgSeen && !g.units.some((u) => u.alive && u.tags.has('drg')), units: [['pickup', 2]], at: [-62, 125], to: [-20, 40], msg: 'Sabotagegruppe vernichtet – zwei weitere mobile Feuergruppen rücken aus der Stadt nach.' });
 
     g.addObjective('plant', 'Wärmekraftwerk schützen');
     g.addObjective('radar', 'Patriot-Radar einsatzbereit halten');
@@ -103,6 +115,7 @@ export default {
     // Sabotagegruppe: früh angekündigt und zunächst im Wald versammelt, damit Zeit zum Abfangen bleibt
     g.later(80, () => {
       this.drg = g.spawnGroup([['e_rifle', 5], ['e_rpg', 2], ['e_mg', 1]], 'RU', -108, -88, { spacing: 3, tags: ['drg'], ai: { mode: 'guard', radius: 18 } });
+      this.drgSeen = true;
       this.markers.push({ x: -100, z: -80, r: 22, label: 'Sabotagegruppe (Westwald)', color: '#ff6b6b' });
       g.addReveal(-104, -86, 18, 6);
       g.say('Sova', 'Unsere Drohne meldet eine Sabotagegruppe, die sich im Westwald sammelt. Abmarsch in etwa eineinhalb Minuten – Schützen und MG jetzt losschicken!', 7);
@@ -116,6 +129,8 @@ export default {
       if ((this.drg || []).some((u) => u.alive)) g.say('Sova', 'Sabotagegruppe bricht aus dem Wald aus – Richtung Patriot-Radar!', 5);
       this.markers = this.markers.filter((m) => !m.label?.startsWith('Sabotage'));
     });
+    // V7-L1: zweiter Trupp aus dem Süden (Normal/Schwer): Aufklärer voraus, Panzerabwehr dabei – Ziel Patriot-Radar
+    if (rank(g) > 0) g.later(200, () => kitWave(g, { units: [['e_rifle', rank(g) > 1 ? 5 : 4], ['e_rpg', 2], ['e_atgm', 1], ['e_mg', 1]], from: [-96, 122], path: [[-60, 80], [-10, 52], [BATT[0], BATT[1] + 12]], scouts: 1, msg: '⚠ Zweiter Trupp aus dem Süden – Ziel Patriot-Radar!', tag: 'drg2', scale: false }));
     g.later(185, () => { shaheds(8, ['plant', 'patriot', 'sub']); cruise(3, ['plant']); });
     g.later(215, () => { kinzhal('plant'); kinzhal('patriot', 3); });
     g.later(255, () => { shaheds(6, ['radar', 'plant']); cruise(2, ['radar']); });
