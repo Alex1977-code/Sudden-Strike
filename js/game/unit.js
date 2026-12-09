@@ -413,7 +413,14 @@ export class Unit {
         const t = o.target;
         if (!t || !t.alive) { this.order = null; this.path = null; }
         else {
-          const usable = this.bestWeaponFor(t);
+          let usable = this.bestWeaponFor(t);
+          // V7-E2: Ziel unter der Mindestschussweite (Granatwerfer, Raketenwerfer) – nicht darauf zufahren.
+          // Andere passende Waffe nehmen; gibt es keine, Befehl aufheben und per Funk melden.
+          if (usable?.def.minRange && !type.kamikaze && this.edgeDist(t) < usable.def.minRange) {
+            const d = this.edgeDist(t);
+            usable = this.weapons.find((w) => w.stock >= 1 && this.canWeaponTarget(w.def, t) && (w.def.vs[t.armor] || 0) > 0.05 && !(w.def.minRange && d < w.def.minRange)) || null;
+            if (!usable) { this.path = null; game.sayTo?.(this.side, 'Funk', `${this.name}: Ziel zu nah – unter der Mindestschussweite.`, 3); } // Befehl endet unten im Zweig !usable
+          }
           if (type.kamikaze && type.air) {
             tx = t.pos.x; tz = t.pos.z;
             this.path = null;
