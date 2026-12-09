@@ -8,6 +8,8 @@
 //       mode   uni  = universeller Kommandeur · idle = keine Befehle (Rauchtest) · scan = nur Missionsdaten ausgeben
 //       trace  n    = alle n Spielsekunden Lagezeile (Ziele, Plan, Kräfte) + Funk/Alarme in die Ausgabe
 //       hints  false = ohne die Hinweisschicht (hints.js) spielen
+//       reuse  n    = n Läufe je Seite (Standard 1 = jede Mission auf frischer Seite; größer ist schneller, aber einige Missionen
+//                    behalten beim Neustart in derselben Sitzung Zustand, dann hängt das Ergebnis von der Reihenfolge ab)
 //       opts   wird an createCommander durchgereicht (z. B. { "period": 2 })
 //   Umgebung: ROOT=<Verzeichnis> spielt einen anderen Stand (Standard: diese Arbeitskopie). Kein lokaler HTTP-Server:
 //   die Dateien liefert route.cjs per Playwright-Routing (wie orchestrator/v6/a/route_shim.cjs).
@@ -27,7 +29,7 @@ const LAUNCH = { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-u
 
 let POOL = null;
 async function getPage(b) {
-  if (POOL && POOL.n < (O.reuse || 6)) { POOL.n++; return POOL; }
+  if (POOL && POOL.n < (O.reuse || 1)) { POOL.n++; return POOL; }
   if (POOL) { try { await POOL.ctx.close(); } catch (x) { /* egal */ } POOL = null; }
   const ctx = await b.newContext({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
   await ROUTE(ctx);

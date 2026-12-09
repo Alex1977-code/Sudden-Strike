@@ -61,7 +61,7 @@ def main():
             base.append(a[i + 1]); i += 2
         elif a[i] == '--titles':
             for l in open(a[i + 1], encoding='utf-8'):
-                p = l.strip().split(' ', 1)
+                p = l.strip().split(None, 1)
                 if len(p) == 2:
                     titles[p[0]] = p[1]
             i += 2

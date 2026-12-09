@@ -22,16 +22,20 @@ node tools/autoplayer/sim.cjs ukraine:4 '{"mode":"scan"}'            # nur Missi
 node tools/autoplayer/sim.cjs ukraine:4 '{"hints":false}'            # ohne Hinweisschicht spielen
 python3 tools/autoplayer/agg.py lauf.jsonl                           # Tabellen (je Mission × Stufe, Kennzahlen)
 python3 tools/autoplayer/det.py a.jsonl b.jsonl                      # Determinismus: zwei Reihen mit gleichen Seeds vergleichen
+tools/autoplayer/reg_tall.sh 1 reg.log                               # Regression t_all gegen diese Arbeitskopie
 ```
 
 Optionen (`sim.cjs <missionen> '<json>'`): `diff` (easy|normal|hard|veteran, auch Liste), `mode` (`uni` = Kommandeur, `idle` = keine
 Befehle, `scan`), `min` (Spielminuten, Standard 20), `seed`/`seeds` (Standard 4242, Anzahl aufsteigend), `dt` (Simulationsschritt,
-Standard 0,2 s), `trace` (Sekunden zwischen Lagezeilen), `hints` (Hinweisschicht an/aus), `out`/`skip` (JSONL), `reuse` (Läufe je Seite),
+Standard 0,2 s), `trace` (Sekunden zwischen Lagezeilen), `hints` (Hinweisschicht an/aus), `out`/`skip` (JSONL), `reuse` (Läufe je Seite, Standard 1),
 `opts` (an `createCommander` durchgereicht, z. B. `{"period":2}`).
 
 `ROOT=<Verzeichnis>` spielt einen anderen Stand; Standard ist die Arbeitskopie, in der `tools/autoplayer` liegt. Die Dateien werden per
 Playwright-Routing ausgeliefert (`route.cjs`, gleiches Verfahren wie `orchestrator/v6/a/route_shim.cjs`, aber mit wählbarer Wurzel).
-Es läuft genau **ein** Browser; die Läufe nacheinander auf derselben Seite (alle `reuse` Läufe eine frische Seite).
+Es läuft genau **ein** Browser. Standard ist eine frische Seite je Lauf (`reuse: 1`); `reuse: 6` spart die Ladezeit, aber einige
+Missionen behalten beim Neustart in derselben Sitzung Zustand (z. B. `_t`, aufgedeckte Marker) – dann hängt das Ergebnis von der
+Reihenfolge der Läufe ab. Für reproduzierbare Zahlen und den Determinismus-Vergleich deshalb `reuse: 1`. Die Kernarmee ist im
+Harness abgeschaltet (jeder Lauf unabhängig von früheren Siegen).
 
 Ausgabe je Lauf: `RUN {json}` mit `res` (win|lose|open), `t`, `own`/`lost`/`lossPct`, `kills`, `obj` (erledigte/Pflichtziele), `objs`
 (Zustand je Ziel), `err` (Seitenfehler), `nan`, `hash` (Prüfsumme des Endzustands – für den Determinismus-Vergleich), `cmds`
