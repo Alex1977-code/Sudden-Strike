@@ -2,6 +2,10 @@
 // Spezialkräfte schalten die Flugabwehr aus, Seedrohnen räumen die Meerenge, Pioniere bringen Sprengladungen an der
 // Straßenbrücke an (V3-M2 Brückensprengung, js/game/bridges.js; ohne Brückensystem skriptierter Ersatz). Ortsvorlage Kertsch.
 import { FICTION_NOTE, placeMap, near, ground, living, autoUnload, objCount } from './_util.js';
+// V7-L1: anspruchsvoller – Minen und Draht an der Anlandestelle, Brückenwachen schießen auf arbeitende Pioniere (bridgeWatch),
+// Alarmgruppe greift die Anlandestelle an, Orlan + Lancet gegen die Boote (Normal/Schwer), Radarschlag bringt Marschflugkörper-Nachschub.
+import { counterattack, reserve, bridgeWatch, droneRecon, fpvStrikes, byDiff } from '../../game/missionkit.js';
+import { mines, fence, rank } from './_hard.js';
 
 const LZ = [-146, 46];          // Anlandestelle Krim-Seite südlich des Widerlagers
 const SSO0 = [-214, 150];       // SSO an Land (Küste südlich der Stadt)
@@ -22,6 +26,7 @@ export default {
     { s: 'Sova (Aufklärung)', t: 'Zuerst muss die Flugabwehr weg: das S-400-Radar und die Werfer westlich der Brücke, zwei Panzir – eine am Widerlager, eine auf der Insel Tusla – und ein Tor-System an der Küste. Storm Shadow, Flamingo und Ljutyj-Drohnen kommen durch, wenn das Radar blind ist. Unsere SSO sind schon an Land.' },
     { s: 'Kapitän Marko Hrytsenko (Marine-Drohnen)', t: 'Zwei Patrouillenboote sichern die Meerenge. Die Seedrohnen räumen sie, bevor die Pionierboote kommen. Die Pioniere landen südlich des Widerlagers, steigen auf die Fahrbahn und gehen bis zum Mittelfeld.' },
     { s: 'Oberst Koval', t: 'Keine zivilen Ziele. Jeder, der heute Nacht hinausfährt, weiß, was er riskiert. Bringt so viele wie möglich zurück.' },
+    { s: 'Sova', t: 'Rechnet damit, dass die Anlandestelle vermint ist und Draht liegt. Die Wachen auf der Fahrbahn schießen auf jeden, der an der Ladung arbeitet – erst ausschalten, dann sprengen. Wenn die Pioniere landen, rückt eine Alarmgruppe aus dem Hinterland an, und über der Meerenge kreisen Orlan und Lancet. Kein Nachschub-Lkw: Munition einteilen. Jeder Schlag auf das Radar bringt weitere Marschflugkörper.' },
   ],
   objectivesPreview: ['Flugabwehr ausschalten: S-400-Radar, 2× Panzir, Tor', 'Pioniere an der Krim-Seite anlanden', 'Sprengladungen an der Straßenbrücke zünden', 'Optional: Eisenbahnbrücke ebenfalls sprengen', 'Optional: Beide Patrouillenboote versenken'],
   forces: ['6× Spezialkräfte (SSO), 2× Scharfschütze, 1× Stinger, 1× Aufklärungsdrohne', 'Später: 2× Sturmboot mit 4× Pionier und 6× SSO', 'Storm Shadow (4), Flamingo (2), Ljutyj-Drohnen (3), Seedrohnen (4), Aufklärung'],
@@ -33,6 +38,7 @@ export default {
   abilities: [{ id: 'stormshadow', charges: 4 }, { id: 'm_flamingo', charges: 2 }, { id: 'm_lyutyi', charges: 3 }, { id: 'seadrone', charges: 4 }, 'scan'],
   friendlyEdge: [60, 360],
   seaSpawn: [30, 270],
+  supplyTruck: false, stockMul: 2, // V7-M: Landeoperation – kein Lkw, dafür größerer Startvorrat
   noDefaultDefeat: true,
 
   setup(g) {
@@ -69,6 +75,17 @@ export default {
     g.spawnGroup([['e_rifle', 3], ['e_mg', 1]], 'RU', -200, 80, { spacing: 3, ai: { mode: 'patrol', points: [[-200, 80], [-170, 50], [-190, 10], [-215, 60]] } });
     g.spawn('btr', 'RU', -186, -10, { ai: { mode: 'patrol', points: [[-186, -10], [-160, -7], [-200, -30]] } });
     g.spawnGroup([['e_rifle', 3]], 'RU', -128, -7, { spacing: 3, ai: { mode: 'guard', radius: 14 }, tags: ['deck'] });
+    // V7-L1: Minen/Draht an der Anlandestelle, Brückenwachen (bekämpfen Ladungsarbeit), Alarmgruppe, Aufklärung/FPV gegen die Boote
+    mines(g, -152, 22, { normal: 0.4, hard: 0.65, r: 10, kind: 'mixed' });
+    mines(g, -126, 30, { normal: 0.35, hard: 0.55, r: 9, kind: 'ap' });
+    fence(g, [[-176, 16], [-150, 12], [-122, 14]]);
+    if (this.road) bridgeWatch(g, { bridge: this.road, tag: 'deck' });
+    if (rank(g) > 0) reserve(g, { x: -196, z: 100, units: byDiff(g, { easy: [['btr', 1], ['e_rifle', 3]], normal: [['btr', 1], ['e_rifle', 4], ['e_rpg', 1]], hard: [['btr', 1], ['e_rifle', 5], ['e_rpg', 1], ['e_mg', 1]] }), tag: 'qrf', radius: 22 });
+    if (rank(g) > 0) counterattack(g, { trigger: () => this.engLanded, at: [LZ[0], LZ[1] - 6], units: 'reserve', delay: 25, max: 9, radius: 160, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Alarmgruppe greift die Anlandestelle an!' });
+    if (rank(g) > 0) {
+      droneRecon(g, { x: -80, z: 60, r: 80, respawn: 140 });
+      fpvStrikes(g, { from: [200, -150], interval: 75, count: 1, type: 'lancet', first: 200, zone: { x: -100, z: 70, r: 170 } });
+    }
     // Marine
     g.spawn('boat', 'RU', -60, 60, { tags: ['boat'], ai: { mode: 'patrol', points: [[-80, 60], [40, 70], [80, 140], [-60, 120]] } });
     g.spawn('boat', 'RU', 120, -60, { tags: ['boat'], ai: { mode: 'patrol', points: [[120, -60], [-40, -70], [-90, -130], [100, -130]] } });
@@ -116,7 +133,7 @@ export default {
     if (u.tags.has('aa')) {
       this.aaKills++;
       objCount(g, 'aa', 'Flugabwehr ausschalten: S-400-Radar, 2× Panzir, Tor', this.aaKills, 4);
-      if (u.tags.has('radar')) g.say('Sova', 'S-400-Radar zerstört! Die Werfer sind blind.', 4);
+      if (u.tags.has('radar')) { g.addAbilityCharges('stormshadow', 1); g.say('Sova', 'S-400-Radar zerstört! Die Werfer sind blind – ein weiterer Storm Shadow wird freigegeben.', 4); }
       if (this.aaKills >= 4 && g.objState('aa') === 'open') { g.setObjective('aa', 'done'); if (!this.engSent) this.sendEngineers(g, false); }
     }
     if (u.tags.has('boat')) { this.boatKills++; if (this.boatKills >= 2) g.setObjective('boats', 'done'); }

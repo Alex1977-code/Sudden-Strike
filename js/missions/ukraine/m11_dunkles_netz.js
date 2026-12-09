@@ -1,7 +1,13 @@
 // Mission 11 – „Dunkles Netz“, Frühjahr 2026 (Handlung fiktiv): Nachtangriff, mitten in der Operation fällt das
 // Satellitennetz großflächig aus (game.satnet.outage, V3-SL). Orientierung über ein Funkrelais auf der Höhe und
 // störsichere Glasfaser-Drohnen. Eigene Karte (fiktives Dorf in der Region Donezk).
-import { FICTION_NOTE, wave, near, ground, living, overrun } from './_util.js';
+import { FICTION_NOTE, wave as wave0, near, ground, living, overrun } from './_util.js';
+// V7-L1: anspruchsvoller – getarnte Kornet/RPG-Teams und Minen an den Zugängen zum Dorf, Draht am Dorfrand, Scharfschützen/MG
+// auf Höhe 214 (Hangstellung), Störsender im Dorf (Funkdrohnen stürzen ab; Glasfaser-FPV nicht), FPV-Schläge, Sturmgruppen nach
+// Schwierigkeit, Verstärkung als Belohnung für die genommene Höhe.
+import { holdHeight, ewZone, fpvStrikes, reinforceOnObjective, byDiff } from '../../game/missionkit.js';
+import { hide, mines, fence, n, rank } from './_hard.js';
+const wave = (g, list, ...rest) => wave0(g, list.map(([k, c]) => (k === 'm_storm' ? [k, Math.max(2, c + n(g, -1, 0, 1))] : [k, c])), ...rest);
 
 const HQ = [0, 176];
 const HILL = [-128, 8];            // Höhe 214 (Funkrelais)
@@ -41,6 +47,7 @@ export default {
     { s: 'Major Andrij Hnatiuk (Sturmbataillon)', t: 'Zwei Terminals am Gefechtsstand, HIMARS und Artillerie auf Abruf, FPV-Teams vorne. Zuerst die Postenstellung auf der Höhe 214 im Westen, dann das Dorf. Im Nordosten steht eine Radar- und Störstellung, die unsere Mörser ortet.' },
     { s: 'Sova (Aufklärung)', t: 'Und für den Fall, dass das Netz ausfällt: Auf der Höhe 214 kann der Offizier ein Funkrelais einrichten. Dann haben wir wenigstens Sprechfunk zu den Beobachtern. Glasfaser-Drohnen brauchen kein Netz – nur ein Kabel und einen Operator in der Nähe.' },
     { s: 'Hnatiuk', t: 'Vor der Morgendämmerung muss das Dorf unser sein. Ruhig bleiben, wenn die Bildschirme schwarz werden. So haben wir früher auch gekämpft.' },
+    { s: 'Sova', t: 'Auf der Höhe 214 liegen zusätzlich Scharfschützen am Vorderhang, an den Zufahrten zum Dorf Minen und getarnte Kornet-Teams, am Dorfrand Draht. Im Dorf steht ein Störsender – er holt unsere Funkdrohnen herunter, die Glasfaser-FPV nicht. Wer die Höhe nimmt, bekommt Verstärkung.' },
   ],
   objectivesPreview: ['Postenstellung auf Höhe 214 nehmen', 'Funkrelais auf Höhe 214 einrichten (Offizier)', 'Dorf Tscherwonyj Jar einnehmen – vor der Dämmerung – und gegen den Gegenangriff halten', 'Optional: Radar- und Störstellung im Nordosten zerstören', 'Optional: Beide Satellitenterminals erhalten'],
   forces: ['Gefechtsstand mit 2 Satellitenterminals', '8× Schützen, 2× MG, 2× Javelin, 1× Scharfschütze, 1× Offizier', '2× BMP-2, 1× T-64BV', '1× Drohnenpilot, 2× Glasfaser-FPV-Operator, 1× Bomber-Drohne „Vampire“', '1× HIMARS', 'Aufklärung, FPV, Glasfaser-FPV, HIMARS, Artillerie'],
@@ -93,6 +100,19 @@ export default {
     g.spawnGroup([['e_rifle', 3], ['e_mg', 1]], 'RU', EWST[0] - 14, EWST[1] + 22, { spacing: 4, ai: { mode: 'guard', radius: 26 } });
     g.spawn('m_zala', 'RU', 60, -150, { ai: { mode: 'loiter', center: [0, 80], radius: 80 } });
 
+    // V7-L1: Hangstellung auf der Höhe, getarnte Panzerabwehr und Minen an den Zugängen, Draht, Störsender, FPV, Belohnung für die Höhe
+    if (rank(g) > 0) holdHeight(g, { x: HILL[0], z: HILL[1], r: 34, face: [-40, 110], tag: 'hill', units: byDiff(g, { easy: [['e_mg', 1]], normal: [['e_sniper', 1], ['e_mg', 1]], hard: [['e_sniper', 2], ['e_mg', 1], ['e_rpg', 1]] }), dig: true, camo: true });
+    hide(g, { x: -6, z: -12, normal: [['e_atgm', 1], ['e_rpg', 1]], hard: [['e_atgm', 2], ['e_rpg', 1]], range: 45, face: [24, 36], tag: 'flank' });
+    hide(g, { x: 88, z: -20, normal: [['e_atgm', 1], ['e_mg', 1]], hard: [['e_atgm', 1], ['e_rpg', 1], ['e_mg', 1]], range: 45, face: [34, 30], tag: 'flank' });
+    mines(g, 30, 14, { normal: 0.35, hard: 0.6, r: 10, kind: 'at' });
+    mines(g, -30, 40, { normal: 0.35, hard: 0.6, r: 10, kind: 'mixed' });
+    fence(g, [[-14, -26], [18, -30]]); fence(g, [[54, -30], [88, -26]]);
+    if (rank(g) > 0) {
+      g.spawn('m_dronehunter_ru', 'RU', VIL[0] + 10, VIL[1] + 26, { tags: ['ew2'], ai: { mode: 'guard', radius: 14 } });
+      ewZone(g, { r: 50, unitTag: 'ew2' });
+      fpvStrikes(g, { from: [70, -215], interval: 90, count: 1, type: 'm_kvn', first: 150, zone: { x: 0, z: 40, r: 140 } });
+    }
+    reinforceOnObjective(g, { trigger: { objective: 'hill' }, units: [['m_bmp2', 1], ['rifle', 3]], at: [-40, 200], to: [-80, 70], msg: 'Höhe 214 ist genommen – ein BMP-2 mit Schützen stößt zu uns.' });
     g.addObjective('hill', 'Postenstellung auf Höhe 214 nehmen');
     g.addObjective('village', 'Dorf Tscherwonyj Jar einnehmen');
     g.addObjective('ewst', 'Radar- und Störstellung im Nordosten zerstören', { optional: true });
@@ -147,6 +167,7 @@ export default {
   },
   onKill(g, u) {
     if (u.tags.has('term') && g.objState('term') === 'open') { g.setObjective('term', 'failed'); g.say('Hnatiuk', 'Ein Terminal ist zerstört!', 3); }
+    if (u.tags.has('ew2')) g.say('Sova', 'Der Störsender im Dorf ist ausgeschaltet – die Funkdrohnen fliegen wieder.', 4);
     if (u.tags.has('ewst') && u.type.structure && g.objState('ewst') === 'open') { g.setObjective('ewst', 'done'); g.say('Sova', 'Radarstellung vernichtet – ihre Artillerie ist blind.', 4); }
   },
   update(g, dt) {

@@ -1,6 +1,12 @@
 // Mission 9 – Region Kursk, August 2024: schneller mechanisierter Vorstoß über die Grenze, Konvoi-Eskorte nach Sudscha und
 // Einnahme der Gasmessstation. Eigene Karte, angelehnt an den Raum Sudscha (Grenzübergang, Felder, Stadt, Messstation).
-import { wave, near, ground, living, objCount, overrun } from './_util.js';
+import { wave as wave0, near, ground, living, objCount, overrun, clusterIn, enemyKab } from './_util.js';
+// V7-L1: anspruchsvoller – getarnte Kornet/RPG-Teams im Dorf und Waldstück (wie im Briefing), Minen an den Straßenrändern,
+// Gegenangriff auf den Grenzübergang, Orlan + FPV, Störsender (Spielerdrohnen), Gleitbomben auf Ansammlungen, Sturmgruppen nach
+// Schwierigkeit, Verstärkung als Belohnung für die angekommene Kolonne.
+import { counterattack, reserve, droneRecon, ewZone, reinforceOnObjective, byDiff } from '../../game/missionkit.js';
+import { hide, mines, n, rank } from './_hard.js';
+const wave = (g, list, ...rest) => wave0(g, list.map(([k, c]) => (k === 'm_storm' ? [k, Math.max(2, c + n(g, -1, 0, 1))] : [k, c])), ...rest);
 
 const CP = [0, 170];          // Grenzübergang
 const TOWN = [22, -72];       // Stadtrand Sudscha (Konvoi-Ziel)
@@ -49,6 +55,7 @@ export default {
     { s: 'Major Dmytro Savchenko (Mechanisierte Brigade)', t: 'Stryker und Marder voraus, die Infanterie sitzt auf. Erst der Grenzübergang, dann die Straße durch die Felder nach Sudscha. Hinter uns folgt eine Versorgungskolonne – ohne sie bleiben wir nach einem Tag stehen.' },
     { s: 'Sova (Aufklärung)', t: 'Diesmal haben wir die Drohnenüberlegenheit: Aufklärungsdrohnen, FPV-Teams, ein Bomber-Hexakopter und Störsender gegen ihre Lancets. Schaut, bevor ihr fahrt. Im Dorf und am Waldstück an der Straße rechnen wir mit Panzerabwehr.' },
     { s: 'Savchenko', t: 'Letztes Ziel ist die Gasmessstation am Ostrand der Stadt. Nicht zerstören – besetzen. Zivilisten in der Stadt werden geschont, wo immer es geht.' },
+    { s: 'Sova', t: 'Die Panzerabwehr im Dorf und im Waldstück liegt getarnt – ihr seht sie erst, wenn sie schießen. Die Straßenränder sind vermint, also auf der Fahrbahn bleiben. Nach dem Grenzübergang kommt ein Gegenstoß, ihre Orlan lenkt Gleitbomben auf jede Ansammlung, und im Süden von Sudscha steht ein Störsender gegen unsere Funkdrohnen. Hat die Kolonne die Stadt erreicht, rückt Verstärkung nach.' },
   ],
   objectivesPreview: ['Grenzübergang nehmen', 'Mindestens 2 von 3 Kolonnenfahrzeugen nach Sudscha bringen', 'Gasmessstation besetzen und gegen den Gegenangriff halten', 'Optional: Höchstens zwei gepanzerte Fahrzeuge verlieren'],
   forces: ['2× Stryker, 2× Marder, 1× CV90, 1× T-64BV', '10× Schützen (aufgesessen), 2× MG, 2× Javelin, 2× Stinger', '1× Drohnenpilot, 1× Glasfaser-FPV-Operator', '2× Aufklärungsdrohne, 1× Bomber-Drohne „Vampire“', 'Kolonne: 2× Lkw, 1× Versorgungs-Lkw', 'Aufklärung, FPV, Glasfaser-FPV, EloKa, Ljutyj-Schlag'],
@@ -97,6 +104,23 @@ export default {
     g.spawnGroup([['e_rifle', 4], ['e_mg', 1], ['e_rpg', 1]], 'RU', GMS[0], GMS[1] + 14, { spacing: 4, ai: { mode: 'guard', radius: 34 }, tags: ['gms'] });
     g.spawn('m_mtlb', 'RU', GMS[0] + 30, GMS[1], { ai: { mode: 'guard', radius: 40 }, tags: ['gms'] });
 
+    // V7-L1: getarnte Panzerabwehr in Dorf und Waldstück, Minen an den Straßenrändern, Reserve für den Gegenstoß am Grenzübergang
+    hide(g, { x: -62, z: 62, normal: [['e_atgm', 1], ['e_rpg', 1]], hard: [['e_atgm', 2], ['e_rpg', 1]], range: 60, face: [14, 80], tag: 'flank' });
+    hide(g, { x: 74, z: 64, normal: [['e_atgm', 1], ['e_rpg', 1]], hard: [['e_atgm', 1], ['e_rpg', 2]], range: 55, face: [26, 60], tag: 'flank' });
+    mines(g, 40, 100, { normal: 0.35, hard: 0.6, r: 9, kind: 'at' });
+    mines(g, -22, 96, { normal: 0.35, hard: 0.6, r: 9, kind: 'mixed' });
+    mines(g, 52, 20, { normal: 0.35, hard: 0.55, r: 9, kind: 'at' });
+    if (rank(g) > 0) reserve(g, { x: -70, z: 112, units: byDiff(g, { easy: [['btr', 1], ['e_rifle', 3]], normal: [['btr', 1], ['e_rifle', 4], ['e_rpg', 1]], hard: [['bmp', 1], ['e_rifle', 5], ['e_rpg', 1], ['e_mg', 1]] }), tag: 'cpres', radius: 22 });
+    if (rank(g) > 0) counterattack(g, { trigger: { objective: 'border' }, at: [CP[0], CP[1] - 8], units: 'reserve', delay: 50, max: 8, radius: 140, msg: '⚠ Gegenstoß auf den Grenzübergang!' });
+    if (rank(g) > 0) {
+      droneRecon(g, { x: 10, z: 90, r: 80, respawn: 120 });
+      g.spawn('m_dronehunter_ru', 'RU', 34, -8, { tags: ['ew'], ai: { mode: 'guard', radius: 16 } });
+      ewZone(g, { r: 55, unitTag: 'ew' });
+      g.addObjective('ew', 'Störsender südlich von Sudscha ausschalten', { optional: true });
+      // Gleitbomben (Su-34) auf Ansammlungen von mindestens 4 Einheiten
+      g.every(110, () => { if (g.ended) return false; const c = clusterIn(g, 'UA', 10, 40, 170, ground); if (c && c[2] >= 4) enemyKab(g, c[0], c[1]); }, 170);
+    }
+    reinforceOnObjective(g, { trigger: { objective: 'convoy' }, units: [['rifle', 4], ['mg', 1], ['javelin', 1]], at: [22, -20], to: [TOWN[0], TOWN[1] + 34], msg: 'Die Kolonne ist durch – ein Schützentrupp mit MG und Javelin stößt aus der Kolonne zur Stadt.' });
     g.addObjective('border', 'Grenzübergang nehmen');
     g.addObjective('convoy', 'Kolonne nach Sudscha bringen (0/2)');
     g.addObjective('gms', 'Gasmessstation besetzen');
@@ -132,6 +156,7 @@ export default {
     g.say('Savchenko', 'Grenzübergang ist frei! Kolonne – Marsch. Eskorte entlang der Straße, Dorf und Waldstück zuerst aufklären!', 6);
   },
   onKill(g, u) {
+    if (u.tags.has('ew') && g.objState('ew') === 'open') { g.setObjective('ew', 'done'); g.addAbilityCharges('fpv', 2); g.say('Sova', 'Störsender zerstört – die Drohnen fliegen wieder, zwei FPV-Starts mehr.', 4); }
     if (u.tags.has('apc')) { this.apcLost++; if (this.apcLost > 2 && g.objState('loss') === 'open') g.setObjective('loss', 'failed'); }
     if (u.tags.has('convoy')) g.say('Savchenko', 'Kolonnenfahrzeug verloren!', 3);
   },
