@@ -152,8 +152,15 @@ export class Tactics {
     const ps = inf.map(proj).sort((p, q) => p - q);
     const med = ps.length ? ps[ps.length >> 1] : 0, lead = ps.length ? ps[Math.floor(ps.length * 0.75)] : 0;
     const tk = 'g' + skey(T);
+    const structs = W.visStruct.filter((q) => d2(q.pos.x, q.pos.z, T.x, T.z) < (T.r + 30) ** 2);
     for (const u of inf) {
       const r = rangeOf(u);
+      // Sprengladungen (Pioniere, Kommandos) gehören an die Anlage am Zielort – die anderen decken
+      if (structs.length && (u.type.engineer || u.weapons.some((w) => w.def.kind === 'charge'))) {
+        let sb = structs[0], sd = Infinity;
+        for (const q of structs) { const d = d2(q.pos.x, q.pos.z, u.pos.x, u.pos.z); if (d < sd) { sd = d; sb = q; } }
+        this.attack(u, sb); continue;
+      }
       const e = this.nearestVis(W, u.pos.x, u.pos.z, Math.max(50, r + 12));
       if (e) { if (r >= 38 || e.type.structure) this.attack(u, e); else this.moveTo(u, 'e' + e.id, e.pos.x, e.pos.z, true, 3); continue; }
       const p = proj(u), dT = dist(u.pos.x, u.pos.z, T.x, T.z);
@@ -186,7 +193,7 @@ export class Tactics {
       if (this.busy.has(u.id)) continue;
       const e = this.nearestVis(W, u.pos.x, u.pos.z, Math.max(50, rangeOf(u) + 10));
       if (e) { if (!u.type.infantry) this.attack(u, e); else this.moveTo(u, 'e' + e.id, e.pos.x, e.pos.z, true, 3); continue; }
-      const a = (u.id + ph * 3) * GOLD, rr = T.r * (0.3 + ((u.id + ph) % 4) * 0.2) * (1 + 0.35 * (this.C.plan?.active?.grow || 0));
+      const a = (u.id + ph * 3) * GOLD, rr = (T.r * 0.9 + 12 * (1 + (this.C.plan?.active?.grow || 0))) * (0.25 + ((u.id + ph) % 4) * 0.25);   // Umkreis wächst, solange nichts gefunden wird
       this.moveTo(u, 'c' + skey(T) + ':' + ph, T.x + Math.sin(a) * rr, T.z + Math.cos(a) * rr, true, 3);
     }
   }
@@ -222,6 +229,10 @@ export class Tactics {
     const C = this.C, c = plan.c;
     const e = this.nearestVis(W, c[0], c[1], 9999);
     if (e) return { x: e.pos.x, z: e.pos.z, r: 14, label: 'Gegner' };
+    // erkundete gegnerische Anlagen (Kampfstände, Bunker, Zielobjekte): die nächste angehen
+    let sb = null, sd = Infinity;
+    for (const q of W.visStruct) { const d = d2(q.pos.x, q.pos.z, c[0], c[1]); if (d < sd) { sd = d; sb = q; } }
+    if (sb) return { x: sb.pos.x, z: sb.pos.z, r: 12, label: sb.name || 'Anlage' };
     const via = plan.active?.via;
     if (via && d2(via.x, via.z, c[0], c[1]) > (via.r + 12) ** 2) return via;
     const h = W.half * 0.62;
@@ -282,6 +293,7 @@ export class Tactics {
         if (b.state !== 'destroyed') continue;
         const dc = dist(b.cx, b.cz, c[0], c[1]), dT = dist(b.cx, b.cz, T.x, T.z);
         if (dc > 260 && dT > 120) continue;
+        if (dc + dT > dist(c[0], c[1], T.x, T.z) * 1.5 + 50) continue;   // nur Brücken am Weg zum Ziel, keine abseits liegenden
         const d = dc + dT; if (d < bd) { bd = d; bb = b; }
       }
       const fr = free();

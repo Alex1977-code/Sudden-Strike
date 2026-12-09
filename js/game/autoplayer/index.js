@@ -103,7 +103,8 @@ export class Commander {
     const world = { half: W.half, places: this.places, assets: W.assets, near: (x, z, r) => W.fighters.some((u) => d2(u.pos.x, u.pos.z, x, z) < r * r) || W.statics.some((u) => d2(u.pos.x, u.pos.z, x, z) < r * r) };
     for (const o of this.g.objectives) {
       if (o.hidden || o.state !== 'open') continue;
-      const h = hints[o.id] || null;
+      let h = hints[o.id] || null;
+      if (Array.isArray(h)) h = h.find((v) => !v.text || new RegExp(v.text, 'i').test(o.text)) || null;   // Varianten je Zieltext (Phasen)
       if (h && h.kind === 'ignore') continue;
       const ck = o.id + '|' + o.text.replace(/[\d:]+/g, '#') + '|' + W.markers.length;
       let t = this.taskCache.get(ck);
@@ -162,7 +163,13 @@ export class Commander {
     for (const t of seq) {
       if (t.kind === KIND.ESCORT) {
         const conv = this.convoyOf(W);
-        if (conv.length) { active = { task: t, mode: 'escort', conv, spot: t.spots[0] || null }; break; }
+        if (conv.length) {
+          // steht die Kolonne länger und ist eine frühere Aufgabe noch offen (Strecke nicht frei), erst diese weiter abarbeiten
+          const cc = this.centroid(conv), cm = this.convM || (this.convM = { x: cc[0], z: cc[1], t: W.t });
+          if (d2(cm.x, cm.z, cc[0], cc[1]) > 9) { cm.x = cc[0]; cm.z = cc[1]; cm.t = W.t; }
+          if (fallback && W.t - cm.t > 40) continue;
+          active = { task: t, mode: 'escort', conv, spot: t.spots[0] || null }; break;
+        }
         if (!t.spots.length) continue;
       }
       if (!t.spots.length) {
@@ -177,7 +184,7 @@ export class Commander {
       // Rückzug (weg vom Gegner): schneller Marsch. Ausbruch (durch den Gegner): kämpfend wie ein Angriff.
       const tl = t.text.toLowerCase().replace(/ü/g, 'u');
       const breakout = /ausbruch|ausbrechen|entkommen/.test(tl);
-      const retreat = t.kind === KIND.REACH && (breakout || /ruckzug|sammelpunkt|sammelraum|abholpunkt|zuruck|nachziehen/.test(tl));
+      const retreat = t.kind === KIND.REACH && (breakout || /ruckzug|sammelpunkt|sammelraum|abholpunkt|zuruck|nachziehen|nachhut/.test(tl));
       if (open.length) {
         open.sort((a, b) => d2(a.x, a.z, c[0], c[1]) - d2(b.x, b.z, c[0], c[1]) || a.x - b.x || a.z - b.z);
         // angefangenes Ziel beibehalten (kein Pendeln zwischen zwei gleich weiten Orten)
@@ -185,7 +192,8 @@ export class Commander {
         const keep = cur && open.find((s) => skey(s) === skey(cur));
         const sp = keep || open[0], sst = this.spot(sp);
         // festgefahren: nach 4 min ohne Erfolg erst einen anderen offenen Ort derselben Aufgabe versuchen
-        if (sst.since === undefined) sst.since = W.t;
+        if (sst.since === undefined || this.lastSpot !== sst.key) sst.since = W.t;
+        this.lastSpot = sst.key;
         if (W.t - sst.since > 240 && open.length > 1) { sst.defer = W.t + 200; sst.since = undefined; }
         active = { task: t, mode: retreat ? 'move' : 'attack', spot: sp, breakout };
         break;
@@ -203,7 +211,7 @@ export class Commander {
     if (!active && fallback) active = Math.floor(W.t / 120) % 2 === 0 ? fallback : { task: fallback.task, mode: 'search', spot: null, via: null };
     // Halteziel, das zugleich Vernichtung verlangt („Kolonne aufreiben“): ist es am Halteort länger ruhig, Reste aufspüren
     if (!active) {
-      const hd = holds.find((t) => t.flags.destroy);
+      const hd = holds.find((t) => t.flags.hunt);
       if (hd) {
         if (W.vis.some((e) => !e.type.air && F.some((u) => d2(u.pos.x, u.pos.z, e.pos.x, e.pos.z) < 70 * 70))) this.quietT = W.t;
         if (this.quietT === undefined) this.quietT = W.t;

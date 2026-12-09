@@ -64,7 +64,7 @@ export function sense(g, C) {
     } else if (u.side !== 'N') {
       if (u.type.structure) {
         const b = u.type.build;
-        if (u.seenBy?.[side] && (b?.mines > 0 || b?.blocksInfantry || u.tags.has('sperre'))) { W.obst.push(u); continue; }
+        if (!u.weapons.length && u.seenBy?.[side] && (b?.mines > 0 || b?.blocksInfantry || u.tags.has('sperre'))) { W.obst.push(u); continue; }
         if (u.weapons.length && !u.type.build?.hidden && fow.isExplored(u.pos.x, u.pos.z)) W.visStruct.push(u);
         else if (u.tags.size && !u.type.build?.hidden && !u.type.noAutoTarget && fow.isExplored(u.pos.x, u.pos.z)) W.visStruct.push(u);
         continue;

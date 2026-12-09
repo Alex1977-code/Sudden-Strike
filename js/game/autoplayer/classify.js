@@ -40,6 +40,9 @@ export function kindOf(text) {
   else if (f.eng) kind = KIND.ENG;
   else if (f.limit) kind = KIND.LIMIT;
   if (/darf nicht fallen|nicht verlieren|durchbruche|nicht .*durchbrechen/.test(t)) { kind = KIND.HOLD; f.hold = true; f.capture = false; }
+  // „aufhalten“ heißt: in der bezogenen Stellung abfangen (Sperre, Hinterhalt) – nicht hinterherlaufen
+  if (/\baufhalten\b/.test(t) && !f.capture) { kind = KIND.HOLD; f.hold = true; }
+  f.hunt = /aufreiben|zerschlagen|vernicht/.test(t);
   // „halten, dann … nachziehen/übersetzen“: erst halten; der Marsch folgt, wenn die Mission ihn freigibt
   f.bridge = /notbrucke|ponton|instand setzen/.test(t);
   f.clear = /\bsperren?\b|entscharf|entfernen|minen|sprengfallen/.test(t);
