@@ -1,7 +1,8 @@
 // C5 – Ardennen (Dezember 1944): Angriff im Nebel und Schnee. Brücke nehmen – dann geordneter Rückzug, sobald das Wetter aufklart
 // und die alliierten Jagdbomber kommen. Treibstoff ist knapp (Logistikmodus); Eigene Karte „angelehnt an das Ourthe-Tal“.
 import { bldg, road, river, hill, forest, bridge, settlement, landmarksOf } from '../../maps/places/_kit.js';
-import { de, us, setText, mmss, alive, fort, wave, holdZone, foeStrike, reinforce, near } from './_h.js';
+import { counterattack, reserve, minefield, wire, artilleryOnCluster, blowBridgeOnRetreat, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L5
+import { de, us, setText, mmss, alive, fort, wave, holdZone, foeStrike, reinforce, near, clearByEngineers, defend, lurk, isEasy } from './_h.js';
 
 const BRIDGE = [36, 0], EXIT = [236, 8];
 const LIMIT = 1150;
@@ -34,10 +35,10 @@ export default {
   summary: 'Angriff im Nebel mit knappem Sprit: Brücke nehmen, dann geordnet zurück, sobald der Himmel aufklart und die Jabos kommen.',
   briefing: [
     { s: 'Hauptmann Lessing', t: 'Man hat uns gesagt, ein einziger Schlag im Wetter, in dem kein Flugzeug fliegt, kehre den Krieg im Westen um. Ich habe die Tankwagen gesehen: Es reicht nicht bis zum Fluss, geschweige denn bis Antwerpen. Wir nehmen die Brücke, weil man uns das befohlen hat. Mehr verlangt niemand von uns.' },
-    { s: 'Feldwebel Scholz', t: 'Nebel und Schnee, kaum fünfzig Meter Sicht. Das ist unser Verbündeter – solange es hält. Die Brücke liegt hinter dem Dorf. Panzer sparsam fahren, der Sprit reicht für einen Vorstoß und kaum für den Weg zurück. Wer liegen bleibt, wird gesprengt.' },
+    { s: 'Feldwebel Scholz', t: 'Nebel und Schnee, kaum fünfzig Meter Sicht. Das ist unser Verbündeter – solange es hält. Auf der Landstraße liegen Minen, im Ostdorf sitzen Vorposten, und die Brücke ist, so heißt es, zur Sprengung vorbereitet – wer sie unversehrt will, muss mit den Pionieren schnell sein. Die Brücke liegt hinter dem Dorf. Panzer sparsam fahren, der Sprit reicht für einen Vorstoß und kaum für den Weg zurück. Wer liegen bleibt, wird gesprengt.' },
     { s: 'Gefreiter Brink', t: 'Wenn der Himmel aufreißt, kommen die Jabos, und dann ist die Straße ein Schießstand. Dann wird sofort zurückgegangen, geordnet, Gruppe um Gruppe. Meine Mutter schreibt, dass die Stadt gebombt wird. Ich weiß nicht, wen wir hier eigentlich beschützen.' },
   ],
-  objectivesPreview: ['Die Steinbrücke über die Ourthe nehmen', 'Danach geordneter Rückzug: mindestens 14 Mann (davon 2 Panzer) erreichen den Sammelpunkt im Osten', 'Optional: Den Versorgungs-Lkw retten', 'Zeitlimit: 19 Minuten'],
+  objectivesPreview: ['Die Steinbrücke über die Ourthe nehmen', 'Danach geordneter Rückzug: mindestens 14 Mann (davon 2 Panzer) erreichen den Sammelpunkt im Osten', 'Optional: Den Versorgungs-Lkw retten', 'Optional: Steinbrücke vor der Sprengung retten (belohnt mit Treibstoff)', 'Zeitlimit: 19 Minuten'],
   forces: ['3× Panther', '2× StuG III', '2× Sd.Kfz. 251', '18× Schützen', '3× MG-42', '2× Panzerschreck', '3× Pioniere', '1× Offizier', '1× Sanitäter', '1× Versorgungs-Lkw', 'Fähigkeiten: Nebelwerfer-Salve, Artillerie, Rauch'],
   map: { size: 540, seed: 1944, season: 'winter', palette: 'winter', terrainStyle: 'hills', relief: 6, baseHeight: 6, seaLevel: 0, scatterTrees: 20, features: feats },
   env: { season: 'winter', sunElev: 9, sunAzim: 190, fogDensity: 0.0055 },
@@ -60,18 +61,36 @@ export default {
     g.spawnGroup([[de.engineer, 3], [de.rifle, 4]], 'UA', 236, 24, { spacing: 3.2, cols: 4, heading: -Math.PI / 2 });
     const trk = g.spawn('ww2_opel', 'UA', 246, -30, { heading: -Math.PI / 2, tags: ['truck'] });
     if (trk?.supply) trk.supply.fuel = 220; // fast leer: Treibstoffmangel
-    // Verteidiger: amerikanische Infanterie im Dorf, Bazookas, Pak am Brückenkopf, M10 in Reserve
-    g.spawnGroup([[us.rifle, 7], [us.lmg, 2], [us.at, 2]], 'RU', -62, -6, { spacing: 3.6, cols: 4, ai: { mode: 'guard', radius: 28 } });
-    g.spawnGroup([[us.rifle, 6], [us.lmg, 1], [us.at, 1]], 'RU', -70, 18, { spacing: 3.6, cols: 4, ai: { mode: 'guard', radius: 26 } });
-    g.spawnGroup([[us.rifle, 5], [us.lmg, 2], [us.sniper, 1]], 'RU', 8, -14, { spacing: 3.6, cols: 4, ai: { mode: 'guard', radius: 24 }, tags: ['bk'] });
+    const easy = isEasy(g); // Leicht: bisherige Besatzung; Minen und die Brückensprengung (mit Rettungsmöglichkeit) bleiben
+    // Verteidiger (V7-L5): Infanterie im Dorf in Häusern, Pak und M10 im Hinterhalt (im Nebel kaum zu entdecken), erste Sperre im
+    // Ostdorf, Panzerminen auf der Landstraße, Beobachter am Brückenkopf lenkt die Artillerie, Reserve jenseits der Ourthe
+    defend(g, { x: -62, z: -6, r: 28, units: [[us.rifle, 7], [us.lmg, 2], [us.at, 2]], garrison: 0.7 });
+    defend(g, { x: -70, z: 18, r: 26, units: [[us.rifle, 6], [us.lmg, 1], [us.at, 1]], garrison: 0.7 });
+    defend(g, { x: 8, z: -14, r: 24, units: [[us.rifle, 5], [us.lmg, 2], [us.sniper, 1]], garrison: 0.4, tag: 'bk' });
     fort(g, 'ww2_mgnest', 'RU', -6, -4, { heading: Math.PI / 2, tags: ['bk'] }); fort(g, 'ww2_foxhole', 'RU', 0, 12, {});
-    g.spawn('ww2_us_57mm', 'RU', -14, 8, { heading: Math.PI / 2, ai: { mode: 'hold' }, tags: ['bk'] });
-    g.spawn('ww2_m10', 'RU', -46, -14, { ai: { mode: 'guard', radius: 32 } });
-    g.spawnGroup([[us.rifle, 6], [us.lmg, 2], [us.at, 2]], 'RU', 70, -26, { spacing: 3.6, cols: 4, ai: { mode: 'guard', radius: 26 } });
-    g.spawn('ww2_us_57mm', 'RU', 62, 16, { heading: -Math.PI / 2, ai: { mode: 'hold' } });
+    lurk(g, { x: -14, z: 8, units: [['ww2_us_57mm', 1]], range: 46, face: [60, 4], tag: 'bk' });
+    lurk(g, { x: -46, z: -14, units: [['ww2_m10', 1]], range: 46, face: [20, -2] });
+    defend(g, { x: 70, z: -26, r: 26, units: [[us.rifle, 6], [us.lmg, 2], [us.at, 2]], garrison: 0.5 });
+    lurk(g, { x: 62, z: 16, units: [['ww2_us_57mm', 1]], range: 46, face: [130, 6] });
+    // Ostdorf an der Anmarschstraße: Vorposten mit Bazookas und einer Pak in der Flanke (Nebel: Sicht ~50 m)
+    if (!easy) defend(g, { x: 150, z: 22, r: 24, units: byDiff(g, { easy: [[us.rifle, 3], [us.at, 1]], normal: [[us.rifle, 5], [us.lmg, 1], [us.at, 2]], hard: [[us.rifle, 7], [us.lmg, 2], [us.at, 2]] }), garrison: 0.8 });
+    if (!easy) lurk(g, { x: 128, z: -34, units: [['ww2_us_57mm', 1]], range: 44, face: [150, 0] });
+    minefield(g, { x: 112, z: 3, w: 26, h: 9, density: byDiff(g, { easy: 0.3, normal: 0.55, hard: 0.7 }), kind: 'at' });
+    minefield(g, { x: 96, z: 3, w: 16, h: 9, density: byDiff(g, { easy: 0.2, normal: 0.4, hard: 0.55 }), kind: 'mixed' });
+    if (!easy) g.spawn(us.officer, 'RU', 12, -10, { ai: { mode: 'hold' }, tags: ['beob'] });
+    if (!easy) artilleryOnCluster(g, { interval: 60, shells: 5, weapon: 'howitzer', min: 5, spotter: 'beob', first: 90 });
+    if (!easy) reserve(g, { x: -130, z: -14, units: [[us.rifle, 6], [us.at, 1], ['ww2_sherman', 2]], tag: 'resA', radius: 24 });
+    if (!easy) counterattack(g, { trigger: { objective: 'bridge' }, at: [BRIDGE[0] - 20, BRIDGE[1]], units: 'reserve', delay: 40, artyPrep: { weapon: 'howitzer', shells: 5 }, msg: '⚠ Gegenstoß über die Ourthe!' });
+    // Die Steinbrücke ist zur Sprengung vorbereitet: Nähern sich deutsche Truppen, zünden die Amerikaner – Pioniere an der
+    // Brückenmitte kappen die Zündleitung. Wird sie gerettet, bringt der Tross Treibstoff nach vorn.
+    blowBridgeOnRetreat(g, { bridge: { x: 36, z: 0, r: 50 }, fuse: 22, msg: '⚠ Amerikanische Pioniere zünden die Sprengladungen der Steinbrücke!' });
+    g.on('bridgeSaved', () => { if (g.objState('saved') === 'open') g.setObjective('saved', 'done'); });
+    g.on('bridgeDestroyed', () => { if (g.objState('saved') === 'open') g.setObjective('saved', 'failed'); });
+    reinforceOnObjective(g, { trigger: { objective: 'saved' }, units: [[ 'ww2_opel', 1 ]], at: [262, 0], to: [200, 4], msg: 'Brücke unversehrt – ein Tankwagen erreicht die Front!', onArrive: (us2) => { for (const u of us2) if (u.supply) u.supply.fuel = 340; } });
     g.addObjective('bridge', 'Die Steinbrücke über die Ourthe nehmen');
     g.addObjective('retreat', `Rückzug: ${NEED} Mann (davon 2 Panzer) zum Sammelpunkt im Osten`, { hidden: true });
     g.addObjective('truck', 'Den Versorgungs-Lkw retten', { optional: true });
+    g.addObjective('saved', 'Steinbrücke vor der Sprengung retten (Pioniere an die Brückenmitte)', { optional: true });
     g.later(3, () => g.say('Lessing', 'Sprit sparen: Nicht auf der Stelle drehen, Umwege vermeiden. Den Lkw dicht an den Panzern halten – er ist unsere letzte Reserve.', 7));
     g.later(40, () => g.say('Scholz', 'Aus dem Nebel kommen sie nicht auf Sicht heran. Fahrt vorsichtig auf die Brücke zu – die Pak steht am Westende.', 6));
     g.later(210, () => { g.alert('⚠ Gegner verstärkt das Dorf!', 4); wave(g, [[us.rifle, 7], [us.lmg, 1], [us.at, 2], ['ww2_m10', 1]], -250, -10, [[-130, -6], [-70, 0]], { tags: ['w'] }); });
@@ -81,6 +100,7 @@ export default {
 
   update(g, dt) {
     if (g.ended) return;
+    clearByEngineers(g, dt);
     const t = g.time - this.t0;
     const mine = alive(g, 'UA').length;
     if (this.phase === 'attack') {

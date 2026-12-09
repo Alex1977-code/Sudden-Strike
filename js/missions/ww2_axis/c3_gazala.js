@@ -1,7 +1,8 @@
 // C3 – Gazala (Mai/Juni 1942): Wüstenkrieg. Panzergefecht um eine verminte Box-Stellung; Treibstoff und Munition kommen nur mit dem Tross.
 // Logistikmodus (mission.logistics): Fahrzeuge verbrauchen Sprit, Waffen Munition – Versorgungs-Lkw füllen beides im Umkreis auf.
 import { bldg, road, hill, water, field, settlement, landmarksOf } from '../../maps/places/_kit.js';
-import { de, uk, setText, mmss, alive, fort, wave, holdZone, clearByEngineers, reinforce, near } from './_h.js';
+import { counterattack, reserve, minefield, wire, artilleryOnCluster, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L5
+import { de, uk, setText, mmss, alive, fort, wave, holdZone, clearByEngineers, reinforce, near, defend, lurk } from './_h.js';
 
 const BOX = [-92, 8];            // Mittelpunkt der Box
 const BASE = [232, 6];           // Nachschublager im Osten
@@ -25,7 +26,7 @@ export default {
   summary: 'Panzergefecht in der Wüste: Eine verminte Box-Stellung brechen – mit zu wenig Sprit, begrenzter Munition und einem Tross, der geschützt werden muss.',
   briefing: [
     { s: 'Oberleutnant Rahn', t: 'Die Tanks sind fast leer, die Munition reicht für ein, zwei Gefechte. Der Nachschub kommt über Hunderte Kilometer Wüstenpiste, und jeder Lkw, den die Jabos erwischen, fehlt uns. Das ist der eigentliche Krieg hier: nicht die Panzer, sondern der Sprit.' },
-    { s: 'Feldwebel Aigner', t: 'Vor uns liegt die Box: Minenfelder, Draht, Pak-Nester und mittendrin eine Garnison, die weiß, dass wir vorbeikommen müssen. Pioniere räumen eine Gasse, die Panzer folgen, die Lkw bleiben dicht dahinter – wer den Tross verliert, steht nach zwei Kilometern still.' },
+    { s: 'Feldwebel Aigner', t: 'Vor uns liegt die Box: Minenfelder, Draht, Pak-Nester und mittendrin eine Garnison, die weiß, dass wir vorbeikommen müssen. Pioniere räumen eine Gasse, die Panzer folgen – und achtet auf die Flanken: Dort stehen Pak-Nester, die man erst sieht, wenn sie schießen. Hinter der Box wartet Panzerreserve; der Nachschub kommt erst nach, wenn die Gasse frei ist, die Lkw bleiben dicht dahinter – wer den Tross verliert, steht nach zwei Kilometern still.' },
     { s: 'Gefreiter Haas (Fahrer)', t: 'Es sind vierzig Grad im Turm, der Staub zerreißt die Motoren. Heute Mittag soll ein Sandsturm aufziehen: Dann sieht man nichts mehr, und alle schießen auf alles. Und wofür das alles – ein Stück Sand mit einem Brunnen. Aber meine Kameraden sitzen drin.' },
   ],
   objectivesPreview: ['Die Box einnehmen (Gefechtsstand im Zentrum)', 'Pioniere räumen die Gasse durch die Minengürtel', 'Optional: Mindestens 2 Versorgungs-Lkw erhalten', 'Optional: Beide Pak-Stellungen ausschalten', 'Zeitlimit: 20 Minuten'],
@@ -67,15 +68,29 @@ export default {
     fort(g, 'ww2_mgnest', 'RU', BOX[0] + 34, BOX[1] + 20, { heading: Math.PI / 2 });
     fort(g, 'ww2_mgnest', 'RU', BOX[0] - 30, BOX[1] + 2, { heading: -Math.PI / 2 });
     fort(g, 'ww2_foxhole', 'RU', BOX[0] + 24, BOX[1] - 4, {}); fort(g, 'ww2_foxhole', 'RU', BOX[0] + 8, BOX[1] + 14, {});
+    // V7-L5: Pak der Box teils getarnt (Tarnnetz), Pak-Nester in den Flanken außerhalb des Gürtels, Infanterie in Gräben,
+    // Beobachter im Gefechtsstand lenkt die Feldartillerie, Panzerreserve (Grant/Sherman) wartet verdeckt im Westen
     g.spawn('ww2_6pdr', 'RU', BOX[0] + 30, BOX[1] - 4, { heading: Math.PI / 2, ai: { mode: 'hold' }, tags: ['pak'] });
     g.spawn('ww2_6pdr', 'RU', BOX[0] + 26, BOX[1] + 30, { heading: Math.PI / 2, ai: { mode: 'hold' }, tags: ['pak'] });
-    g.spawn('ww2_6pdr', 'RU', BOX[0] + 10, BOX[1] - 26, { heading: Math.PI / 2, ai: { mode: 'hold' } });
-    g.spawn('ww2_6pdr', 'RU', BOX[0] + 8, BOX[1] + 36, { heading: Math.PI / 2, ai: { mode: 'hold' } });
+    lurk(g, { x: BOX[0] + 10, z: BOX[1] - 26, units: [['ww2_6pdr', 1]], range: 48, face: [BOX[0] + 90, BOX[1] - 20] });
+    lurk(g, { x: BOX[0] + 8, z: BOX[1] + 36, units: [['ww2_6pdr', 1]], range: 48, face: [BOX[0] + 90, BOX[1] + 30] });
+    const easy = g.diff?.id === 'easy'; // Leicht: keine Flankenpaks außerhalb des Gürtels, Nachschub wie bisher nach 380 s
+    if (!easy) lurk(g, { x: BOX[0] + 66, z: BOX[1] - 58, units: [['ww2_6pdr', 1]], range: 55, face: [BOX[0] + 120, BOX[1] - 30] });   // Flankenpak Nord
+    if (!easy) lurk(g, { x: BOX[0] + 66, z: BOX[1] + 62, units: [['ww2_6pdr', 1]], range: 55, face: [BOX[0] + 120, BOX[1] + 36] });   // Flankenpak Süd
     fort(g, 'ww2_mgnest', 'RU', BOX[0] + 4, BOX[1] - 30, { heading: Math.PI / 2 });
-    g.spawnGroup([[uk.rifle, 6], [uk.lmg, 2], [uk.at, 2]], 'RU', BOX[0] + 2, BOX[1] - 24, { spacing: 3.5, cols: 5, ai: { mode: 'guard', radius: 26 } });
-    g.spawnGroup([[uk.rifle, 8], [uk.lmg, 2], [uk.at, 2]], 'RU', BOX[0] + 14, BOX[1] - 2, { spacing: 3.5, cols: 5, ai: { mode: 'guard', radius: 28 } });
-    g.spawnGroup([[uk.rifle, 6], [uk.mortar, 1]], 'RU', BOX[0] - 8, BOX[1] + 12, { spacing: 3.5, cols: 4, ai: { mode: 'guard', radius: 26 } });
-    g.spawnGroup([['ww2_sherman', 4], ['ww2_carrier', 2]], 'RU', BOX[0] - 18, BOX[1] - 12, { spacing: 10, cols: 3, ai: { mode: 'guard', radius: 34 } });
+    fort(g, 'ww2_foxhole', 'RU', BOX[0] + 58, BOX[1] - 44, {}); fort(g, 'ww2_foxhole', 'RU', BOX[0] + 58, BOX[1] + 48, {});
+    defend(g, { x: BOX[0] + 2, z: BOX[1] - 24, r: 26, units: [[uk.rifle, 6], [uk.lmg, 2], [uk.at, 2]], garrison: 0.4, dig: true });
+    defend(g, { x: BOX[0] + 14, z: BOX[1] - 2, r: 28, units: [[uk.rifle, 8], [uk.lmg, 2], [uk.at, 2]], garrison: 0.4, dig: true, line: [[BOX[0] - 8, BOX[1]]] });
+    defend(g, { x: BOX[0] - 8, z: BOX[1] + 12, r: 26, units: [[uk.rifle, 6], [uk.mortar, 1]], garrison: 0.4 });
+    if (!easy) g.spawn(uk.sniper, 'RU', BOX[0] + 6, BOX[1] - 4, { ai: { mode: 'hold' }, tags: ['beob'] });
+    if (easy) g.spawnGroup([['ww2_sherman', 2], ['ww2_carrier', 1]], 'RU', BOX[0] - 40, BOX[1] + 12, { spacing: 10, cols: 3, ai: { mode: 'guard', radius: 34 } });
+    else reserve(g, { x: BOX[0] - 60, z: BOX[1] + 20, units: [['ww2_sherman', 2], ['ww2_carrier', 1]], tag: 'panzres', radius: 30 });
+    g.spawnGroup([['ww2_sherman', 2], ['ww2_carrier', 1]], 'RU', BOX[0] - 18, BOX[1] - 12, { spacing: 10, cols: 3, ai: { mode: 'guard', radius: 34 } });
+    if (!easy) artilleryOnCluster(g, { interval: 60, shells: 5, weapon: 'howitzer', min: 5, spotter: 'beob', first: 60 }); // 25-Pfünder, solange der Beobachter lebt
+    // Zusätzliche Minenfelder abseits der Gasse (Umgehung kostet), Draht am Nord- und Südrand
+    minefield(g, { x: BOX[0] + 76, z: BOX[1] - 40, w: 24, h: 16, density: byDiff(g, { easy: 0.3, normal: 0.55, hard: 0.7 }), kind: 'at' });
+    minefield(g, { x: BOX[0] + 76, z: BOX[1] + 44, w: 24, h: 16, density: byDiff(g, { easy: 0.3, normal: 0.55, hard: 0.7 }), kind: 'at' });
+    wire(g, [[BOX[0] + 44, BOX[1] - 60], [BOX[0] + 30, BOX[1] - 46]]); wire(g, [[BOX[0] + 44, BOX[1] + 64], [BOX[0] + 30, BOX[1] + 50]]);
     g.addObjective('box', 'Die Box einnehmen (Gefechtsstand im Zentrum)');
     g.addObjective('lanes', 'Gasse durch die Minengürtel räumen (Pioniere vor die Minen stellen)');
     g.addObjective('tross', 'Mindestens 2 Versorgungs-Lkw erhalten', { optional: true });
@@ -86,8 +101,11 @@ export default {
     // Flankenstoß der Gegenseite auf den Tross, Panzer aus dem Süden
     g.later(330, () => { g.alert('⚠ Aufklärer greifen den Tross an!', 4); wave(g, [['ww2_carrier', 2], [uk.rifle, 4]], 150, 180, [[190, 100], [212, 20]], { tags: ['w'], after: 'attackMove' }); });
     g.later(520, () => { g.alert('⚠ Gegnerische Panzer aus Süden!', 4); wave(g, [['ww2_sherman', 3], [uk.rifle, 4]], -20, 210, [[-40, 100], [-70, 30]], { tags: ['w'] }); });
-    // Nachschubkolonne trifft später ein (neue Lkw, voller Vorrat)
-    g.later(380, () => { reinforce(g, [['ww2_opel', 2]], 262, 6, { heading: -Math.PI / 2, spacing: 8, tags: ['truck'] }); g.say('Rahn', 'Nachschubkolonne am Lager eingetroffen. Zwei Lkw mit Sprit und Munition – holt sie ab.', 5); });
+    // Nachschubkolonne als Belohnung (V7-L5): trifft ein, sobald die Gasse durch den Minengürtel geräumt ist (spätestens nach 6–11 Minuten, je Schwierigkeit)
+    this.convoy = false;
+    const sendConvoy = () => { if (this.convoy || g.ended) return; this.convoy = true; reinforce(g, [['ww2_opel', 2]], 262, 6, { heading: -Math.PI / 2, spacing: 8, tags: ['truck'] }); g.say('Rahn', 'Nachschubkolonne am Lager eingetroffen. Zwei Lkw mit Sprit und Munition – holt sie ab.', 5); };
+    g.later(byDiff(g, { easy: 380, normal: 520, hard: 660 }), sendConvoy);
+    reinforceOnObjective(g, { trigger: { objective: 'lanes' }, units: [], at: [262, 6], delay: 20, msg: 'Die Gasse ist frei – der Nachschub setzt sich in Marsch.', onArrive: sendConvoy });
   },
 
   onKill(g, u) { if (u.side === 'UA' && u.tags?.has('truck')) { this.trucksLost++; } },
