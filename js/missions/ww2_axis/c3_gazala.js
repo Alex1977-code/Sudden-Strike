@@ -91,11 +91,14 @@ export default {
     minefield(g, { x: BOX[0] + 76, z: BOX[1] - 40, w: 24, h: 16, density: byDiff(g, { easy: 0.3, normal: 0.55, hard: 0.7 }), kind: 'at' });
     minefield(g, { x: BOX[0] + 76, z: BOX[1] + 44, w: 24, h: 16, density: byDiff(g, { easy: 0.3, normal: 0.55, hard: 0.7 }), kind: 'at' });
     wire(g, [[BOX[0] + 44, BOX[1] - 60], [BOX[0] + 30, BOX[1] - 46]]); wire(g, [[BOX[0] + 44, BOX[1] + 64], [BOX[0] + 30, BOX[1] + 50]]);
+    // V7-R3: Ab Normal kennt der Spieler die Minengürtel aus der Luftaufklärung (die Wegsuche meidet nur bekannte Felder)
+    if (g.diff?.id !== 'hard' && g.diff?.id !== 'veteran') for (const u of g.units) if (u.alive && u.side === 'RU' && u.type.build?.mines > 0) { u.seenBy = u.seenBy || {}; u.seenBy.UA = true; }
     g.addObjective('box', 'Die Box einnehmen (Gefechtsstand im Zentrum)');
     g.addObjective('lanes', 'Gasse durch die Minengürtel räumen (Pioniere vor die Minen stellen)');
     g.addObjective('tross', 'Mindestens 2 Versorgungs-Lkw erhalten', { optional: true });
     g.addObjective('pak', 'Beide Pak-Stellungen ausschalten', { optional: true });
     g.later(3, () => g.say('Rahn', 'Tank prüfen! Die Anzeige unter dem Panzersymbol zeigt den Sprit. Die Lkw füllen im Umkreis von 15 Metern auf – Munition und Treibstoff.', 7));
+    if (g.diff?.id !== 'hard' && g.diff?.id !== 'veteran') g.later(8, () => g.say('Aigner', 'Die Luftaufklärung hat die Minengürtel der Box eingezeichnet – sie stehen auf der Karte.', 5));
     g.later(25, () => g.say('Aigner', 'Pioniere vor die Minen! Erst die Gasse, dann die Panzer. Wer querfeldein fährt, verliert die Kette.', 6));
     g.later(200, () => g.say('Haas', 'Staub am Horizont. Das wird ein Sandsturm – dann auf die Minen achten, man sieht nichts mehr.', 5));
     // Flankenstoß der Gegenseite auf den Tross, Panzer aus dem Süden
