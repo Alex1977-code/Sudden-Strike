@@ -1,0 +1,9 @@
+== ww2-allies:1 pb_alamein_r3.cjs easy seed 4242
+lose 717 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 719 loss 69% (33/48) nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 30} []
+    KILLERS {"pak40":2,"de_rifle":10,"pz4":11,"?":4,"stug3":1,"flak88":1,"de_mg42":1} APmines left 0 known 0
+== ww2-allies:1 pb_alamein_r3.cjs easy seed 4243
+win 389 Der Durchbruch ist gelungen. Die Achsenlinie ist aufgebrochen. t 391 loss 61% (27/44) nan 0 break:done flak:done sappers:failed {'tanks': 5, 'lost': 25} []
+    KILLERS {"pak40":4,"de_mg42":2,"de_rifle":12,"?":2,"pz4":5} APmines left 0 known 0
+== ww2-allies:1 pb_alamein_r3.cjs easy seed 4244
+win 453 Der Durchbruch ist gelungen. Die Achsenlinie ist aufgebrochen. t 455 loss 65% (33/51) nan 0 break:done flak:done sappers:failed {'tanks': 4, 'lost': 31} []
+    KILLERS {"pak40":3,"?":12,"pz4":8,"flak88":1,"de_mg42":1,"de_rifle":6} APmines left 0 known 0

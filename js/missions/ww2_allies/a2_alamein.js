@@ -76,9 +76,11 @@ export default {
     holdHeight(g, { x: -20, z: 55, r: 36, face: [90, 40], units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 3], ['ww2_de_sniper', byDiff(g, { easy: 0, normal: 1, hard: 1 })]].filter((q) => q[1] > 0), dig: true, camo: true });
     if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
       ambush(g, { x: -40, z: -10, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 56, face: [60, 0], tag: 'dune' });
-      minefield(g, { x: 0, z: 10, w: 34, h: byDiff(g, { easy: 0, normal: 150, hard: 220 }), density: byDiff(g, { easy: 0, normal: 0.35, hard: 0.55 }), kind: 'ap' });
+      const gapMines = minefield(g, { x: 0, z: 10, w: 34, h: byDiff(g, { easy: 0, normal: 150, hard: 220 }), density: byDiff(g, { easy: 0, normal: 0.12, hard: 0.55 }), kind: 'ap' }); // V7-R3: Normal 0.35 -> 0.12
+      // V7-R3: Seit V7-P1 umfahren eigene Einheiten nur BEKANNTE Minen. Auf Normal melden die Aufklärer die Schützenminen zwischen den Gürteln (Funk), damit die Wegsuche sie meidet
+      if (g.diff?.id === 'normal') { for (const m of gapMines) m.seenBy.UA = true; g.later(12, () => g.say('Cole', 'Aufklärer melden Schützenminen verstreut zwischen den Gürteln – sie sind auf der Karte markiert. Die Gürtel selbst bleiben Sache der Sapper.', 7)); }
     }
-    artilleryOnCluster(g, { interval: byDiff(g, { easy: 90, normal: 58, hard: 45 }), shells: byDiff(g, { easy: 3, normal: 5, hard: 6 }), weapon: 'howitzer', min: 4, first: 80 });
+    artilleryOnCluster(g, { interval: byDiff(g, { easy: 90, normal: 85, hard: 45 }), shells: byDiff(g, { easy: 3, normal: 4, hard: 6 }), weapon: 'howitzer', min: 4, first: 80 });
     reserve(g, { x: -150, z: 24, units: [['ww2_pz4', byDiff(g, { easy: 1, normal: 1, hard: 2 })], ['ww2_de_rifle', 4]], tag: 'res' });
     counterattack(g, { trigger: { zone: { x: -20, z: 0, r: 70 }, side: 'UA', min: 3 }, at: [-20, 0], units: 'reserve', delay: 60, artyPrep: { shells: 5, weapon: 'howitzer' }, msg: '⚠ Gegenstoß der Panzerreserve gegen die Gasse!' });
     reinforceOnObjective(g, { trigger: { objective: 'flak' }, side: 'UA', units: [['ww2_sherman', 2], [uk.rifle, 4]], at: [196, -6], to: [100, 0], msg: 'Die 88er sind erledigt – zwei Sherman und eine Schützengruppe folgen!' });

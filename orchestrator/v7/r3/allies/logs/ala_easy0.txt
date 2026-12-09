@@ -1,0 +1,6 @@
+== ww2-allies:1 pb_alamein.cjs easy seed 4242
+lose 75 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 77 nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 3} []
+== ww2-allies:1 pb_alamein.cjs easy seed 4243
+lose 78 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 80 nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 1} []
+== ww2-allies:1 pb_alamein.cjs easy seed 4244
+lose 175 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 178 nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 15} []

@@ -1,0 +1,9 @@
+== ww2-allies:2 pb_pegasus_n.cjs normal seed 4242
+lose 300 Die Brücke wurde gesprengt. Die Verbindung zu den Landungsstränden ist unterbrochen. t 302 loss 41% (17/41) nan 0 canal:failed orne:done hold:open tank:open men:open {'inf': 23, 'lost': 17} []
+    KILLERS {"bunker:A":1,"de_rifle:B":4,"de_mg42:B":5,"mgnest:B":1,"mgnest:A":1,"de_rifle:A":4,"?:A":1}
+== ww2-allies:2 pb_pegasus_n.cjs normal seed 4243
+lose 300 Die Brücke wurde gesprengt. Die Verbindung zu den Landungsstränden ist unterbrochen. t 302 loss 41% (17/41) nan 0 canal:failed orne:done hold:open tank:open men:open {'inf': 23, 'lost': 17} []
+    KILLERS {"bunker:A":1,"de_mg42:B":3,"uk_rifle:B":1,"de_rifle:B":1,"?:B":3,"de_rifle:A":1,"de_sniper:A":4,"mgnest:A":3}
+== ww2-allies:2 pb_pegasus_n.cjs normal seed 4244
+lose 300 Die Brücke wurde gesprengt. Die Verbindung zu den Landungsstränden ist unterbrochen. t 302 loss 66% (27/41) nan 0 canal:failed orne:done hold:open tank:open men:open {'inf': 14, 'lost': 27} []
+    KILLERS {"bunker:A":1,"de_rifle:B":1,"de_mg42:B":1,"mgnest:A":10,"de_rifle:A":7,"?:A":4,"de_sniper:A":2,"pz4:A":1}

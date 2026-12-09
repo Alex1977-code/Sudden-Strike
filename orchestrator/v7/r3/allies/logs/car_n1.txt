@@ -1,0 +1,9 @@
+== ww2-allies:4 pb_carentan_n.cjs normal seed 4242
+win 567 Carentan ist gehalten. Die Brückenköpfe Utah und Omaha sind nun verbunden. t 569 loss 86% (54/63) nan 0 town:done hold:done stugs:done station:failed {'inf': 3, 'lost': 54} []
+    KILLERS {"?":12,"pak40":1,"de_sniper":4,"mgnest":1,"de_fj":4,"de_mg42":5,"de_rifle":14,"de_mp40":1,"stug3":12}
+== ww2-allies:4 pb_carentan_n.cjs normal seed 4243
+lose 1380 Die Zeit ist abgelaufen – Carentan blieb nicht in unserer Hand. t 1382 loss 86% (43/50) nan 0 town:failed hold:open stugs:open station:open {'inf': 4, 'lost': 43} []
+    KILLERS {"?":6,"pak40":6,"mgnest":4,"de_mg42":5,"de_sniper":6,"de_rifle":8,"de_fj":8}
+== ww2-allies:4 pb_carentan_n.cjs normal seed 4244
+lose 1380 Die Zeit ist abgelaufen – Carentan blieb nicht in unserer Hand. t 1382 loss 82% (41/50) nan 0 town:failed hold:open stugs:open station:open {'inf': 6, 'lost': 41} []
+    KILLERS {"pak40":2,"mgnest":4,"de_sniper":4,"de_mg42":10,"de_fj":6,"de_rifle":11,"?":3,"stug3":1}

@@ -1,0 +1,9 @@
+== ww2-allies:2 pb_pegasus_r3.cjs normal seed 4242
+win 720 Beide Brücken sind intakt in britischer Hand. Der Weg für die Landungstruppen ist offen. t 722 loss 55% (29/53) nan 0 canal:done orne:done hold:done tank:done men:done {'inf': 22, 'lost': 29} []
+    KILLERS {"mgnest:A":1,"de_mg42:B":2,"de_rifle:A":6,"de_rifle:B":12,"pz4:A":1,"?:A":1,"uk_rifle:A":2,"de_sniper:A":3,"?:B":1}
+== ww2-allies:2 pb_pegasus_r3.cjs normal seed 4243
+lose 420 Die Brücke wurde gesprengt. Die Verbindung zu den Landungsstränden ist unterbrochen. t 422 loss 88% (36/41) nan 0 canal:failed orne:done hold:open tank:open men:failed {'inf': 5, 'lost': 36} []
+    KILLERS {"mgnest:A":3,"uk_rifle:A":1,"de_mg42:A":1,"de_mg42:B":2,"de_rifle:B":8,"de_rifle:A":2,"?:B":1,"mgnest:B":1,"pz4:A":12,"de_sniper:A":3,"?:A":2}
+== ww2-allies:2 pb_pegasus_r3.cjs normal seed 4244
+lose 516 Die Brücke ist verloren – der Feind hat sie zurückerobert. t 518 loss 62% (33/53) nan 0 canal:done orne:done hold:open tank:open men:open {'inf': 19, 'lost': 33} []
+    KILLERS {"de_rifle:A":2,"de_mg42:B":5,"de_rifle:B":10,"mgnest:A":3,"?:B":1,"de_sniper:A":2,"pz4:A":3,"?:A":4,"uk_sten:A":1,"de_mg42:A":2}

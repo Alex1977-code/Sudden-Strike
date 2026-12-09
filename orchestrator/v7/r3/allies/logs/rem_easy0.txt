@@ -1,0 +1,6 @@
+== ww2-allies:8 pb_remagen.cjs easy seed 4242
+win 425 Der Brückenkopf am Ostufer ist gehalten. Die Ludendorff-Brücke war der erste Rheinübergang für die Alliierten – ein Wendepunkt der Schlussphase des Krieges. t 427 nan 0 ponton:open charges:done cross:done hold:done ley:done tanks:done {'inf': 11, 'lost': 36} []
+== ww2-allies:8 pb_remagen.cjs easy seed 4243
+win 429 Der Brückenkopf am Ostufer ist gehalten. Die Ludendorff-Brücke war der erste Rheinübergang für die Alliierten – ein Wendepunkt der Schlussphase des Krieges. t 431 nan 0 ponton:open charges:done cross:done hold:done ley:done tanks:done {'inf': 10, 'lost': 37} []
+== ww2-allies:8 pb_remagen.cjs easy seed 4244
+win 430 Der Brückenkopf am Ostufer ist gehalten. Die Ludendorff-Brücke war der erste Rheinübergang für die Alliierten – ein Wendepunkt der Schlussphase des Krieges. t 433 nan 0 ponton:open charges:done cross:done hold:done ley:done tanks:done {'inf': 21, 'lost': 29} []

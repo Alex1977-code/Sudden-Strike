@@ -1,0 +1,6 @@
+== ww2-allies:4 pb_carentan.cjs easy seed 4242
+win 505 Carentan ist gehalten. Die Brückenköpfe Utah und Omaha sind nun verbunden. t 507 nan 0 town:done hold:done stugs:open station:failed {'inf': 3, 'lost': 52} []
+== ww2-allies:4 pb_carentan.cjs easy seed 4243
+win 517 Carentan ist gehalten. Die Brückenköpfe Utah und Omaha sind nun verbunden. t 519 nan 0 town:done hold:done stugs:done station:done {'inf': 20, 'lost': 34} []
+== ww2-allies:4 pb_carentan.cjs easy seed 4244
+win 523 Carentan ist gehalten. Die Brückenköpfe Utah und Omaha sind nun verbunden. t 525 nan 0 town:done hold:done stugs:done station:failed {'inf': 5, 'lost': 50} []
