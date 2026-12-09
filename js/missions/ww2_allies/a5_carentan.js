@@ -2,6 +2,7 @@
 // Gegenangriff mit Sturmgeschützen, bis die Panzerunterstützung eintrifft.
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
 import { us, setText, mmss, alive, fort } from './_h.js';
+import { defendZone, ambush, minefield, wire, reserve, counterattack, artilleryOnCluster, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const PLACE = PLACE_BY_ID.carentan;
 const ZONES = [                                       // Stadtziele
@@ -18,8 +19,8 @@ const mission = placeMission(PLACE, {
   summary: 'Fallschirmjäger erobern Carentan Haus um Haus und halten die Stadt gegen den Gegenangriff mit Sturmgeschützen, bis Panzerunterstützung eintrifft.',
   map: { ...PLACE.map, terrainStyle: 'bocage' },
   briefing: [
-    { s: 'Lieutenant Colonel Ewell', t: 'Carentan verbindet die beiden Brückenköpfe. Wir sind über die Dammstraße vorgedrungen, jetzt müssen wir die Stadt nehmen. Die Verteidiger sind Fallschirmjäger der Wehrmacht – zäh, und sie kennen jedes Haus.' },
-    { s: 'Lieutenant Colonel Ewell', t: 'Marktplatz, Bahnhof und Hafenviertel. Räumt die Häuser mit Granaten und MPs, setzt Bazookas gegen Fahrzeuge ein. Wenn wir die Stadt haben, kommt der Gegenangriff aus den Hecken im Südwesten – mit Sturmgeschützen.' },
+    { s: 'Lieutenant Colonel Ewell', t: 'Carentan verbindet die beiden Brückenköpfe. Wir sind über die Dammstraße vorgedrungen, jetzt müssen wir die Stadt nehmen. Die Verteidiger sind Fallschirmjäger der Wehrmacht – zäh, und sie kennen jedes Haus. Die Hecken am Stadtrand sind Festungen für sich: eingegrabene MGs, Pak aus der Flanke und Minen auf den Feldwegen.' },
+    { s: 'Lieutenant Colonel Ewell', t: 'Marktplatz, Bahnhof und Hafenviertel. Räumt die Häuser mit Granaten und MPs, setzt Bazookas gegen Fahrzeuge ein. Ein Scharfschütze sitzt im Kirchturm, Mörser sind eingeschossen – und die Reserve schlägt schon zu, wenn wir den Marktplatz haben, nicht erst am Ende. Wenn wir die Stadt haben, kommt der große Gegenangriff aus den Hecken im Südwesten – mit Sturmgeschützen.' },
     { s: 'Sergeant Doyle', t: 'Die Panzer sind unterwegs, aber nicht vor Ablauf einiger Minuten da. Bis dahin: Bazooka in die Obergeschosse, MGs in die Fenster, und niemand verlässt den Platz.' },
   ],
   objectivesPreview: ['Marktplatz, Bahnhof und Hafenviertel einnehmen', 'Stadt halten, bis die Panzerunterstützung eintrifft und den Gegenangriff bricht', 'Optional: Mindestens 2 Sturmgeschütze zerstören', 'Optional: Bahnhof bis zum Ende halten', 'Zeitlimit: 23 Minuten'],
@@ -42,6 +43,17 @@ const mission = placeMission(PLACE, {
     g.spawnGroup([['ww2_de_fj', 2], ['ww2_de_rifle', 1], ['ww2_de_mp40', 1]], 'RU', 118, -16, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 24 }, tags: ['town', 'hafen'] });
     fort(g, 'ww2_mgnest', 'RU', 40, 4, { heading: -2.4, tags: ['town', 'markt'] });
     fort(g, 'ww2_foxhole', 'RU', 30, -8, {}); fort(g, 'ww2_foxhole', 'RU', 28, -2, {});
+    // V7-L3 (Normal nachgeschärft): Hecken-Stellungen, Hinterhalt-Pak, Minen auf den Feldwegen, Scharfschütze, Mörser, Reserve mit frühem Gegenstoß
+    ambush(g, { x: 14, z: 40, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 52, face: [-20, -10], tag: 'hedge' });
+    ambush(g, { x: 46, z: -34, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 40, face: [10, -20], tag: 'hedge' });
+    minefield(g, { x: -2, z: -4, w: 30, h: 26, density: byDiff(g, { easy: 0.12, normal: 0.55, hard: 0.8 }), kind: 'mixed' });
+    minefield(g, { x: 30, z: 66, w: 34, h: 16, density: byDiff(g, { easy: 0, normal: 0.45, hard: 0.7 }), kind: 'ap' });
+    wire(g, [[22, -14], [34, -2], [40, 20]]);
+    defendZone(g, { x: 66, z: 40, r: 26, units: [['ww2_de_sniper', 1], ['ww2_de_fj', byDiff(g, { easy: 0, normal: 3, hard: 4 })], ['ww2_de_mg42', 1]].filter((q) => q[1] > 0), garrison: 1, hold: true, tag: 'town' });
+    if (g.diff?.id !== 'easy') defendZone(g, { x: 100, z: 100, r: 24, units: [['ww2_de_fj', byDiff(g, { easy: 0, normal: 2, hard: 3 })], ['ww2_de_mp40', 1]], garrison: 0.9, tag: 'town' });
+    artilleryOnCluster(g, { interval: byDiff(g, { easy: 100, normal: 56, hard: 44 }), shells: byDiff(g, { easy: 3, normal: 5, hard: 6 }), weapon: 'mortar', min: 4, first: 60 });
+    reserve(g, { x: -30, z: 200, units: [['ww2_stug3', 1], ['ww2_de_rifle', 5], ['ww2_de_mg42', 1]], tag: 'resv' });
+    if (g.diff?.id !== 'easy') counterattack(g, { trigger: () => this.captured.size >= 1 && this.tCap === null, at: [70, 30], units: 'tag:resv', delay: byDiff(g, { easy: 90, normal: 55, hard: 40 }), artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Gegenstoß der Reserve auf den Marktplatz – die Stadt ist noch nicht unser!' });
     g.addObjective('town', 'Carentan einnehmen: Marktplatz, Bahnhof, Hafenviertel (0/3)');
     g.addObjective('hold', 'Stadt halten, bis die Panzerunterstützung eintrifft');
     g.addObjective('stugs', 'Mindestens 2 Sturmgeschütze zerstören (0/2)', { optional: true });

@@ -2,6 +2,7 @@
 // Eigene Karte „angelehnt an El Alamein“: Küste im Norden, Steilkante der Senke im Süden, zwei Minengürtel quer zur Front.
 import { bldg, road, rail, water, hill, field, settlement, landmarksOf } from '../../maps/places/_kit.js';
 import { uk, setText, mmss, alive, fort, clearByEngineers } from './_h.js';
+import { ambush, holdHeight, minefield, artilleryOnCluster, reinforceOnObjective, counterattack, reserve, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const BELT1 = 62, BELT2 = -52;            // x der Minengürtel (Ost = Alliierte, West = Achse)
 const Z0 = -138, Z1 = 152;                // Ausdehnung der Gürtel
@@ -32,8 +33,9 @@ export default {
     { s: 'Brigadier Hale', t: 'Rommels Linie ist keine Linie, sie ist ein Minenfeld mit Geschützen dahinter. Zwei Gürtel, Pak 40 und die gefürchteten 88er. Wir haben keine Zeit für Umwege: Südlich bricht die Senke ab, nördlich liegt das Meer.' },
     { s: 'Brigadier Hale', t: 'Die Sapper gehen zuerst. Sobald sie nah genug sind, werden die Minen sichtbar. Stellt sie direkt vor ein erkanntes Minenfeld – sie räumen es, solange sie stehen und nicht beschossen werden. Danach rollen die Panzer durch die Gasse – nicht davor.' },
     { s: 'Sergeant Cole (Sapper)', t: 'Wer querfeldein durch die Teufelsgärten fährt, verliert Ketten und Besatzung. Wir brauchen eine Gasse, zwei Minenfelder breit. Haltet die Pak mit Rauch und Artillerie nieder, solange wir arbeiten.' },
+    { s: 'Sergeant Cole (Sapper)', t: 'Aufklärung: Zwischen den Gürteln liegen Schützenminen und Pak 40 eingegraben in den Dünen, getarnt, bis wir nah dran sind. Auf der Höhe zwischen den Gürteln sitzt ein MG-Posten mit Beobachter – der lenkt ihr Mörserfeuer. Erst Höhe oder Pak ausschalten, dann Gasse.' },
   ],
-  objectivesPreview: ['Mit mindestens 4 Panzern durch beide Minengürtel brechen (Linie im Westen)', 'Optional: Beide 88-mm-Flak ausschalten', 'Optional: Höchstens 2 Sapper verlieren', 'Zeitlimit: 17 Minuten'],
+  objectivesPreview: ['Mit mindestens 4 Panzern durch beide Minengürtel brechen (Linie im Westen)', 'Optional: Beide 88-mm-Flak ausschalten (bringt Verstärkung)', 'Optional: Höchstens 2 Sapper verlieren', 'Zeitlimit: 17 Minuten'],
   forces: ['6× Sapper', '12× Rifleman', '2× Bren-Gunner', '2× PIAT-Team', '1× Offizier', '1× Sanitäter', '4× Sherman', '2× Churchill', '2× Universal Carrier', 'Fähigkeiten: Artillerie, Nebel, Aufklärungsflug'],
   map: { size: 400, seed: 1942, season: 'summer', palette: 'desert', terrainStyle: 'desert', relief: 2.5, baseHeight: 6, seaLevel: 0, scatterTrees: 3, features: feats },
   env: { season: 'summer', sunElev: 14, sunAzim: 80, fogDensity: 0.0026 },
@@ -68,6 +70,18 @@ export default {
     g.spawnGroup([['ww2_de_rifle', 5], ['ww2_de_mg42', 2], ['ww2_de_panzer', 2]], 'RU', -100, 8, { spacing: 3.5, cols: 5, ai: { mode: 'guard', radius: 30 } });
     g.spawn('ww2_pz4', 'RU', -118, -10, { ai: { mode: 'hold' } });
     g.spawn('ww2_pz4', 'RU', -116, 26, { ai: { mode: 'hold' } });
+    // V7-L3: getarnte Pak in den Dünen, Hangstellung auf der Höhe zwischen den Gürteln, verdeckte Schützenminen in den Gassen, Gegenstoßreserve
+    ambush(g, { x: 10, z: -88, units: [['ww2_pak40', 1]], range: 62, face: [120, -40], tag: 'dune' });
+    ambush(g, { x: 12, z: 120, units: [['ww2_pak40', 1]], range: 62, face: [120, 80], tag: 'dune' });
+    holdHeight(g, { x: -20, z: 55, r: 36, face: [90, 40], units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 3], ['ww2_de_sniper', byDiff(g, { easy: 0, normal: 1, hard: 1 })]].filter((q) => q[1] > 0), dig: true, camo: true });
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
+      ambush(g, { x: -40, z: -10, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 56, face: [60, 0], tag: 'dune' });
+      minefield(g, { x: 0, z: 10, w: 34, h: byDiff(g, { easy: 0, normal: 150, hard: 220 }), density: byDiff(g, { easy: 0, normal: 0.35, hard: 0.55 }), kind: 'ap' });
+    }
+    artilleryOnCluster(g, { interval: byDiff(g, { easy: 90, normal: 58, hard: 45 }), shells: byDiff(g, { easy: 3, normal: 5, hard: 6 }), weapon: 'howitzer', min: 4, first: 80 });
+    reserve(g, { x: -150, z: 24, units: [['ww2_pz4', byDiff(g, { easy: 1, normal: 1, hard: 2 })], ['ww2_de_rifle', 4]], tag: 'res' });
+    counterattack(g, { trigger: { zone: { x: -20, z: 0, r: 70 }, side: 'UA', min: 3 }, at: [-20, 0], units: 'reserve', delay: 60, artyPrep: { shells: 5, weapon: 'howitzer' }, msg: '⚠ Gegenstoß der Panzerreserve gegen die Gasse!' });
+    reinforceOnObjective(g, { trigger: { objective: 'flak' }, side: 'UA', units: [['ww2_sherman', 2], [uk.rifle, 4]], at: [196, -6], to: [100, 0], msg: 'Die 88er sind erledigt – zwei Sherman und eine Schützengruppe folgen!' });
     g.addObjective('break', `Mit ${NEED} Panzern durch beide Minengürtel brechen (0/${NEED}) – ${mmss(LIMIT)}`);
     g.addObjective('flak', 'Beide 88-mm-Flak ausschalten', { optional: true });
     g.addObjective('sappers', 'Höchstens 2 Sapper verlieren', { optional: true });

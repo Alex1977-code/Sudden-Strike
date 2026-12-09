@@ -1,6 +1,8 @@
 // B1 – Arnheim (September 1944): Brücke halten bis zur Ablösung. Britische Fallschirmjäger halten das Nordende der Rheinbrücke
 // gegen Panzerangriffe, die Munition wird knapp, die Ablösung kommt nicht rechtzeitig – zuletzt Ausbruch nach Westen.
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
+import { river, bridge as kitBridge } from '../../maps/places/_kit.js';
+import { ambush, defendZone, bridgeDestroyed, bridgeWatch, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L3
 import { uk, setText, mmss, alive, fort } from './_h.js';
 import { limitAmmo, refill, ammoLevel, ground, infIn, wave } from './_hb.js';
 
@@ -13,15 +15,18 @@ const BREAK_T = 330;                                // s für den Ausbruch
 const NEED_OUT = 6;                                 // Soldaten, die den Sammelraum erreichen müssen
 const DROP = { x: 40, z: 40 };                      // Abwurfzone des ersten Versorgungsabwurfs
 
+const CREEK = { x: -70, z: -42 };                   // V7-L3: Weverbrücke über den Bach an der Utrechtseweg (Normal/Schwer: gesprengt)
 const N = [60, -200], S = [60, 290], EA = [262, 40];
 const mission = placeMission(PLACE, {
   id: 'b1', title: 'Arnheim – Die Brücke', place: 'Arnheim, Niederlande · angelehnt an Arnheim', date: 'September 1944',
   era: 'ww2', difficulty: 3, structures: false, markers: false,
+  map: { ...PLACE.map, features: [...(PLACE.map.features || []), river([[-72, -150], [-70, -44], [-68, 70]], 12, { depth: 3 }), ...kitBridge([[-92, -44], [-48, -40]], 8, 'Weverbrücke', true, 'wood')] }, // V7-L3
   summary: 'Britische Fallschirmjäger halten das Nordende der Rheinbrücke gegen Panzer, die Munition geht zur Neige – die Ablösung kommt zu spät, am Ende steht der geordnete Ausbruch.',
   briefing: [
     { s: 'Major Carver', t: 'Wir halten das Nordende der Brücke – mehr ist von der Division nicht durchgekommen. Der Rest liegt weiter westlich bei Oosterbeek unter Druck. Wenn die Brücke in unserer Hand bleibt, kann das Panzerkorps von Süden über den Rhein.' },
     { s: 'Major Carver', t: 'Die Deutschen greifen von drei Seiten an, zuletzt mit Panzern und Sturmgeschützen. Unsere Munition ist begrenzt – jeder Schuss muss sitzen. PIATs und 6-Pfünder gegen die Panzer, Schützen in die Häuser an der Rampe.' },
     { s: 'Captain Ashby', t: 'Das Korps meldet sich: „In Kürze bei euch.“ Wir haben das schon zweimal gehört. Haltet so lange wie möglich. Und wenn der Befehl zum Ausbruch kommt, geht es geordnet nach Westen, Verwundete zuerst in die Mitte.' },
+    { s: 'Major Carver', t: 'Meldung der Späher: Der Gegner hat die kleine Brücke über den Bach an der Utrechtseweg gesprengt. Wenn es zum Ausbruch kommt, müssen die Sapper dort eine Notbrücke schlagen – unter Feuer. Und westlich lauern Pak und MGs in den Hecken. Dazu Scharfschützen in den Häusern an der Rampe.' },
   ],
   objectivesPreview: ['Nordende der Brücke halten (Ablösung erwartet)', 'Dann: Geordneter Ausbruch – mindestens 6 Mann erreichen Oosterbeek', 'Optional: Mindestens 6 gepanzerte Fahrzeuge zerstören', 'Optional: Mindestens 12 Mann kommen durch', 'Munition ist knapp – Versorgungsabwürfe beachten'],
   forces: ['10× Fallschirmjäger', '6× Rifleman', '4× Sten-Schütze', '4× Bren-Gunner', '4× PIAT-Team', '2× Sapper', '1× Scharfschütze', '1× Offizier', '1× Sanitäter', '1× Mörsertrupp', '3× 6-pdr', 'Fähigkeiten: Artillerie, Nebel, Fallschirmabwurf der zweiten Welle (1×)'],
@@ -44,6 +49,13 @@ const mission = placeMission(PLACE, {
     fort(g, 'ww2_foxhole', 'UA', 34, 30, { tags: ['pos'] }); fort(g, 'ww2_foxhole', 'UA', 88, 30, { tags: ['pos'] });
     fort(g, 'ww2_foxhole', 'UA', 32, 84, { tags: ['pos'] }); fort(g, 'ww2_foxhole', 'UA', 90, 86, { tags: ['pos'] });
     fort(g, 'ww2_mgnest', 'UA', 52, 36, { heading: Math.PI, tags: ['pos'] }); fort(g, 'ww2_mgnest', 'UA', 70, 36, { heading: Math.PI, tags: ['pos'] });
+    // V7-L3: Bach an der Utrechtseweg (Brücke gesprengt, Notbrücke nötig), Scharfschützen/Pak in den Flanken, Sperrgruppen im Westen verdeckt
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) bridgeDestroyed(g, CREEK);
+    ambush(g, { x: 96, z: 112, units: [['ww2_de_sniper', 1]], range: 70, face: [60, 66], tag: 'snip' });
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) ambush(g, { x: 24, z: 96, units: [['ww2_de_sniper', 1]], range: 70, face: [56, 70], tag: 'snip' });
+    ambush(g, { x: 150, z: 70, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 55, face: [90, 50], tag: 'flankPak' });
+    ambush(g, { x: -150, z: -52, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 58, face: [-120, -38], tag: 'block' });
+    bridgeWatch(g, { bridge: CREEK, tag: 'block' });
     g.addObjective('hold', `Nordende der Brücke halten – Ablösung erwartet (${mmss(HOLD)})`);
     g.addObjective('break', `Ausbruch nach Oosterbeek: mindestens ${NEED_OUT} Mann im Sammelraum`, { hidden: true });
     g.addObjective('armor', 'Mindestens 6 gepanzerte Fahrzeuge zerstören (0/6)', { optional: true });
@@ -64,10 +76,10 @@ const mission = placeMission(PLACE, {
       g.say('Ashby', 'Eine Gruppe aus Oosterbeek hat sich durchgeschlagen – sechs Mann, wenig Munition.', 5);
       limitAmmo(g.spawnGroup([[uk.smg, 3], [uk.rifle, 3]], 'UA', -60, -30, { spacing: 3.4, cols: 3, heading: Math.PI / 2, ai: { mode: 'attackMove', points: [[40, 30]], after: 'hold' }, tags: ['own'] }), 0.4);
     });
-    g.later(600, () => {
-      g.say('Ashby', 'Noch eine Gruppe aus Oosterbeek – vier Schützen und zwei Bren-Trupps.', 5);
-      limitAmmo(g.spawnGroup([[uk.rifle, 4], [uk.lmg, 2]], 'UA', -60, -30, { spacing: 3.4, cols: 3, heading: Math.PI / 2, ai: { mode: 'attackMove', points: [[40, 40]], after: 'hold' }, tags: ['own'] }), 0.4);
-    });
+    const second = () => { g.say('Ashby', 'Noch eine Gruppe aus Oosterbeek – vier Schützen und zwei Bren-Trupps.', 5);
+      limitAmmo(g.spawnGroup([[uk.rifle, 4], [uk.lmg, 2]], 'UA', -60, -30, { spacing: 3.4, cols: 3, heading: Math.PI / 2, ai: { mode: 'attackMove', points: [[40, 40]], after: 'hold' }, tags: ['own'] }), 0.4); };
+    // V7-L3: Verstärkung als Belohnung – ab Normal erst, wenn die Panzerangriffe Wirkung zeigen (3 Fahrzeuge zerstört), Leicht wie bisher nach Zeit
+    if (g.diff?.id === 'easy') g.later(600, second); else { let given = false; const once = () => { if (given || g.ended) return; given = true; second(); }; reinforceOnObjective(g, { trigger: () => this.kills >= 3, units: [], at: [-60, -30], msg: 'Oosterbeek meldet: Eure Panzerabwehr hält – noch eine Gruppe kommt durch!', delay: 5, onArrive: once }); g.later(680, once); }
     g.later(200, () => {
       g.say('Ashby', 'Versorgungsabwurf! Er geht nahe der Rampe nieder – holt die Container, solange es geht.', 5);
       g.markerTo('UA', DROP.x, DROP.z, 0xffd500, 90, 14); this.drop = { ...DROP, t: g.time, left: 90 };
@@ -80,8 +92,8 @@ const mission = placeMission(PLACE, {
     g.later(HOLD - 45, () => {
       g.say('Carver', 'Gefechtsmeldung: Die Brigade ist abgeschnitten, die Ablösung erreicht uns nicht mehr. Ausbruch vorbereiten!', 6);
       // Deutsche Sperrgruppen entlang der Utrechtseweg im Westen
-      g.spawnGroup([['ww2_de_rifle', 3], ['ww2_de_mg42', 1]], 'RU', -110, -34, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 30 }, tags: ['block'] });
-      g.spawnGroup([['ww2_de_rifle', 2], ['ww2_de_mg42', 1]], 'RU', -170, -40, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 30 }, tags: ['block'] });
+      defendZone(g, { x: -108, z: -52, r: 26, units: [['ww2_de_rifle', 3], ['ww2_de_mg42', 1]], garrison: 0.6, tag: 'block' });
+      defendZone(g, { x: -170, z: -40, r: 28, units: [['ww2_de_rifle', byDiff(g, { easy: 2, normal: 3, hard: 4 })], ['ww2_de_mg42', 1]], garrison: 0.6, tag: 'block' });
     });
   },
   startBreakout(g, why) {

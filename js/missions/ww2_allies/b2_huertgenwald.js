@@ -3,6 +3,7 @@
 import { road, forest, settlement, bldg, bridge } from '../../maps/places/_kit.js';
 import { us, setText, mmss, alive, fort, clearByEngineers } from './_h.js';
 import { ground, infIn, wave } from './_hb.js';
+import { ambush, holdHeight, minefield, wire, artilleryOnCluster, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const TOWN = { x: 112, z: 14, r: 34 };               // Kommerscheidt
 const HOLD = 260;                                    // s, die der Ort nach Einnahme gehalten werden muss
@@ -52,6 +53,7 @@ export default {
     { s: 'Colonel Briggs', t: 'Der Wald ist dicht wie ein Teppich – Sicht auf 40 Meter, kaum Raum für Panzer. Vossenack liegt hinter uns. Vor uns: das Tal der Kall, der schmale Trail und die Westwall-Stellungen auf der anderen Höhe.' },
     { s: 'Colonel Briggs', t: 'Der Gegner schießt mit Artillerie in die Baumwipfel. Die Granaten krepieren in der Luft, die Splitter kommen von oben – Deckung im Graben hilft kaum, nur Bewegung. Bleibt nicht im Wald stehen.' },
     { s: 'Sergeant Pruitt', t: 'Minen liegen auf dem Trail und an den Hängen, die Pioniere müssen vor. Bunker nehmt ihr mit Artillerie und Sprengladungen, nicht mit Gewehren. Und dann: Kommerscheidt halten, bis die Panzer über den Trail nachkommen.' },
+    { s: 'Colonel Briggs', t: 'Der Wald verrät nichts: Die Deutschen haben Pak und MG-Teams unter Tarnnetzen und Reisig in den Tannen eingegraben, dazu Scharfschützen in den Kronen und Schützenminen im Laub. Sie schießen erst, wenn wir nah dran sind. Aufklären, Artillerie in den Wald legen, dann vorgehen – und auf der Höhe bei Schmidt sitzen sie mit freiem Blick auf den Ort.' },
   ],
   objectivesPreview: ['Westwall-Bunker ausschalten (0/5)', 'Kommerscheidt einnehmen und gegen den Gegenangriff halten', 'Optional: Minen auf dem Kall-Trail räumen', 'Optional: Mindestens 20 Schützen kommen durch den Wald', 'Zeitlimit: 23 Minuten'],
   forces: ['22× Rifleman', '4× Thompson-Schütze', '6× BAR-Schütze', '4× Bazooka-Team', '4× Pionier', '3× Sanitäter', '1× Offizier', '1× Mörsertrupp', '3× Sherman', '1× M10', 'Fähigkeiten: Artillerie, Nebel'],
@@ -87,13 +89,29 @@ export default {
     g.spawnGroup([['ww2_de_rifle', 2], ['ww2_de_mg42', 1]], 'RU', 106, 10, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 26 }, tags: ['gar', 'town'] });
     g.spawnGroup([['ww2_de_rifle', 2]], 'RU', 128, 22, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 24 }, tags: ['gar', 'town'] });
     g.spawn('ww2_pak40', 'RU', 124, 6, { heading: -Math.PI / 2, ai: { mode: 'hold' }, tags: ['gar', 'town'] });
+    // V7-L3: getarnte Pak/MG im Wald (schießen erst nahe), Scharfschützen in den Kronen, Hangstellung am Rücken von Schmidt, Minen im Laub
+    ambush(g, { x: 12, z: -24, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 46, face: [10, 22], tag: 'wald' });
+    if (g.diff?.id !== 'easy') ambush(g, { x: 92, z: -92, units: [['ww2_pak40', 1], ['ww2_de_rifle', 2]], range: 52, face: [100, 14], tag: 'wald' });
+    if (g.diff?.id !== 'easy') ambush(g, { x: -26, z: 64, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 48, face: [-30, 24], tag: 'wald' });
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
+      ambush(g, { x: 88, z: 82, units: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], range: 52, face: [100, 16], tag: 'wald' });
+      ambush(g, { x: -22, z: -30, units: [['ww2_de_sniper', 1]], range: 62, face: [-10, 22], tag: 'wald' });
+      ambush(g, { x: 70, z: 70, units: [['ww2_de_sniper', 1]], range: 62, face: [70, 20], tag: 'wald' });
+      holdHeight(g, { x: 200, z: -30, r: 40, face: [112, 14], units: [['ww2_pak40', 1], ['ww2_de_mg42', 1], ['ww2_de_rifle', 3]], dig: true, camo: true, tag: 'hoehe' });
+    }
+    if (g.diff?.id !== 'easy') minefield(g, { x: 20, z: 14, w: 44, h: 52, density: byDiff(g, { easy: 0.1, normal: 0.35, hard: 0.55 }), kind: 'ap' });
+    if (g.diff?.id !== 'easy') minefield(g, { x: 140, z: 4, w: 30, h: 40, density: byDiff(g, { easy: 0.1, normal: 0.3, hard: 0.5 }), kind: 'mixed' });
+    wire(g, [[60, 8], [62, 30], [58, 48]]);
+    if (g.diff?.id !== 'easy') artilleryOnCluster(g, { interval: byDiff(g, { easy: 110, normal: 70, hard: 52 }), shells: byDiff(g, { easy: 3, normal: 4, hard: 6 }), weapon: 'howitzer', min: 5, first: 90 });
     g.addObjective('bunk', `Westwall-Bunker ausschalten (0/${NBUNK})`);
     g.addObjective('town', 'Kommerscheidt einnehmen und halten');
     g.addObjective('mines', 'Panzerminen auf dem Kall-Trail räumen', { optional: true });
     g.addObjective('burst', 'Mindestens 20 Schützen am Leben behalten', { optional: true });
     g.later(3, () => g.say('Briggs', 'Vorwärts über den Trail! Pioniere zuerst an die Minen, die Bunker bekommen Artillerie.', 6));
     g.later(25, () => g.say('Pruitt', 'Hört auf die Einschläge: Wenn es über den Wipfeln kracht, sofort weiter – nicht liegen bleiben.', 6));
-    g.later(430, () => { g.say('Briggs', 'Eine Gruppe aus Vossenack ist unterwegs – sechs Schützen.', 5); g.spawnGroup([[us.rifle, 6]], 'UA', -190, -24, { spacing: 3.2, cols: 3, heading: Math.PI / 2, tags: ['own'] }); });
+    // V7-L3: Verstärkung als Belohnung: Leicht weiter nach Zeit; ab Normal erst, wenn die ersten beiden Bunker gefallen sind (Rückfall nach 840 s)
+    const rein = () => { if (g.ended) return; g.say('Briggs', 'Eine Gruppe aus Vossenack ist unterwegs – sechs Schützen.', 5); g.spawnGroup([[us.rifle, 6]], 'UA', -190, -24, { spacing: 3.2, cols: 3, heading: Math.PI / 2, tags: ['own'] }); };
+    if (g.diff?.id === 'easy') g.later(430, rein); else { let sent = false; const once = () => { if (sent) return; sent = true; rein(); }; reinforceOnObjective(g, { trigger: () => this.bunk >= 2, units: [], at: [-190, -24], msg: 'Zwei Bunker sind gefallen – eine Gruppe aus Vossenack folgt.', delay: 4, onArrive: once }); g.later(840, once); }
   },
   onKill(g, u) {
     if (u.side === 'RU' && u.type.key === 'ww2_bunker') {

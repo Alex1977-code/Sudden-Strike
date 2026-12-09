@@ -3,6 +3,7 @@
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
 import { us, setText, mmss, alive, fort } from './_h.js';
 import { ground, infIn, wave } from './_hb.js';
+import { ambush, minefield, wire, bridgeWatch, artilleryOnCluster, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const PLACE = PLACE_BY_ID.remagen;
 const LIMIT = 1260;                                  // s Zeitlimit insgesamt
@@ -24,18 +25,20 @@ const mission = placeMission(PLACE, {
     { s: 'Lieutenant Hollis', t: 'Wir haben Remagen fast ohne Gegenwehr erreicht – und von der Höhe aus sehen wir die Ludendorff-Brücke. Sie steht noch. Die Deutschen bereiten die Sprengung vor, vermutlich Minuten. Wenn die Brücke fällt, steht der Rhein wieder zwischen uns und der Ostseite.' },
     { s: 'Lieutenant Hollis', t: 'Wir nehmen sie im Handstreich: Infanterie vor, Panzer geben Feuerschutz, Pioniere zu den Ladungen – sie müssen drei Stellen entschärfen. Auf dem Ostufer sitzen MGs im Brückenturm und im Tunnel der Erpeler Ley. Rauch hilft, Artillerie hält die Türme nieder.' },
     { s: 'Sergeant Kowal', t: 'Wenn wir drüben sind, holt sich die Gegenseite die Brücke wieder: Panzer, Infanterie, Artillerie. Wir brauchen den Brückenkopf, bis Verstärkung nachrückt. Die Brücke muss stehen – an beiden Enden.' },
+    { s: 'Lieutenant Hollis', t: 'Wenn die Zünder durchbrennen, fällt der Mittelbogen – dann bleibt nur der Ponton: Pioniere wählen die gesprengte Brücke und schlagen die Notbrücke, etwa vierzig Sekunden, solange kein Feuer sie von den Pfeilern holt. Nebel nutzen! Auf dem Ostufer liegen Schützenminen vor dem Brückenturm, und eine Pak lauert am Hang der Ley.' },
   ],
-  objectivesPreview: ['Alle drei Sprengladungen entschärfen (Pioniere)', 'Mit mindestens 8 Mann das Ostufer erreichen', 'Brückenkopf halten (5,5 Minuten)', 'Optional: Tunnelstellung der Erpeler Ley ausschalten', 'Optional: Mindestens 2 Panzer bringen die Brücke über'],
-  forces: ['12× Rifleman', '4× Thompson-Schütze', '4× BAR-Schütze', '3× Bazooka-Team', '4× Pionier', '1× Offizier', '1× Sanitäter', '1× Mörsertrupp', '4× Sherman (76 mm)', '1× M10', '2× Halbkette M3', 'Fähigkeiten: Artillerie, Nebel, Jabo-Angriff'],
+  objectivesPreview: ['Alle drei Sprengladungen entschärfen (Pioniere)', 'Mit mindestens 8 Mann das Ostufer erreichen', 'Brückenkopf halten (5,5 Minuten)', 'Optional: Tunnelstellung der Erpeler Ley ausschalten', 'Optional: Mindestens 2 Panzer bringen die Brücke über', 'Fällt die Brücke: Ponton (Notbrücke) mit den Pionieren schlagen'],
+  forces: ['12× Rifleman', '4× Thompson-Schütze', '4× BAR-Schütze', '3× Bazooka-Team', '6× Pionier', '1× Offizier', '1× Sanitäter', '1× Mörsertrupp', '4× Sherman (76 mm)', '1× M10', '2× Halbkette M3', 'Fähigkeiten: Artillerie, Nebel, Jabo-Angriff'],
   weather: { type: 'overcast', intensity: 0.3 }, time: { start: '15:30', speed: 3 },
   camera: { x: -96, z: -10, dist: 150, yaw: -1.57 },
   abilities: [{ id: 'ww2_artillery', charges: 3 }, { id: 'smoke', charges: 3 }, { id: 'ww2_airstrike_us', charges: 1 }],
 
   setup(g) {
+    this.fuseAdd = byDiff(g, { easy: 150, normal: 0, hard: -30 }); this.blown = false; // V7-L3: Zündzeiten je Schwierigkeit
     this.t0 = g.time; this.defused = 0; this.across = new Set(); this.tCross = null; this.lostT = 0; this.tanksAcross = new Set(); this.ley = false; this.bridgeObj = g.bridges[0] || null;
     // Eigene Truppen am Westufer
     g.spawnGroup([[us.rifle, 12], [us.smg, 4], [us.lmg, 4], [us.at, 3]], 'UA', -128, -72, { spacing: 3.3, cols: 6, heading: Math.PI / 2, tags: ['own'] });
-    g.spawnGroup([[us.engineer, 4], [us.officer, 1], [us.medic, 1], [us.mortar, 1]], 'UA', -140, -62, { spacing: 3.5, cols: 4, heading: Math.PI / 2, tags: ['own'] });
+    g.spawnGroup([[us.engineer, 6], [us.officer, 1], [us.medic, 1], [us.mortar, 1]], 'UA', -140, -62, { spacing: 3.5, cols: 4, heading: Math.PI / 2, tags: ['own'] });
     g.spawnGroup([['ww2_sherman76', 4], ['ww2_m10', 1], ['ww2_m3ht', 2]], 'UA', -150, -80, { spacing: 9, cols: 3, heading: Math.PI / 2, tags: ['own', 'tank'] });
     g.spawn('ww2_m32', 'UA', -168, -92, { heading: Math.PI / 2, tags: ['own'] }); // V6-B: Bergepanzer
     g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
@@ -53,6 +56,13 @@ const mission = placeMission(PLACE, {
     fort(g, 'ww2_bunker', 'RU', 186, -62, { heading: Math.PI, hpMul: 0.5, tags: ['gar', 'ley'] });
     fort(g, 'ww2_mgnest', 'RU', 172, -52, { heading: Math.PI, tags: ['gar', 'ley'] });
     g.spawnGroup([['ww2_de_rifle', 4], ['ww2_de_mg42', 1], ['ww2_de_panzer', 1]], 'RU', 188, -70, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 26 }, tags: ['gar', 'ley'] });
+    // V7-L3: verdeckte Pak am Hang der Ley, Schützenminen vor dem Ostturm, Draht, Ufer-MGs bekämpfen Pontonbau, Mörser auf Ansammlungen
+    ambush(g, { x: 176, z: -50, units: [['ww2_pak40', 1]], range: 64, face: [120, -6], tag: 'hang' });
+    minefield(g, { x: 182, z: 4, w: 30, h: 60, density: byDiff(g, { easy: 0.15, normal: 0.4, hard: 0.65 }), kind: 'ap' });
+    wire(g, [[160, 16], [170, 22], [180, 32]]);
+    bridgeWatch(g, { bridge: { x: 52, z: -6 }, tag: 'eb' });
+    artilleryOnCluster(g, { interval: byDiff(g, { easy: 100, normal: 60, hard: 46 }), shells: byDiff(g, { easy: 3, normal: 5, hard: 6 }), weapon: 'mortar', min: 4, first: 90 });
+    g.addObjective('ponton', 'Ponton: Notbrücke über den Rhein schlagen (Pioniere)', { optional: true, hidden: true });
     g.addObjective('charges', `Sprengladungen entschärfen (0/3) – erste Zündung in ${mmss(CH[0].fuse)}`);
     g.addObjective('cross', `Mit ${NEED_E} Mann das Ostufer erreichen (0/${NEED_E})`);
     g.addObjective('hold', `Brückenkopf halten (${mmss(HOLD)})`, { hidden: true });
@@ -77,13 +87,19 @@ const mission = placeMission(PLACE, {
         c.t += dt * eng;
         if (c.t >= 6) { c.defused = true; this.defused++; g.say('Kowal', `${c.name}: Ladung entschärft!`, 4); }
       }
-      if (!c.defused && t > c.fuse) {
+      if (!c.defused && t > c.fuse + this.fuseAdd) {
+        // V7-L3: Die Brücke fällt nicht mehr automatisch zur Niederlage – der Mittelbogen stürzt ein, ein Ponton (Notbrücke) bleibt als Alternative
         c.boom = true; g.effects.explosion(c.x, 1, c.z, 1.6, { crater: false });
         if (this.bridgeObj) g.mapobj.br.destroy(this.bridgeObj, 'charge');
-        g.setObjective('charges', 'failed'); g.lose('Die Ladungen sind gezündet – die Ludendorff-Brücke ist gesprengt, der Rhein bleibt eine Mauer.'); return;
+        this.blown = true; for (const o of CH) if (!o.defused) o.boom = true;
+        g.setObjective('charges', 'failed'); g.setObjective('ponton', 'open');
+        g.alert('⚠ Die Brücke ist gesprengt! Pioniere: Ponton schlagen!', 6);
+        g.say('Hollis', 'Der Mittelbogen ist ins Wasser gestürzt! Pioniere an die Brücke – Notbrücke schlagen, Nebel und Feuerschutz für die Pioniere!', 7);
+        break;
       }
     }
     const next = CH.find((c) => !c.defused);
+    if (this.blown) { const b = this.bridgeObj; if (b && b.state === 'repaired' && g.objState('ponton') === 'open') { g.setObjective('ponton', 'done'); g.say('Kowal', 'Die Notbrücke steht! Rüber, bevor sie sie zusammenschießen!', 5); } else if (!b || b.state === 'destroyed') setText(g, 'ponton', `Ponton: Notbrücke schlagen – Pioniere wählen, Brücke antippen/rechtsklicken (${alive(g, 'UA', (u) => u.type.engineer).length} Pioniere)`); if (!alive(g, 'UA', (u) => u.type.engineer).length && b && b.state === 'destroyed') { g.setObjective('ponton', 'failed'); g.lose('Die Brücke ist gesprengt und keine Pioniere sind mehr übrig – der Rhein bleibt eine Mauer.'); return; } } else
     setText(g, 'charges', next ? `Sprengladungen entschärfen (${this.defused}/3) – nächste Zündung in ${mmss(next.fuse - t)}` : 'Alle Sprengladungen entschärft');
     if (this.defused >= 3 && g.objState('charges') === 'open') { g.setObjective('charges', 'done'); g.say('Hollis', 'Alle Ladungen sind raus! Die Brücke gehört uns, wenn wir sie halten.', 5); }
     // Übergang
@@ -92,7 +108,7 @@ const mission = placeMission(PLACE, {
     if (g.objState('cross') === 'open') setText(g, 'cross', `Mit ${NEED_E} Mann das Ostufer erreichen (${Math.min(n, NEED_E)}/${NEED_E})`);
     if (g.objState('tanks') === 'open') { setText(g, 'tanks', `Mindestens 2 Panzer über die Brücke bringen (${Math.min(this.tanksAcross.size, 2)}/2)`); if (this.tanksAcross.size >= 2) g.setObjective('tanks', 'done'); }
     if (g.objState('ley') === 'open' && g.units.filter((u) => u.alive && u.side === 'RU' && u.tags.has('ley')).length === 0) { g.setObjective('ley', 'done'); g.say('Kowal', 'Der Tunnel ist still – kein MG mehr am Hang.', 4); }
-    if (this.tCross === null && n >= NEED_E && this.defused >= 3) this.startHold(g);
+    if (this.tCross === null && n >= NEED_E && (this.defused >= 3 || this.blown)) this.startHold(g);
     if (this.tCross !== null) {
       const left = HOLD - (g.time - this.tCross);
       setText(g, 'hold', `Brückenkopf halten (${mmss(left)})`);

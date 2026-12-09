@@ -3,6 +3,7 @@
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
 import { landGlider } from '../../game/gliders.js'; // V5-EMAEL
 import { uk, setText, mmss, alive, fort } from './_h.js';
+import { ambush, defendZone, minefield, wire, reserve, counterattack, reinforceOnObjective, artilleryOnCluster, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const PLACE = PLACE_BY_ID.pegasus;
 const HOLD = 720;                         // s bis zur Ablösung (Lord Lovats Kommandos)
@@ -18,8 +19,9 @@ const mission = placeMission(PLACE, {
     { s: 'Major Howard', t: 'Drei Lastensegler setzen uns in der Dunkelheit direkt neben der Kanalbrücke ab, ein weiterer Trupp nimmt die Brücke über die Orne. Wenn die Deutschen die Brücken sprengen, sitzen die Landungstruppen am Strand ohne Verbindung nach Osten.' },
     { s: 'Major Howard', t: 'Schnell und leise: Die Posten ausschalten, bevor sie Alarm geben. Die Sapper müssen die Sprengladungen aus den Brückenpfeilern entfernen – dafür brauchen sie einige Sekunden ohne Feind in der Nähe.' },
     { s: 'Captain Wood', t: 'Danach halten wir. Der Gegner schickt Panzer und Infanterie aus Caen. Die PIATs sind unsere einzige Antwort auf den Panzer. Gegen Morgen erreicht uns Lord Lovat mit den Kommandos – bis dahin darf keine der Brücken fallen.' },
+    { s: 'Captain Wood', t: 'Aufklärung: Auf dem Ostufer ist ein MG-Nest in einem Haus nicht verzeichnet, und die Deutschen halten Panzer und Reserve in Bénouville und Ranville bereit. Sobald eine Brücke fällt, kommt der Gegenstoß – schnell, mit Mörserfeuer vorweg.' },
   ],
-  objectivesPreview: ['Pegasus-Brücke (Kanal) einnehmen und Sprengladung entfernen', 'Horsa-Brücke (Orne) einnehmen und Sprengladung entfernen', 'Beide Brücken bis zur Ablösung halten (12 Minuten)', 'Optional: Gegnerischen Panzer zerstören', 'Optional: Mindestens 14 Mann am Leben'],
+  objectivesPreview: ['Pegasus-Brücke (Kanal) einnehmen und Sprengladung entfernen', 'Horsa-Brücke (Orne) einnehmen und Sprengladung entfernen', 'Beide Brücken bis zur Ablösung halten (12 Minuten)', 'Optional: Gegnerischen Panzer zerstören (PIAT in Deckung auf die Straße)', 'Optional: Mindestens 14 Mann am Leben'],
   forces: ['15× Fallschirmjäger (Sten)', '11× Rifleman', '4× Bren-Gunner', '3× PIAT-Team', '4× Sapper', '2× Offizier', '1× Sanitäter', '1× Mörsertrupp', '1× 6-pdr (Lastensegler)', 'Fähigkeiten: Artillerie, Fallschirmabwurf, Nebel'],
   weather: { type: 'clear' }, time: { start: '00:16', speed: 24 },
   camera: { x: 10, z: -20, dist: 100 },
@@ -56,6 +58,23 @@ const mission = placeMission(PLACE, {
       const t = landGlider(g, { x, z, heading: HEAD + (gl.i - 1) * 0.08, delay: gl.delay, approach: 4.4, kind: 'horsa', side: 'UA', units: TR[gl.i], group: { tags: [TAGS[gl.i]] } });
       first = Math.min(first, t); if (gl.i === 1) second = t;
     }
+    // V7-L3: Nicht alles schläft – verdeckte MG-Nester/Scharfschütze am Ostufer, Draht und Schützenminen auf den Zufahrten, Reserve mit Gegenstoß
+    ambush(g, { x: 168, z: 22, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 38, face: [141, 0], tag: 'flank' });
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
+      ambush(g, { x: -62, z: 30, units: [['ww2_de_sniper', 1]], range: 60, face: [-40, 0], tag: 'flank' });
+      ambush(g, { x: -110, z: -8, units: [['ww2_pak40', 1]], range: 60, face: [-60, 2], tag: 'flank' });
+      minefield(g, { x: -86, z: 6, w: 26, h: 30, density: byDiff(g, { easy: 0, normal: 0.3, hard: 0.5 }), kind: 'mixed' });
+      minefield(g, { x: 196, z: 12, w: 26, h: 34, density: byDiff(g, { easy: 0, normal: 0.3, hard: 0.5 }), kind: 'ap' });
+    }
+    wire(g, [[-100, -10], [-98, 22]]); wire(g, [[206, -6], [204, 34]]);
+    reserve(g, { x: -190, z: 36, units: [['ww2_pz4', 1], ['ww2_de_rifle', 5], ['ww2_de_mg42', 1]], tag: 'resC' });
+    reserve(g, { x: 250, z: 46, units: [['ww2_de_rifle', 6], ['ww2_de_mp40', 1], ['ww2_de_mg42', 1]], tag: 'resO' });
+    if (g.diff?.id !== 'easy') {
+      counterattack(g, { trigger: { objective: 'canal' }, at: [-52, 4], units: 'tag:resC', delay: 140, artyPrep: { shells: 4, weapon: 'mortar' }, msg: '⚠ Gegenstoß der Panzerreserve auf die Pegasus-Brücke – sie wollen die Brücke zurück!' });
+      counterattack(g, { trigger: { objective: 'orne' }, at: [150, 6], units: 'tag:resO', delay: 130, artyPrep: { shells: 4, weapon: 'mortar' }, msg: '⚠ Gegenstoß aus Ranville auf die Orne-Brücke!' });
+    }
+    // V7-L3: Verstärkung als Belohnung: Pegasus-Brücke entschärft -> 6-pdr und PIAT-Teams rücken vom Landeplatz nach
+    reinforceOnObjective(g, { trigger: { objective: 'canal' }, side: 'UA', units: [['ww2_6pdr', 1], [uk.at, 2], [uk.rifle, 3]], at: [8, -52], to: [-30, 10], delay: 6, speaker: 'Howard', msg: 'Pegasus ist unser! Pak und PIATs vom Landeplatz rücken an die Brücke!' });
     this.noDefaultDefeat = true;
     g.later(first + 1, () => { this.noDefaultDefeat = false; });
     g.say('Howard', 'Segler aus! Landung in fünf, vier …', 3);

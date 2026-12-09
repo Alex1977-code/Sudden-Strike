@@ -1,6 +1,8 @@
 // A1 – Dünkirchen (Mai/Juni 1940): Rückzugsgefecht. Kanalbrücken am Rand des Brückenkopfes halten, bis die Boote ablegen.
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
 import { uk, de, setText, mmss, stukaStrike, alive, fort } from './_h.js';
+import { ambush, artilleryOnCluster, reinforceOnObjective, wave as kitWave, byDiff } from '../../game/missionkit.js'; // V7-L3
+import { limitAmmo } from './_hb.js';
 
 const PLACE = PLACE_BY_ID.duenkirchen;
 const HOLD = 600;                // s bis „Boote legen ab“
@@ -24,6 +26,7 @@ const mission = placeMission(PLACE, {
     { s: 'Major Hartley', t: 'Die Armee steht mit dem Rücken zum Meer. Am Strand und an den Molen warten Tausende auf die Boote. Jede Stunde, die dieser Kanal hält, bringt hunderte Männer nach England.' },
     { s: 'Major Hartley', t: 'Ihr haltet die beiden Kanalbrücken im Süden. Die Deutschen greifen mit Infanterie und Panzern über beide Brücken an, und die Stukas heulen ab dem Mittag über uns. Deckung nutzen, nicht zurückweichen.' },
     { s: 'Lieutenant Price', t: 'Wir haben wenig Munition, aber Rauch, ein paar Granaten und die Bofors. In zehn Minuten legen die letzten Boote dieser Staffel ab. Dann sind wir dran – bis dahin: halten.' },
+    { s: 'Major Hartley', t: 'Meldung der Posten: Deutsche Schützen und MGs sickern auf dem Südufer in die Gartenhäuser, ein Scharfschütze sitzt im Wasserturm, und Mörser haben sich auf uns eingeschossen. Nicht in Klumpen stehen! Und die Mörserstellung dort drüben auszuschalten bringt uns Verstärkung.' },
   ],
   objectivesPreview: ['Kanalbrücken halten, bis die Boote ablegen (10 Minuten)', 'Nicht zulassen, dass der Feind in die Stadt durchbricht', 'Optional: Mörserstellung südlich des Kanals ausschalten', 'Optional: Höchstens 12 Mann verlieren'],
   forces: ['12× Rifleman', '4× Bren-Gunner', '4× PIAT-Team', '1× Offizier', '2× Sanitäter', '2× Scharfschütze', '1× Mörsertrupp', '4× 6-pdr Pak', '1× Bofors-Flak', '2× Universal Carrier', 'Verstärkung: weitere Schützen und Pak', 'Fähigkeiten: Nebel, Artillerie, Aufklärungsflug'],
@@ -49,6 +52,16 @@ const mission = placeMission(PLACE, {
     for (const [x, z] of [[-48, 168], [-36, 166], [-24, 168], [138, 172], [150, 170], [162, 172]]) fort(g, 'ww2_barbedwire', 'UA', x, z, {});
     // Feindliche Mörserstellung südlich des Kanals (Nebenziel)
     g.spawnGroup([['ww2_de_mortar', 2], ['ww2_de_rifle', 3]], 'RU', 60, 262, { spacing: 4, cols: 5, ai: { mode: 'guard', radius: 26 }, tags: ['mortar'] });
+    // V7-L3: Das Südufer ist nicht leer – getarnte MG/Schützen in den Gartenhäusern, Scharfschütze im Wasserturm, Mörser schießen sich ein
+    ambush(g, { x: -66, z: 236, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 44, face: [-30, 170], tag: 'flank' });
+    ambush(g, { x: 118, z: 240, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 44, face: [150, 170], tag: 'flank' });
+    if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
+      ambush(g, { x: 20, z: 250, units: [['ww2_de_sniper', 1]], range: 70, face: [10, 170], tag: 'flank' });
+      ambush(g, { x: 14, z: 232, units: [['ww2_pak40', 1]], range: 55, face: [-30, 190], tag: 'flank' });
+    }
+    artilleryOnCluster(g, { interval: byDiff(g, { easy: 90, normal: 62, hard: 48 }), shells: byDiff(g, { easy: 3, normal: 4, hard: 6 }), weapon: 'mortar', min: 4, first: 70 });
+    // Der Munitionsvorrat der Schützen am Kanal ist knapp (Rückzugsgefecht)
+    limitAmmo(alive(g, 'UA', (u) => u.type.infantry), byDiff(g, { easy: 1, normal: 0.85, hard: 0.7 }));
     // Rauch über Hafen und Strand
     for (const [x, z, r] of [[-170, -40, 16], [-120, -80, 14], [-10, -130, 14], [100, -140, 14]]) g.tac?.addSmoke(x, z, r, 1500, 0);
 
@@ -64,15 +77,17 @@ const mission = placeMission(PLACE, {
       g.later(t - 9, () => { if (!g.ended) { g.alert('⚠ Stukas im Anflug – Zielgebiet markiert!', 4); g.markerTo('UA', x, z, 0xff3030, 9, 18); } });
       g.later(t, () => stukaStrike(g, x, z));
     }
-    g.later(230, () => { // Verstärkung vom Perimeter
-      g.spawnGroup([[uk.rifle, 5], [uk.lmg, 1]], 'UA', -10, 40, { spacing: 3.2, cols: 4, heading: Math.PI, ai: { mode: 'attackMove', points: [[-20, 150]], after: 'guard' } });
-      g.say('Hartley', 'Verstärkung aus der Stadt: sechs Mann der Guards. Mehr haben wir nicht.', 5);
-    });
-    g.later(400, () => {
-      g.spawn('ww2_6pdr', 'UA', 80, 60, { heading: Math.PI, ai: { mode: 'hold' } });
-      g.spawnGroup([[uk.rifle, 4], [uk.at, 1]], 'UA', 70, 40, { spacing: 3.2, cols: 4, heading: Math.PI, ai: { mode: 'attackMove', points: [[100, 160]], after: 'guard' } });
-      g.say('Hartley', 'Eine letzte Pak und eine Handvoll Schützen von der Küste – verteilt sie auf die Brücken!', 5);
-    });
+    // V7-L3: Verstärkung als Belohnung (Leicht: weiter nach Zeit). Mörserstellung ausgeschaltet -> Guards und 6-pdr früher
+    const guards = [[uk.rifle, 5], [uk.lmg, 1]], lastPak = () => { g.spawn('ww2_6pdr', 'UA', 80, 60, { heading: Math.PI, ai: { mode: 'hold' } }); g.spawnGroup([[uk.rifle, 4], [uk.at, 1]], 'UA', 70, 40, { spacing: 3.2, cols: 4, heading: Math.PI, ai: { mode: 'attackMove', points: [[100, 160]], after: 'guard' } }); g.say('Hartley', 'Eine letzte Pak und eine Handvoll Schützen von der Küste – verteilt sie auf die Brücken!', 5); };
+    if (g.diff?.id === 'easy') {
+      g.later(230, () => { g.spawnGroup(guards, 'UA', -10, 40, { spacing: 3.2, cols: 4, heading: Math.PI, ai: { mode: 'attackMove', points: [[-20, 150]], after: 'guard' } }); g.say('Hartley', 'Verstärkung aus der Stadt: sechs Mann der Guards. Mehr haben wir nicht.', 5); });
+      g.later(400, lastPak);
+    } else {
+      reinforceOnObjective(g, { trigger: { objective: 'mortar' }, units: [...guards, [uk.at, 1]], at: [-10, 40], to: [-20, 150], delay: 8, speaker: 'Hartley', msg: 'Die Mörser schweigen – sechs Mann der Guards mit PIAT kommen aus der Stadt!' });
+      g.later(470, () => { if (!g.ended) lastPak(); });
+    }
+    // V7-L3: Stoßtrupp über die Hafenschleuse im Osten (Normal/Schwer): Pioniere mit Schützen, Vorhut zuerst
+    if (g.diff?.id !== 'easy') kitWave(g, { units: [['ww2_de_engineer', 2], ['ww2_de_rifle', 4], ['ww2_de_mg42', 1]], from: [70, 285], path: [[70, 230], [62, 172], [50, 150]], scouts: 1, delay: 310, msg: '⚠ Stoßtrupp über die Schleuse in der Kanalmitte!' });
     g.later(HOLD - 90, () => g.say('Price', 'Noch anderthalb Minuten bis zum Ablegen. Durchhalten, Jungs!', 4));
   },
   wave(g, w) {

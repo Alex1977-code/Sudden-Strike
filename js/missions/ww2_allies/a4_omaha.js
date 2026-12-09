@@ -3,6 +3,7 @@
 import { placeMission, PLACE_BY_ID } from '../../maps/places/index.js';
 import { ABILITIES } from '../../game/abilities.js';
 import { us, setText, mmss, alive, fort, clearByEngineers } from './_h.js';
+import { holdHeight, ambush, minefield, wire, artilleryOnCluster, reinforceOnObjective, byDiff } from '../../game/missionkit.js'; // V7-L3
 
 const PLACE = PLACE_BY_ID.omaha;
 const LIMIT = 1080;                        // s Zeitlimit der Landung
@@ -21,6 +22,7 @@ const mission = placeMission(PLACE, {
   briefing: [
     { s: 'Colonel Mercer', t: 'Die Landungsboote bringen euch in vier Wellen an den Strand. Dahinter liegen Hindernisse, Minen und Steilhänge, auf denen die Widerstandsnester jeden Meter Sand im Feuer haben. Wer am Strand liegen bleibt, stirbt dort.' },
     { s: 'Colonel Mercer', t: 'Ziel sind die Ausgänge durch die Hänge. Dafür müssen WN 72, WN 65 und WN 62 fallen. Pioniere räumen Minen und Draht (davor stehen bleiben), die Panzer umfahren die Tschechenigel, die Schiffsartillerie und die Jabos stehen auf Abruf bereit. Rauch deckt euch beim Vorgehen.' },
+    { s: 'Colonel Mercer', t: 'Die Luftaufklärung hat nicht alles gesehen: An den Hängen zwischen den Ausgängen liegen MG- und Pak-Stellungen auf den Kuppen, getarnt, mit freiem Schussfeld auf den Strand. Vor den Hängen Draht und Schützenminen, am Strand die Tschechenigel – Panzer brauchen die Lücken. Wer bis zum Hangfuß kommt, ist im toten Winkel der Kuppen.' },
     { s: 'Captain Reeves (Rangers)', t: 'Meine Rangers landen im Westen am Steilhang und klettern hinauf. Dort stehen schwere Haubitzen, die den Strand bestreichen. Wenn wir sie nehmen, wird euer Weg leichter.' },
   ],
   objectivesPreview: ['Widerstandsnester WN 72, WN 65 und WN 62 ausschalten', 'Mindestens zwei Ausgänge öffnen (D-1, E-1, E-3)', 'Optional: Haubitzen an der Pointe du Hoc ausschalten', 'Zeitlimit: 18 Minuten'],
@@ -48,6 +50,21 @@ const mission = placeMission(PLACE, {
       fort(g, 'ww2_mgnest', 'RU', n.x + 14, n.z + 10, { heading: Math.PI, tags: ['wn', n.id] });
       g.spawnGroup([['ww2_de_rifle', 3], ['ww2_de_mg42', 1]], 'RU', n.x, n.z + 2, { spacing: 3.4, cols: 3, ai: { mode: 'guard', radius: 22 }, tags: ['wn', n.id] });
     }
+    // V7-L3: Hangstellungen auf den Kuppen zwischen den Ausgängen (Schussfeld auf den Strand), verdeckte Pak, Draht und Minen vor den Hängen
+    const hh = byDiff(g, { easy: 1, normal: 2, hard: 3 });
+    const BLUFF = [[-120, -22], [20, -24], [140, -22]];
+    for (let i = 0; i < hh; i++) {
+      const [bx, bz] = BLUFF[i === 0 ? 1 : i === 1 ? 0 : 2];
+      holdHeight(g, { x: bx, z: bz, r: 36, face: [bx, -200], units: [['ww2_de_mg42', 2], ['ww2_de_rifle', 3]], dig: true, camo: true, tag: 'bluff' });
+      ambush(g, { x: bx + 10, z: bz - 6, units: [['ww2_pak40', 1]], range: 60, face: [bx, -200], tag: 'bluff' });
+    }
+    for (const bx of [-120, 20, 140]) {
+      wire(g, [[bx - 40, -64], [bx - 14, -66], [bx + 16, -64], [bx + 42, -66]]);
+      minefield(g, { x: bx, z: -80, w: 60, h: 14, density: byDiff(g, { easy: 0.2, normal: 0.45, hard: 0.7 }), kind: 'mixed' });
+    }
+    artilleryOnCluster(g, { interval: byDiff(g, { easy: 100, normal: 62, hard: 48 }), shells: byDiff(g, { easy: 3, normal: 5, hard: 6 }), weapon: 'mortar', min: 5, first: 110 });
+    // Leicht: der Strand ist besser vorbereitet (mehr Schiffsfeuer, früher Panzer)
+    if (g.diff?.id === 'easy') { g.addAbilityCharges('ww2_artillery', 2); g.addAbilityCharges('smoke', 2); }
     // WN 66 (Les Moulins) liefert Flankenfeuer, ist aber kein Pflichtziel
     fort(g, 'ww2_mgnest', 'RU', -62, -68, { heading: Math.PI });
     // Ausgänge: leichte Besatzung
@@ -64,6 +81,7 @@ const mission = placeMission(PLACE, {
     const navy = (n, delay) => g.later(delay, () => { if (!g.ended) try { ABILITIES.ww2_artillery.exec(g, n.x, n.z + 4, g.playerById(0)); } catch (e) { /* ohne Artillerie */ } });
     for (const n of NESTS) for (const d of [1, 8, 15, 22, 29]) navy(n, d);
     g.later(1, () => g.say('Mercer', 'Schiffsartillerie eröffnet das Feuer auf die Widerstandsnester!', 5));
+    reinforceOnObjective(g, { trigger: () => this.nestsDown.size >= 1, side: 'UA', units: [['ww2_sherman', 2], [us.engineer, 2], [us.rifle, 4]], at: [10, -150], to: [10, -108], msg: 'Ein Widerstandsnest ist gefallen – Panzer und Pioniere werden am Strand angelandet!' });
     g.later(2, () => g.say('Mercer', 'Boote voraus! Wählt die Boote und steuert sie auf den Strand zu. Dann: absitzen (U) oder Rechtsklick auf den Strand.', 7));
     g.later(14, () => g.say('Reeves', 'Rangers an der Steilküste im Westen – wir steigen dort an Land und holen uns die Haubitzen.', 5));
     g.later(200, () => { // zweite Welle: Panzer und Pioniere auf dem Strand
