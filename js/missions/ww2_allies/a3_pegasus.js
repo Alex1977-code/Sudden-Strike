@@ -29,11 +29,11 @@ const mission = placeMission(PLACE, {
   abilities: [{ id: 'ww2_artillery', charges: 2 }, { id: 'ww2_paradrop_uk', charges: 1 }, { id: 'smoke', charges: 2 }],
 
   setup(g) {
-    this.t0 = g.time; this.lost = 0; this.charges = [CANAL, ORNE].map((c) => ({ ...c, fuse: g.diff?.id === 'normal' ? c.fuse + 120 : c.fuse, defused: false, t: 0, boom: false })); // V7-R3: Normal +120 s Zündzeit
+    this.t0 = g.time; this.lost = 0; this.charges = [CANAL, ORNE].map((c) => ({ ...c, fuse: ['easy', 'normal'].includes(g.diff?.id) ? c.fuse + 120 : c.fuse, defused: false, t: 0, boom: false })); // V7-R3: Leicht und Normal +120 s Zündzeit (E3-W4: Leicht nicht härter als Normal)
     this.tankDone = false; this.retakeT = 0;
     this.bridge = { Pegasus: g.bridges.find((b) => /Pegasus/.test(b.name || '')), Horsa: g.bridges.find((b) => /Horsa/.test(b.name || '')) };
     // Besatzung der Brücken (schlafende Posten – KI hält Stellung)
-    fort(g, g.diff?.id === 'normal' ? 'ww2_mgnest' : 'ww2_bunker', 'RU', -20, -16, { heading: Math.PI, tags: ['gar_c'] }); // V7-R3: Normal MG-Nest statt Bunker an der Kanalbrücke
+    fort(g, ['easy', 'normal'].includes(g.diff?.id) ? 'ww2_mgnest' : 'ww2_bunker', 'RU', -20, -16, { heading: Math.PI, tags: ['gar_c'] }); // V7-R3: Leicht und Normal MG-Nest statt Bunker an der Kanalbrücke
     fort(g, 'ww2_mgnest', 'RU', -58, 14, { tags: ['gar_c'] });
     fort(g, 'ww2_mgnest', 'RU', -16, 20, { tags: ['gar_c'] });
     fort(g, 'ww2_foxhole', 'RU', -2, 16, {});
