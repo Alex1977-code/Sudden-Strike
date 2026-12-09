@@ -47,9 +47,9 @@ export default {
     g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
     // Gegenseite in den Hängen
     post(g, [['af_muj_rifle', 3], ['af_muj_rpg', 1]], -84, 150, { r: 30, tags: ['amb'] });
-    post(g, [['af_muj_ak', 2]], 86, 182, { r: 24, tags: ['amb'] });
-    post(g, [['af_muj_rifle', 2], ['af_muj_ak', 1], ['af_muj_rpg', 1]], 96, 104, { r: 30, tags: ['mid'] });
-    fort(g, 'af_sangar', 'RU', 90, 110, { rot: -Math.PI / 2 });
+    post(g, [['af_muj_ak', 2]], 54, 178, { r: 24, tags: ['amb'] }); // R2-L2: diesseits des Salang-Flusses (vorher 86,182 jenseits des Wassers – für Fußtruppen unerreichbar)
+    post(g, [['af_muj_rifle', 2], ['af_muj_ak', 1], ['af_muj_rpg', 1]], 54, 104, { r: 30, tags: ['mid'] }); // R2-L2: diesseits des Flusses (vorher x 96)
+    fort(g, 'af_sangar', 'RU', 50, 110, { rot: -Math.PI / 2 });
     g.spawn('af_muj_dshk', 'RU', -70, 22, { heading: Math.PI / 2, tags: ['gal'] });
     post(g, [['af_muj_ak', 3], ['af_muj_rpg', 1], ['af_muj_commander', 1]], -78, 34, { r: 30, tags: ['gal'] });
     for (const [x, z] of [[-62, 12], [-66, 40]]) fort(g, 'af_sangar', 'RU', x, z, { rot: Math.PI / 2 });
