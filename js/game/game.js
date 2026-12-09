@@ -326,7 +326,12 @@ export class Game {
         const r = Math.floor(i / cols), c = i % cols;
         const ox = (c - (cols - 1) / 2) * sp, oz = r * sp;
         const cx = Math.cos(heading), sx = Math.sin(heading);
-        const px = x + ox * cx + oz * sx * -1, pz = z + ox * -sx + oz * cx * -1;
+        let px = x + ox * cx + oz * sx * -1, pz = z + ox * -sx + oz * cx * -1;
+        const lim = this.terrain?.half ? this.terrain.half - 6 : Infinity; // V7-R2: Spawns außerhalb der Karte an den Rand holen (Einheiten blieben sonst stecken)
+        if (Math.abs(px) > lim || Math.abs(pz) > lim) {
+          if (!this._oobWarned) { this._oobWarned = true; console.warn('[spawnGroup] Spawn außerhalb der Karte an den Rand geholt:', type, Math.round(px), Math.round(pz)); }
+          px = Math.max(-lim, Math.min(lim, px)); pz = Math.max(-lim, Math.min(lim, pz));
+        }
         const u = this.spawn(type, side, px, pz, { ...opts, heading, ai: opts.ai ? JSON.parse(JSON.stringify(opts.ai)) : null });
         if (opts.ai?.onArrive) u.ai.onArrive = opts.ai.onArrive;
         out.push(u);
