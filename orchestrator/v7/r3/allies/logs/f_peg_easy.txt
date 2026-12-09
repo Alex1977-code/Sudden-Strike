@@ -1,0 +1,6 @@
+== ww2-allies:2 pb_pegasus.cjs easy seed 4242
+win 720 Beide Brücken sind intakt in britischer Hand. Der Weg für die Landungstruppen ist offen. t 722 nan 0 canal:done orne:done hold:done tank:done men:done {'inf': 22, 'lost': 38} []
+== ww2-allies:2 pb_pegasus.cjs easy seed 4243
+win 720 Beide Brücken sind intakt in britischer Hand. Der Weg für die Landungstruppen ist offen. t 722 nan 0 canal:done orne:done hold:done tank:done men:done {'inf': 33, 'lost': 27} []
+== ww2-allies:2 pb_pegasus.cjs easy seed 4244
+win 720 Beide Brücken sind intakt in britischer Hand. Der Weg für die Landungstruppen ist offen. t 722 nan 0 canal:done orne:done hold:done tank:done men:done {'inf': 16, 'lost': 45} []

@@ -85,6 +85,11 @@ export default {
     // Minen: Trail (Panzerminen in der Gasse bei -14..4, 30..40) und Hänge (Schützenminen)
     for (const [x, z] of [[-12, 22], [-4, 23], [4, 23], [44, 18], [50, 18], [66, 14]]) fort(g, 'ww2_mines_at', 'RU', x, z, { mines: 3, tags: ['mine', 'trail'] });
     for (const [x, z] of [[-14, 6], [-16, 40], [52, 50], [60, -14], [94, 40], [140, -6]]) fort(g, 'ww2_mines_ap', 'RU', x, z, { mines: 4, tags: ['mine'] });
+    // V7-R3: Seit V7-P1 umfahren eigene Einheiten nur BEKANNTE Minen. Leicht: Pionierfunk meldet die Felder, sie stehen auf der Karte (Wegsuche meidet sie)
+    if (g.diff?.id === 'easy') {
+      for (const m of g.units) if (m.alive && m.tags.has('mine')) m.seenBy.UA = true;
+      g.later(8, () => g.say('Pruitt', 'Pioniere melden: Minen auf dem Trail und an den Hängen sind eingemessen und auf der Karte markiert – ihr müsst sie nicht suchen.', 7));
+    }
     // Besatzung des Ortes und der Hänge
     g.spawnGroup([['ww2_de_rifle', 2], ['ww2_de_mg42', 1]], 'RU', 106, 10, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 26 }, tags: ['gar', 'town'] });
     g.spawnGroup([['ww2_de_rifle', 2]], 'RU', 128, 22, { spacing: 3.4, cols: 4, ai: { mode: 'guard', radius: 24 }, tags: ['gar', 'town'] });
