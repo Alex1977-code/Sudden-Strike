@@ -27,7 +27,7 @@ import { restTags, wakeTags } from './logistics.js'; // K1: Tags verlassenen Ger
 
 const NATIVE = Math.random;
 const Q = 240;          // dt-Raster (1/240 s)
-const VERSION = 2;      // V3-R1: 2 = getrennter Sim-Zufall (srandom/g.rng); Stände der Version 1 laden weiter (Prüf-Snapshot korrigiert)
+const VERSION = 3;      // V3-R1: 2 = getrennter Sim-Zufall (srandom/g.rng); V7-K2: 3 = Wegsuche mit Minenraster je Team und gebündelter Neuplanung. Ältere Stände (1, 2) laden weiter, Abweichungen korrigiert der Prüf-Snapshot
 const IDX_KEY = 'steppensturm.saves.v1';
 const SLOT_KEY = (s) => 'steppensturm.save.v1.' + s;
 export const SAVE_SLOTS = ['1', '2', '3', 'quick', 'auto'];
@@ -253,7 +253,7 @@ export class SimRecorder {
   // ---------- Vorspulen ----------
   async replay(save, onProgress = null) {
     const g = this.game;
-    if (!save || (save.v !== VERSION && save.v !== 1)) throw new Error('Spielstand-Version nicht unterstützt'); // v1: Vorspulen ungenau, Snapshot korrigiert
+    if (!save || (save.v !== VERSION && save.v !== 1 && save.v !== 2)) throw new Error('Spielstand-Version nicht unterstützt'); // v1/v2: Vorspulen ungenau, Snapshot korrigiert
     const runs = String(save.d || '').split(',').filter(Boolean).map((s) => { const [q, n] = s.split('*'); return [+q, n ? +n : 1]; });
     const cmds = save.c || [], total = Math.max(1, save.n | 0), sm = save.sm || 1;
     const wasPaused = g.paused, vol = g.audio?.volume;

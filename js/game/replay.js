@@ -20,7 +20,7 @@ import { Effects } from '../engine/effects.js';
 import { fowUniforms } from '../engine/fow.js';
 import { AICommander } from '../skirmish/ai.js';
 
-export const REPLAY_VERSION = 1;
+export const REPLAY_VERSION = 2; // V7-K2: Wiederholungen vor der neuen Wegsuche laufen auseinander und werden nicht mehr abgespielt
 export const REPLAY_MAX = 10;
 const Q = 240;
 const r1 = (v) => Math.round(v * 10) / 10;

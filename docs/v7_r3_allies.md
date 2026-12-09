@@ -36,3 +36,5 @@ Handy-Budget: keine Objekte hinzugefügt (Pegasus: ein Bunker weniger auf Normal
 ## Engine-Funde (nicht geändert)
 1. Bekannte Schützenminen werden von Infanterie trotzdem ausgelöst: Auslöseradius 0,9·Radius (4,5 m), die Wegsperre (`MineNav`) für Schützenminen reicht nur bis 0,8·Radius (4 m). Infanterie streift Felder, deren Lage bekannt ist.
 2. Kills durch Minen und Artillerie tragen eine Quelle ohne `type`; Verlustprotokolle zeigen „?“. Ein `kind`-Feld an der Quelle würde die Auswertung erleichtern.
+
+> **Nachtrag K2:** Nach der Kernrunde K2 gelten für Alamein und Carentan die neuen Playbooks `orchestrator/v7/k2/pb_alamein_k2.cjs` und `pb_carentan_k2.cjs` (siehe docs/v7_k2_befunde.md). Die R3-Playbooks oben sind überholt.
