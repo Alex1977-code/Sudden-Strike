@@ -1,6 +1,7 @@
 // ISAF 1 – „Versorgungsfahrt“ (Sommer 2009): Konvoi-Eskorte vom Feldlager zum Außenposten, Pioniere räumen gemeldete Sperren.
 // Eigene Karte, angelehnt an das Umland von Kunduz (Fluss mit Grüner Zone im Westen, Wadi, Dorf, Pass zum Außenposten).
 import { setText, objCount, settle, wave, post, fort, clearByEngineers, villageWatch, Convoy } from './_h.js';
+import { sc, mines, lurk, slope, counterattack } from './_l2.js'; // V7-L2
 
 const CAMP = [20, 205], OUTPOST = [-10, -192], VILLAGE = [72, -62], UNLOAD = 100;
 const ROUTE = [[20, 205], [20, 150], [-10, 92], [-30, 64], [-30, 10], [-20, -30], [8, -52], [8, -100], [2, -120], [-4, -160], [-10, -190]];
@@ -38,11 +39,11 @@ export default {
   summary: 'Konvoi-Eskorte in der Sommerhitze: Pioniere räumen drei gemeldete Sperren, Dingos und Eagle schützen die Lkw auf dem Weg zum Außenposten.',
   briefing: [
     { s: 'Hauptmann Jens Albrecht (Kompaniechef)', t: 'Sommer 2009 im Raum Kunduz. Der Außenposten Nord braucht Wasser, Treibstoff und Munition – drei Lkw, ein Weg, und auf diesem Weg ist in den letzten Wochen zu viel passiert.' },
-    { s: 'Oberfeldwebel Katrin Wendt (Pioniere)', t: 'Die Aufklärung meldet drei Stellen, an denen die Gegenseite Sperren und Sprengfallen angelegt haben könnte: an der Furt durch das Wadi, an der Dorfeinfahrt und im Pass. Meine Leute müssen dicht heran, um sie zu finden. Die Kolonne hält davor, bis wir die Strecke freigeben.' },
-    { s: 'Stabsunteroffizier Murat Kaya (Kolonnenführer)', t: 'Die Lkw fahren selbstständig, sobald ein Abschnitt frei ist. Ihr deckt sie gegen Trupps aus der Grünen Zone am Fluss und von den Höhen im Osten. Im Dorf leben Familien, die mit diesem Krieg nichts zu tun haben wollen – kein Feuer in die Häuser, nur wo es nicht anders geht.' },
+    { s: 'Oberfeldwebel Katrin Wendt (Pioniere)', t: 'Die Aufklärung meldet drei Stellen, an denen die Gegenseite Sperren und Sprengfallen angelegt haben könnte: an der Furt durch das Wadi, an der Dorfeinfahrt und im Pass. Meine Leute müssen dicht heran, um sie zu finden. Die Kolonne hält davor, bis wir die Strecke freigeben. Und: Abseits der Straße, auf den Umgehungen der Furt und am Pass, sollen weitere Sprengfallen liegen – nicht abkürzen.' },
+    { s: 'Stabsunteroffizier Murat Kaya (Kolonnenführer)', t: 'Die Lkw fahren selbstständig, sobald ein Abschnitt frei ist. Ihr deckt sie gegen Trupps aus der Grünen Zone am Fluss und von den Höhen im Osten. Auf dem Höhenrücken im Nordwesten wollen unsere Späher einen Beobachter mit schwerem MG gesehen haben, und an der Furt dürfte jemand mit Panzerfaust lauern – wer sich zeigt, wird beschossen. Im Dorf leben Familien, die mit diesem Krieg nichts zu tun haben wollen – kein Feuer in die Häuser, nur wo es nicht anders geht.' },
   ],
   objectivesPreview: ['Gemeldete Sperren auf der Route räumen (Pioniere)', 'Mindestens 2 von 3 Lkw zum Außenposten bringen', 'Lkw am Außenposten entladen und sichern', 'Optional: Alle drei Lkw kommen an', 'Optional: Keine Schäden im Dorf'],
-  forces: ['2× ATF Dingo 2, 1× Eagle IV, 1× Mungo, 1× Fennek', '6× Schützentrupp (G36), 2× MG4, 1× Panzerfaust 3, 3× Pionier, 1× Sanitäter, 1× JTAC', 'Kolonne: 3× MAN-Versorgungs-Lkw', 'Verstärkung: 2× Wiesel MK20 vom Außenposten', 'Fähigkeiten: Drohnenaufklärung, Luftnahunterstützung (1×), Nebel (2×)'],
+  forces: ['2× ATF Dingo 2, 1× Eagle IV, 1× Mungo, 1× Fennek', '6× Schützentrupp (G36), 2× MG4, 1× Panzerfaust 3, 3× Pionier, 1× Sanitäter, 1× JTAC', 'Kolonne: 3× MAN-Versorgungs-Lkw', 'Verstärkung: 2× Wiesel MK20 vom Außenposten', 'Fähigkeiten: Drohnenaufklärung, Luftnahunterstützung (1×), Nebel (2×)', 'Achtung: Sprengfallen auch abseits der Sperren, getarnte Schützen an Furt und Pass'],
   map: { size: 460, seed: 9091, terrainStyle: 'hills', palette: 'afghan', relief: 6, baseHeight: 4, seaLevel: 0, scatterTrees: 22, features: feats },
   env: { season: 'summer', sunElev: 58, sunAzim: 160, fogDensity: 0.0018 },
   weather: { type: 'clear' }, time: { start: '09:40', speed: 6 },
@@ -76,6 +77,17 @@ export default {
     post(g, [['af_tal_fighter', 2], ['af_tal_sniper', 1]], 120, -112, { r: 30, tags: ['g2'] });
     post(g, [['af_tal_fighter', 3], ['af_tal_rpg', 1], ['af_tal_commander', 1]], 44, -150, { r: 32, tags: ['g3'] });
     this.village = villageWatch(g, VILLAGE[0], VILLAGE[1], 50);
+    // V7-L2: Hangstellung am Pass (getarnt, Feuer bergab auf die Fahrspur), Hinterhalt an der Furt, Sprengfallen auf den Umgehungen
+    slope(g, { x: -70, z: -150, r: 40, face: [0, -140], dig: true, camo: true, tag: 'ridge',
+      units: sc(g, [['af_tal_fighter', 1], ['af_tal_pkm', 1]], [['af_tal_fighter', 2], ['af_tal_pkm', 1], ['af_tal_rpg', 1]], [['af_tal_fighter', 2], ['af_tal_pkm', 1], ['af_tal_rpg', 2]]) });
+    lurk(g, { x: 30, z: 62, face: [-30, 40], range: 40, tag: 'furtamb',
+      units: sc(g, [['af_tal_rpg', 1]], [['af_tal_rpg', 1], ['af_tal_pkm', 1]], [['af_tal_rpg', 2], ['af_tal_pkm', 1]]) });
+    mines(g, { x: 4, z: 46, w: 18, h: 8, density: 0.6, tag: 'umgehung' });      // Umgehung der Furt
+    mines(g, { x: 38, z: -104, w: 16, h: 14, density: 0.5, tag: 'umgehung' });  // Abkürzung zum Pass
+    mines(g, { x: -34, z: -106, w: 14, h: 12, density: 0.5, tag: 'umgehung' });
+    // Gegenstoß, sobald die Dorfeinfahrt (Sperre 2) frei ist: Reserve aus dem Osten mit Mörservorbereitung
+    counterattack(g, { trigger: () => this.cleared.has('b2'), at: [8, -90], from: [225, -90], delay: 45, artyPrep: { shells: 4, weapon: 'mortar' }, msg: '⚠ Gegenstoß aus dem Osten auf die Dorfstraße – Mörserfeuer!',
+      units: [['af_tal_fighter', 3], ['af_tal_pkm', 1], ['af_tal_rpg', 1]] });
 
     g.addObjective('route', 'Gemeldete Sperren räumen (0/3)');
     g.addObjective('convoy', 'Lkw zum Außenposten bringen (0/2)');

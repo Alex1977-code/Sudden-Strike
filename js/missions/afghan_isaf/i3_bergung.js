@@ -1,6 +1,7 @@
 // ISAF 3 – „Bergung“ (Frühjahr 2010, angelehnt an die Gefechte im Raum Chahar Darah): Eine festgesetzte Patrouille mit
 // Verwundeten erreichen, Landezone für den Rettungshubschrauber sichern (MEDEVAC), gemeinsam zurück ins Lager.
-import { near, alive, setText, objCount, settle, wave, post, fort, villageWatch } from './_h.js';
+import { near, alive, setText, objCount, settle, wave, post, fort, villageWatch, clearByEngineers } from './_h.js';
+import { sc, mines, lurk, counterattack, reinforceOnObjective } from './_l2.js'; // V7-L2
 
 const CAMP = [0, 186], PATROL = [34, -82], LZ = [82, -36], VILLAGE = [-64, -112], LIMIT = 960, FLIGHT = 180;
 
@@ -32,10 +33,11 @@ export default {
     { s: 'Feldlager Kunduz (Operationszentrale)', t: 'Frühjahr 2010, Raum Chahar Darah. Eine Patrouille zu Fuß ist in der Grünen Zone in einen Hinterhalt geraten. Drei Verwundete, sie liegen hinter einem Bewässerungsgraben an einem Gehöft und kommen nicht mehr heraus.' },
     { s: 'Hauptmann Jens Albrecht', t: 'Wir sind die schnelle Eingreiftruppe. Erst zu ihnen durch, dann das gepflügte Feld östlich des Gehöfts als Landezone freikämpfen. Ist die Landezone sicher, fordert MEDEVAC an – die Verwundeten müssen dort bereitliegen.' },
     { s: 'Oberstabsarzt Dr. Lena Hoffmann (Rettungszentrum)', t: 'Die Verwundeten sind kaum gehfähig. Jede Minute zählt, aber ein Hubschrauber in einer heißen Landezone hilft niemandem. Sanitäter bleiben bei ihnen.' },
+    { s: 'Hauptmann Albrecht', t: 'Die Aufklärung meldet frische Erdarbeiten rund um das gepflügte Feld: Die Gegenseite weiß, dass wir dort landen müssen, und hat Sprengfallen verlegt. Zwei Pioniere gehen zu Fuß mit – ohne sie gibt es dort keine sichere Landung. Und rechnet mit einem Gegenstoß, sobald wir bei der Patrouille sind.' },
     { s: 'Albrecht', t: 'Danach geht es gemeinsam zurück ins Lager – niemand bleibt draußen. In diesen Wochen hat der Raum Chahar Darah Soldaten das Leben gekostet; die Familien in den Gehöften leben seit Monaten mitten in den Gefechten.' },
   ],
-  objectivesPreview: ['Die festgesetzte Patrouille erreichen', 'Landezone sichern und MEDEVAC anfordern – mindestens 2 von 3 Verwundeten innerhalb von 16 Minuten ausfliegen (Anflug des Hubschraubers: 3 Minuten)', 'Alle Soldaten der Patrouille zurück ins Lager bringen', 'Optional: Alle drei Verwundeten ausfliegen', 'Optional: Keine Schäden im Dorf'],
-  forces: ['Eingreiftruppe: 2× Dingo, 1× Eagle IV, 1× Wiesel MK20, 1× Fennek', '7× Schützentrupp, 2× MG4, 1× Panzerfaust 3, 1× Sanitäter, 1× JTAC', 'Patrouille: 3× Schützentrupp, 1× MG4, 1× Sanitäter + 3 Verwundete', 'Fähigkeiten: Drohnenaufklärung, Nebel (3×), Luftnahunterstützung (1×), MEDEVAC (nach Sicherung der Landezone)'],
+  objectivesPreview: ['Die festgesetzte Patrouille erreichen', 'Landezone sichern und MEDEVAC anfordern – mindestens 2 von 3 Verwundeten innerhalb von 16 Minuten ausfliegen (Anflug des Hubschraubers: 3 Minuten)', 'Alle Soldaten der Patrouille zurück ins Lager bringen', 'Optional: Alle drei Verwundeten ausfliegen', 'Optional: Landezone von Sprengfallen räumen (Pioniere)', 'Optional: Keine Schäden im Dorf'],
+  forces: ['Eingreiftruppe: 2× Dingo, 1× Eagle IV, 1× Wiesel MK20, 1× Fennek', '7× Schützentrupp, 2× MG4, 1× Panzerfaust 3, 2× Pionier, 1× Sanitäter, 1× JTAC', 'Patrouille: 3× Schützentrupp, 1× MG4, 1× Sanitäter + 3 Verwundete', 'Fähigkeiten: Drohnenaufklärung, Nebel (3×), Luftnahunterstützung (1×), MEDEVAC (nach Sicherung der Landezone)'],
   map: { size: 440, seed: 2104, terrainStyle: 'hills', palette: 'afghan', relief: 4, baseHeight: 4, seaLevel: 0, scatterTrees: 30, features: feats },
   env: { season: 'summer', sunElev: 42, sunAzim: 150, fogDensity: 0.002 },
   weather: { type: 'clear' }, time: { start: '13:20', speed: 6 },
@@ -55,7 +57,7 @@ export default {
     g.spawn('af_bw_fennek', 'UA', -12, 146, { heading: Math.PI });
     g.spawn('af_bw_buffel', 'UA', 20, 196, { heading: Math.PI }); // V6-B: Bergepanzer im Lager
     g.later(30, () => g.say('Funk', 'Bergepanzer bereit: Bergepanzer wählen und ein beschädigtes Fahrzeug rechtsklicken (Touch: antippen) – er setzt Ketten und Schäden instand.', 6));
-    g.spawnGroup([['af_bw_mg', 1]], 'UA', 18, 182, { heading: Math.PI });
+    g.spawnGroup([['af_bw_mg', 1], ['af_bw_engineer', 2]], 'UA', 18, 182, { heading: Math.PI, spacing: 3 }); // V7-L2: Pioniere für die Landezone
     // Festgesetzte Patrouille hinter dem Graben am Gehöft
     for (const [x, z, r] of [[-6, 6, 0.2], [8, 8, -0.2], [0, -6, 1.3]]) fort(g, 'af_trench', 'UA', PATROL[0] + x, PATROL[1] + z, { rot: r });
     g.spawnGroup([['af_bw_rifle', 3], ['af_bw_mg', 1], ['af_bw_medic', 1]], 'UA', PATROL[0], PATROL[1] + 4, { spacing: 3, cols: 5, heading: Math.PI, tags: ['patrol'] });
@@ -74,11 +76,21 @@ export default {
     fort(g, 'af_ied', 'RU', 21, 44);
     post(g, [['af_tal_fighter', 3], ['af_tal_pkm', 1]], 12, -116, { r: 30, tags: ['siege'] });
     this.village = villageWatch(g, VILLAGE[0], VILLAGE[1], 52);
+    // V7-L2: Landezone vermint, Hinterhalt am Rückweg, Gegenstoß nach dem Durchstoß, Verstärkung als Belohnung
+    mines(g, { x: LZ[0] + 9, z: LZ[1] - 7, r: 11, density: 0.55, tag: 'lzmine' });
+    mines(g, { x: LZ[0] - 10, z: LZ[1] + 6, r: 11, density: 0.55, tag: 'lzmine' });
+    mines(g, { x: LZ[0] + 2, z: LZ[1] + 16, r: 9, density: 0.5, tag: 'lzmine' });
+    lurk(g, { x: 54, z: 20, face: [24, 20], range: 36, tag: 'rueckweg',
+      units: sc(g, [], [['af_tal_pkm', 1], ['af_tal_rpg', 1]], [['af_tal_pkm', 1], ['af_tal_rpg', 2], ['af_tal_fighter', 2]]) });
+    counterattack(g, { trigger: () => this.phase !== 'reach', at: PATROL, from: [40, -214], delay: 45, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Mörserfeuer auf das Gehöft – danach Gegenstoß!',
+      units: [['af_tal_fighter', 3], ['af_tal_pkm', 1], ['af_tal_rpg', 1]] });
+    reinforceOnObjective(g, { trigger: { objective: 'reach' }, units: [['af_bw_rifle', 3], ['af_bw_mg', 1], ['af_bw_at', 1]], at: [0, 214], to: [18, 70], speaker: 'Albrecht', msg: 'Zweiter Zug folgt zu Fuß vom Lager – Belohnung für den Durchstoß.' });
 
     g.addObjective('reach', 'Die festgesetzte Patrouille erreichen');
     g.addObjective('lz', 'Landezone sichern, MEDEVAC anfordern (0/2 ausgeflogen)');
     g.addObjective('back', 'Patrouille zurück ins Lager bringen');
     g.addObjective('all', 'Alle drei Verwundeten ausfliegen', { optional: true });
+    g.addObjective('lzclear', 'Landezone von Sprengfallen räumen (Pioniere)', { optional: true });
     g.addObjective('village', 'Keine Schäden im Dorf', { optional: true });
     this.markers = [
       { x: PATROL[0], z: PATROL[1], r: 14, label: 'Patrouille (festgesetzt)', color: '#ff7a5a' },
@@ -120,6 +132,8 @@ export default {
   },
   update(g, dt) {
     if (g.ended) return;
+    clearByEngineers(g, dt, 'UA');
+    if (g.objState('lzclear') === 'open' && !g.countTag('lzmine')) { settle(g, 'lzclear', 'done'); g.addAbilityCharges('smoke', 1); g.say('Albrecht', 'Landezone ist sauber – ein Nebelsatz mehr für den Rückweg.', 4); }
     if (this.village.loss() > 0.15) settle(g, 'village', 'failed');
     const pIn = g.units.filter((u) => u.side === 'UA' && u.tags.has('patrol') && !u.tags.has('wounded') && (u.alive || u.carrier?.alive));
     const wAlive = this.wounded.filter((u) => u.alive).length;

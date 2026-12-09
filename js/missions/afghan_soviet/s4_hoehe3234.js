@@ -1,6 +1,7 @@
 // Sowjetkrieg 4 – „Höhe 3234“ (Januar 1988, angelehnt an die Verteidigung einer Höhe an der Straße nach Chost):
 // Eine Kompanie hält eine Höhe bis zur Ablösung. Knappe Munition, Artillerieunterstützung, Angriffe aus mehreren Richtungen.
 import { near, alive, setText, settle, wave, post, fort, overrun, limitAmmo, refill, mmss } from '../afghan_isaf/_h.js';
+import { sc, lurk, slope } from '../afghan_isaf/_l2.js'; // V7-L2
 
 const TOP = [0, -6], HOLD = 840;
 const feats = [
@@ -20,10 +21,11 @@ export default {
   briefing: [
     { s: 'Oberleutnant Sergej Wolodin (Kompaniechef)', t: 'Januar 1988. Unten im Tal rollen die Kolonnen nach Chost, die Stadt war monatelang abgeschnitten. Wir sitzen auf dieser Höhe, damit niemand von hier oben auf die Straße schießen kann. Neununddreißig Mann.' },
     { s: 'Wolodin', t: 'Die Stellungen sind in den Fels gehauen, mehr als Steine und Sandsäcke haben wir nicht. Munition ist knapp – jeder Schuss muss sitzen. Die Batterie im Tal schießt für uns, wenn wir Ziele melden.' },
+    { s: 'Wolodin', t: 'Der Aufklärungszug mit der Munition muss den Pfad heraufkommen – und genau dort haben sie sich schon einmal eingegraben. Auf dem Gegenhang liegen mehr Schützen, als wir sehen. Wer den Mörser und das schwere MG dort oben zum Schweigen bringt, dem wirft der Hubschrauber Munition ab und die Batterie legt nach.' },
     { s: 'Sergeant Wadim Orlow (Funker)', t: 'Ich habe meiner Mutter geschrieben, es sei ruhig hier. Sie soll sich keine Sorgen machen.' },
     { s: 'Wolodin', t: 'Die Ablösung ist für den Morgen angekündigt. Bis dahin halten wir. Und dann reden wir nie wieder darüber, wie es war.' },
   ],
-  objectivesPreview: ['Die Höhe halten, bis die Ablösung eintrifft (14 Minuten)', 'Optional: Höchstens 8 Gefallene', 'Optional: Mörser und schweres MG auf dem Gegenhang ausschalten'],
+  objectivesPreview: ['Die Höhe halten, bis die Ablösung eintrifft (14 Minuten)', 'Optional: Höchstens 8 Gefallene', 'Optional: Mörser und schweres MG auf dem Gegenhang ausschalten (Belohnung: Munitionsabwurf, 1× Artillerie)'],
   forces: ['14× Fallschirmjäger (WDW), 3× PK-Schütze, 1× SPG-9-Trupp, 1× RPG-Trupp, 1× Scharfschütze, 1× Offizier, 1× Sanitäter', 'Feldstellungen: Gräben und Steinstellungen', 'Verstärkung: Aufklärungszug mit Munition', 'Fähigkeiten: Artilleriefeuer 122 mm (6×), Grad-Salve, Nebel (2×)'],
   map: { size: 300, seed: 1988, terrainStyle: 'hills', palette: 'afghan', relief: 7, baseHeight: 6, seaLevel: 0, snowLine: 26, scatterTrees: 10, features: feats },
   env: { season: 'winter', sunElev: 12, sunAzim: 230, fogDensity: 0.003 },
@@ -52,6 +54,11 @@ export default {
     // Unterstützung der Gegenseite auf dem Gegenhang
     g.spawn('af_muj_dshk', 'RU', 30, -126, { heading: 0, tags: ['sup'] });
     post(g, [['af_muj_mortar', 1], ['af_muj_ak', 1]], -36, -132, { r: 16, tags: ['sup'] });
+    // V7-L2: Hangstellung auf dem Gegenhang (getarnt, bergab), Hinterhalt am Versorgungspfad (Aufklärungszug mit Munition)
+    slope(g, { x: 0, z: -130, r: 34, face: TOP, dig: true, camo: true, tag: 'sup',
+      units: sc(g, [], [['af_muj_ak', 2], ['af_muj_rpg', 1]], [['af_muj_ak', 3], ['af_muj_rpg', 1], ['af_muj_dshk', 1]]) });
+    lurk(g, { x: 28, z: 88, face: [4, 80], range: 34, tag: 'pfad',
+      units: sc(g, [], [['af_muj_ak', 2], ['af_muj_rpg', 1]], [['af_muj_ak', 3], ['af_muj_rpg', 1]]) });
 
     g.addObjective('hold', `Die Höhe halten – Ablösung in ${mmss(HOLD)}`);
     g.addObjective('losses', 'Höchstens 8 Gefallene', { optional: true });
@@ -79,6 +86,10 @@ export default {
     T(500, () => { atk('N', [['af_muj_ak', 5], ['af_muj_rpg', 1]], 'Großangriff von Norden!'); atk('NE', [['af_muj_ak', 3]], null); });
     T(600, () => { atk('NW', [['af_muj_ak', 4], ['af_muj_rifle', 1], ['af_muj_commander', 1]], 'Neue Welle aus Nordwesten!'); atk('W', [['af_muj_ak', 2]], null); });
     T(690, () => { atk('N', [['af_muj_ak', 5], ['af_muj_rpg', 1]], 'Sie greifen auf ganzer Breite an!'); atk('E', [['af_muj_ak', 2], ['af_muj_rifle', 1]], null); });
+    if (sc(g, 0, 1, 1)) { // V7-L2: Normal/Schwer – zwei zusätzliche Angriffe, die Gegenseite gibt die Höhe nicht kampflos auf
+      T(450, () => atk('W', [['af_muj_ak', 4], ['af_muj_rpg', 1]], 'Zweiter Angriff über den Westsattel!'));
+      T(650, () => atk('E', [['af_muj_ak', 4], ['af_muj_rifle', 1], ['af_muj_rpg', 1]], 'Neue Gruppe von Osten!'));
+    }
     T(770, () => atk('NE', [['af_muj_ak', 4], ['af_muj_rpg', 1]], 'Letzte Welle!'));
   },
   onKill(g, u) { if (u.side === 'UA' && u.type.infantry) { this.lost++; if (this.lost > 8) settle(g, 'losses', 'failed'); } },
@@ -86,7 +97,13 @@ export default {
     if (g.ended) return;
     const left = HOLD - (g.time - this.t0);
     setText(g, 'hold', `Die Höhe halten – Ablösung in ${mmss(left)}`);
-    if (!g.countTag('sup')) settle(g, 'sup', 'done');
+    if (!g.countTag('sup')) {
+      if (g.objState('sup') === 'open') { // V7-L2: Belohnung für den ausgeschalteten Gegenhang
+        refill(alive(g, 'UA', (u) => u.type.infantry), 0.25); g.addAbilityCharges('af_c2_arty_sa', 1);
+        g.say('Orlow', 'Gegenhang ist still. Der Hubschrauber wirft Munition ab, die Batterie legt zwei Salven nach!', 5);
+      }
+      settle(g, 'sup', 'done');
+    }
     if (!this.resupplied && near(g, TOP[0], TOP[1], 30, 'UA', (u) => u.tags.has('relief')).length) {
       this.resupplied = true;
       const n = refill(alive(g, 'UA', (u) => u.type.infantry), 0.7);

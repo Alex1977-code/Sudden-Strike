@@ -1,6 +1,7 @@
 // ISAF 5 – „Abzug“ (Oktober 2013): Rückzugsgefecht. Das Feldlager wird geräumt und an afghanische Kräfte übergeben: Material
 // verladen, die Kolonne über die gemeldete Sperre nach Süden bringen, die Nachhut deckt das Tor und folgt zuletzt.
 import { near, alive, setText, objCount, settle, wave, post, fort, Convoy, vanish, overrun, clearByEngineers, mmss } from './_h.js';
+import { sc, mines, lurk, slope, counterattack, reinforceOnObjective } from './_l2.js'; // V7-L2
 
 const CAMP = [0, -96], GATE = [0, -44], EXIT = [-8, 186], LOAD = 240;
 const ROUTE = [[0, -60], [0, -40], [6, 10], [12, 36], [12, 70], [-14, 120], [-12, 160], [-8, 190]];
@@ -31,9 +32,10 @@ export default {
   briefing: [
     { s: 'Oberstleutnant Sabine Keller (Kommandeurin)', t: 'Oktober 2013. Nach vier Jahren verlassen wir das Feldlager Kunduz. Afghanische Armee und Polizei übernehmen. Was wir nicht mitnehmen können, bleibt für sie hier – Waffen, Munition und Fahrzeuge kommen mit.' },
     { s: 'Hauptmann Jens Albrecht', t: 'Vier Minuten zum Verladen, dann rollt die Kolonne: vier Lkw, Begleitschutz vorne. Auf der Straße nach Süden ist eine Sperre gemeldet – Pioniere voraus. Die Nachhut hält das Tor, bis die Kolonne über das Wadi ist, und kommt dann nach.' },
+    { s: 'Keller', t: 'Von dem Höhenrücken im Osten sieht man auf die gemeldete Sperre – wer dort räumt, wird von oben beschossen; Nebel und Drohne helfen. Neben der Straße liegen weitere Sprengfallen, und an der Furt rechnen wir mit Schützen in der Flanke. Zum Verladen nehmt ihr die Munition der Lager mit: Jeder Schuss, den wir hier verbrauchen, fehlt später auf der Straße.' },
     { s: 'Stabsfeldwebel Uwe Jansen (Nachhut)', t: 'Die Gegenseite weiß, dass wir gehen. Sie werden es uns nicht leicht machen. Wir gehen geordnet – und alle zusammen.' },
   ],
-  objectivesPreview: ['Material verladen (4 Minuten), solange das Lager gehalten wird', 'Gemeldete Sperre auf der Straße räumen', 'Mindestens 3 von 4 Lkw zum Sammelpunkt im Süden bringen', 'Nachhut: das Tor halten, dann zum Sammelpunkt nachziehen', 'Optional: Alle vier Lkw', 'Optional: Nachhut verliert höchstens 3 Mann'],
+  objectivesPreview: ['Material verladen (4 Minuten), solange das Lager gehalten wird', 'Gemeldete Sperre auf der Straße räumen', 'Mindestens 3 von 4 Lkw zum Sammelpunkt im Süden bringen', 'Nachhut: das Tor halten, dann zum Sammelpunkt nachziehen', 'Optional: Alle vier Lkw', 'Optional: Nachhut verliert höchstens 3 Mann', 'Achtung: Beobachter auf dem Höhenrücken im Osten, Sprengfallen abseits der Straße'],
   forces: ['Kolonne: 4× MAN-Lkw, 1× Bergepanzer Büffel', 'Begleitschutz: 2× Dingo, 1× Eagle IV, 1× Mungo (3 Pioniere)', 'Nachhut: 1× Marder, 1× Wiesel MK20, 6× Schützentrupp, 2× MG4, 1× MILAN, 1× Scharfschütze, 1× Sanitäter', '4× Sandsackstellung (Tor, Ost- und Westzaun)', 'Fähigkeiten: Luftnahunterstützung (2×), Drohnenaufklärung, Nebel (3×)'],
   map: { size: 400, seed: 2013, terrainStyle: 'hills', palette: 'afghan', relief: 6, baseHeight: 4, seaLevel: 0, scatterTrees: 14, features: feats },
   env: { season: 'autumn', sunElev: 14, sunAzim: 110, fogDensity: 0.0026 },
@@ -66,6 +68,19 @@ export default {
     fort(g, 'af_ied', 'RU', BLOCK.at[0] - 3, BLOCK.at[1] - 6, { tags: ['blk'] });
     fort(g, 'af_ied', 'RU', BLOCK.at[0] + 2, BLOCK.at[1] + 6, { tags: ['blk'] });
     post(g, [['af_tal_fighter', 3], ['af_tal_rpg', 1]], 96, 56, { r: 30, tags: ['amb'] });
+    // V7-L2: Hangstellung am Höhenrücken über der Sperre (getarnt, bergab), Hinterhalt an der Furt, Sprengfallen neben der Straße,
+    // Gegenstoß aufs Lager nach der Abfahrt, Verstärkung als Belohnung für die geräumte Sperre
+    slope(g, { x: 120, z: 70, r: 45, face: [12, 52], dig: true, camo: true, tag: 'rueck',
+      units: sc(g, [['af_tal_fighter', 1], ['af_tal_pkm', 1]], [['af_tal_fighter', 2], ['af_tal_pkm', 1], ['af_tal_sniper', 1]], [['af_tal_fighter', 2], ['af_tal_pkm', 1], ['af_tal_sniper', 1], ['af_tal_rpg', 1]]) });
+    lurk(g, { x: -34, z: 28, face: [6, 20], range: 36, tag: 'furt',
+      units: sc(g, [], [['af_tal_rpg', 1], ['af_tal_pkm', 1]], [['af_tal_rpg', 2], ['af_tal_pkm', 1]]) });
+    mines(g, { x: 38, z: 28, w: 16, h: 12, density: 0.55, tag: 'ied' });
+    mines(g, { x: -30, z: 58, w: 14, h: 12, density: 0.55, tag: 'ied' });
+    mines(g, { x: 36, z: 92, w: 14, h: 12, density: 0.5, tag: 'ied' });
+    counterattack(g, { trigger: () => this.phase === 'drive', at: GATE, from: [190, -70], delay: 50, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Mörserfeuer aufs Tor – danach Sturm aus dem Osten!',
+      units: [['af_tal_fighter', 4], ['af_tal_pkm', 1], ['af_tal_rpg', 1]] });
+    reinforceOnObjective(g, { trigger: { objective: 'block' }, delay: 20, at: [4, 194], to: [6, 70], speaker: 'Keller', msg: 'Ein Wiesel TOW und ein Schützentrupp aus dem Süden sichern die Straße – Belohnung für die geräumte Sperre.',
+      units: [['af_bw_wiesel_tow', 1], ['af_bw_rifle', 3], ['af_bw_mg', 1]] });
 
     g.addObjective('load', `Material verladen (${mmss(LOAD)})`);
     g.addObjective('block', 'Gemeldete Sperre auf der Straße räumen');
