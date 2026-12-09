@@ -1378,3 +1378,19 @@ body.reduce-motion .screen, body.reduce-motion .screen *, body.reduce-motion .sc
 
 /* V7-C: Befehl für die aktuelle Auswahl nicht verfügbar → Knopf ausgeblendet (auch gegenüber .touch-only) */
 #orders button.cap-off { display: none !important; }
+
+/* V7-E: neutrale/positive Einblendung (Kernarmee übernommen, Ziel erfüllt) statt rotem Blink-Alarm */
+#alert.ok { background: rgba(28, 96, 48, .9); border-color: #7ddc8f; animation: none; }
+#alert.info { background: rgba(28, 44, 70, .9); border-color: #8fb4e0; animation: none; }
+/* V7-E: Handy hochkant – Insassen ohne Wischen: Zähler + „Alle aussteigen“ neben dem Fahrzeug, Insassen-Symbole darunter
+   (bis 2 Zeilen à 6, 34 px; erst darüber vertikal wischbar). Zähler wird nie abgeschnitten. */
+@media (orientation: portrait) and (max-width: 700px) {
+  .sel-cargo .cg-head { flex-shrink: 0; white-space: nowrap; }
+  #selection:has(.sel-cargo .cg-p) { flex-wrap: wrap; overflow-x: hidden; row-gap: 3px; }
+  #selection:has(.sel-cargo .cg-p) .sel-cargo { display: contents; }
+  #selection:has(.sel-cargo .cg-p)::after { content: ''; order: 3; flex: 0 0 100%; height: 0; }
+  #selection:has(.sel-cargo .cg-p) .sel-cargo .cg-head { order: 4; align-self: flex-start; padding-top: 9px; }
+  #selection:has(.sel-cargo .cg-p) .sel-cargo .cg-list { order: 5; flex: 1 1 0; min-width: 0; flex-wrap: wrap; gap: 3px; max-height: 74px; overflow-y: auto; touch-action: pan-y; }
+  #selection:has(.sel-cargo .cg-p) .sel-cargo .cg-p { width: 34px; height: 34px; }
+  #selection:has(.sel-cargo .cg-p) .sel-cargo .cg-p .ic { width: 20px; height: 20px; }
+}

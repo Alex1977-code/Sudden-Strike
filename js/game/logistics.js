@@ -164,13 +164,14 @@ export class Logistics {
       let budget = (rates.ammoRate ?? rates.ammo) * step * k;
       for (const ws of u.weapons) {
         if (ws.stockMax === Infinity || ws.stock >= ws.stockMax || budget <= 0) continue;
+        const dry = ws.stock < 1; // V7-E: nur eine leergeschossene Waffe darf nach dem Nachschub schneller nachladen
         const wt = ws.def.wt || 1;
         const rounds = Math.min(ws.stockMax - ws.stock, budget / wt, pool.ammo / wt);
         if (rounds <= 0) continue;
         ws.stock += rounds; budget -= rounds * wt;
         if (pool.ammo !== Infinity) pool.ammo -= rounds * wt;
         moved = true;
-        if (ws.def.ammo && ws.ammo <= 0) ws.reloadT = Math.min(ws.reloadT, 1);
+        if (dry && ws.def.ammo && ws.ammo <= 0) ws.reloadT = Math.min(ws.reloadT, 1); // V7-E: vorher bei jedem Nachfüllen → Magazinwechsel (z. B. Patriot 35 s) in 1 s neben jedem Lkw
       }
     }
     if (pool.fuel > 0 && u.maxFuel && u.fuel < u.maxFuel) {

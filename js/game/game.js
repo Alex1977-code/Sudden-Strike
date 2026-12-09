@@ -396,6 +396,7 @@ export class Game {
     if (!target.alive) return;
     target.hp -= amount;
     target.lastHit = this.time;
+    if ((target.camo || target.camoWork > 0) && amount >= 1) this.camo.set(target, false); // V7-E: Treffer reißt das Tarnnetz herunter (enttarnt, neu tarnen nötig)
     if (target.type.key === 'house' && target.hp > 0) this._houseDamageFx(target, w);
     if (target.hp > 0 && target.type.vehicle && !target.type.structure) this.logi.onVehicleHit(target, amount, src); // V6-A: Aussteigen bei schwerem Treffer in allen Modi
     if (amount > 5 && !target.type.structure) { if (this.isOwn(target)) this.emit('underAttack', target); else if (this.net?.isHost) this.net.attacked?.(target); }
@@ -758,7 +759,7 @@ export class Game {
   later(t, fn) { this.timers.push({ t: this.time + t, fn }); }
   every(t, fn, first = t) { const tm = { t: this.time + first, fn: () => { if (fn() !== false && !this.ended) { tm.t = this.time + t; this.timers.push(tm); } } }; this.timers.push(tm); }
   say(speaker, text, dur = 5) { this.emit('say', speaker, text, dur); this.audio.ui('radio'); }
-  alert(text, dur = 4) { this.emit('alert', text, dur); }
+  alert(text, dur = 4, kind) { this.emit('alert', text, dur, kind); } // V7-E: kind 'ok'|'info' = neutrale/positive Meldung statt roter Alarm
   // ---- Gezielte Rückmeldungen (Funk, Warnung, Ton, Marker) an Spieler/Team/alle ----
   // to: Spieler-id bzw. Spieler-Objekt | Team 'UA'|'RU' | null (alle). Lokal anzeigen, wenn gemeint;
   // der Online-Host leitet an entfernte Spieler weiter (game.net.feedback).
@@ -897,7 +898,7 @@ export class Game {
     };
     for (const team of TEAMS) {
       for (const u of byTeam[team]) u.seenBy[team] = true;
-      for (const u of byTeam[otherTeam(team)]) { if (u.type.build?.hidden) continue; u.seenBy[team] = !fogOn || check(u, byTeam[team], revealsOf[team], team); }
+      for (const u of byTeam[otherTeam(team)]) { if (u.type.build?.hidden) continue; u.seenBy[team] = !fogOn || check(u, byTeam[team], revealsOf[team], team) || (this.debugCamo && !this.net && team === ls && (u.camo || u.camoWork > 0 || !!u.ambush?.on)); } // V7-E: Test-Schalter ?revealcamo=1 deckt Getarnte/Hinterhalte auf (nur offline)
     }
     this.logi.detectMines(byTeam); // verdeckte Minenfelder: Aufklärung durch Pioniere/Drohnen
     this._applyLocalVisibility();

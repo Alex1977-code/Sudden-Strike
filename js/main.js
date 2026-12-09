@@ -409,9 +409,9 @@ function renderBriefCore(m) {
 function announceCore() {
   const r = game.coreRes; if (!r || !inMission) return;
   const n = r.matched.length, v = r.matched.filter(([e]) => e.vet > 0).length;
-  if (n || r.reserve.length) game.alert(`Kernarmee: ${n} ${n === 1 ? 'Einheit' : 'Einheiten'} übernommen${v ? ` (${v} Veteranen)` : ''}${r.reserve.length ? ` · ${r.reserve.length} in Reserve` : ''}`, 5);
+  if (n || r.reserve.length) game.alert(`Kernarmee: ${n} ${n === 1 ? 'Einheit' : 'Einheiten'} übernommen${v ? ` (${v} Veteranen)` : ''}${r.reserve.length ? ` · ${r.reserve.length} in Reserve` : ''}`, 5, 'ok'); // V7-E: positive Meldung (grün) statt Alarm
 }
-game.on('coreMatched', (r) => { if (inMission && !game.replaying && r.late) game.alert(`Kernarmee: ${r.matched.length} Einheiten im Einsatz${r.reserve.length ? ` · ${r.reserve.length} in Reserve` : ''}`, 4); });
+game.on('coreMatched', (r) => { if (inMission && !game.replaying && r.late) game.alert(`Kernarmee: ${r.matched.length} Einheiten im Einsatz${r.reserve.length ? ` · ${r.reserve.length} in Reserve` : ''}`, 4, 'ok'); }); // V7-E: positive Meldung
 function endCoreEl() {
   let el = $('end-core');
   if (!el) { el = document.createElement('div'); el.id = 'end-core'; el.className = 'end-core hidden'; $('end-stats').insertAdjacentElement('afterend', el); }
@@ -1066,6 +1066,9 @@ function frame(now) {
   window.__replay = replayUI; // V3-RS
   window.__coop = coop; window.__spectator = spectatorUI;
   window.__core = { getCoreIn, setCoreIn, coreAfterWin, normCore, coreForMission, settings: () => settings }; // V7-K
+  // V7-E: Test-Schalter – getarnte Fahrzeuge/Hinterhalte für das lokale Team aufdecken (?revealcamo=1 oder __revealCamo(true); nur offline, nur für Tests/Screenshots)
+  game.debugCamo = new URLSearchParams(location.search).get('revealcamo') === '1';
+  window.__revealCamo = (on = true) => { game.debugCamo = !!on; game.visionT = 0; return game.debugCamo; };
 })();
 
 // Offline-Fähigkeit (PWA)

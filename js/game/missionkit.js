@@ -502,6 +502,9 @@ export function installMissionKit(game) {
   // neue KI je Mission (vor mission.setup, damit Bausteine sich anmelden können)
   game.on('preSetup', () => { game.mai = new MissionAI(game); });
   game.on('beginLoad', () => { game.mai = null; });
+  // V7-E: nach dem Missionsaufbau keine Bodeneinheit im Wasser (Kampagnenmissionen; z. B. Gruppen, die ein Skript in einen Fluss
+  // gesetzt hat) – nur betroffene Einheiten werden auf das nächste Ufer gerückt (Ringsuche, deterministisch, alle anderen unverändert)
+  game.on('loaded', () => { if (!game.demo && game.mission?.campaignId && !game.net?.isClient) onLand(game, game.units.filter((u) => u.alive && !u.garrison)); });
   // Trupp = ein spawnGroup-Aufruf
   const sg = game.spawnGroup;
   game.spawnGroup = function (list, side, x, z, opts = {}) {
@@ -532,9 +535,26 @@ function unitsFrom(g, spec, x, z, side, opts = {}) {
   if (typeof spec === 'string' && spec.startsWith('tag:')) { const t = spec.slice(4); return g.units.filter((u) => u.alive && u.tags?.has(t) && !u.type.structure); }
   if (Array.isArray(spec) && spec.length && Array.isArray(spec[0])) {
     const list = opts.scale ? spec.map(([k, n]) => [k, g.diff?.n ? g.diff.n(n) : n]) : spec;
-    return g.spawnGroup(list, side, x, z, { spacing: opts.spacing || 3.6, cols: opts.cols || 4, heading: opts.heading, ai: opts.ai, tags: opts.tags, noSquad: true });
+    return onLand(g, g.spawnGroup(list, side, x, z, { spacing: opts.spacing || 3.6, cols: opts.cols || 4, heading: opts.heading, ai: opts.ai, tags: opts.tags, noSquad: true })); // V7-E: nie im Wasser
   }
   return Array.isArray(spec) ? spec.filter((u) => u && u.alive) : [];
+}
+// V7-E: Bodeneinheiten aus Bausteinen (ambush, defendZone, holdHeight, reserve …) nie im Wasser absetzen: liegt eine gespawnte
+// Einheit auf einer Wasserzelle (Brückenfahrbahn zählt als Land), rückt sie auf die nächste trockene, nicht gesperrte Zelle
+// (Ringsuche in fester Reihenfolge → deterministisch; Einheiten an Land bleiben unverändert).
+function onLand(g, us) {
+  const T = g.terrain;
+  if (!T?.gWater) return us;
+  const wet = (x, z) => { const k = T.cellIndex(x, z); return k < 0 || T.gWater[k] === 1; };
+  const ok = (x, z) => { const k = T.cellIndex(x, z); return k >= 0 && !T.gWater[k] && !T.gBlocked[k] && T.inBounds(x, z, 4); };
+  for (const u of us) {
+    if (!u?.alive || u.type.naval || u.type.air || u.type.structure || u.type.build || u.carrier || !wet(u.pos.x, u.pos.z)) continue;
+    search: for (let r = 2; r <= 80; r += 2) for (let a = 0; a < 16; a++) {
+      const x = u.pos.x + Math.cos(a * Math.PI / 8) * r, z = u.pos.z + Math.sin(a * Math.PI / 8) * r;
+      if (ok(x, z)) { u.pos.x = x; u.pos.z = z; u.pos.y = T.height(x, z); u.root?.position.set(x, u.pos.y, z); u.root?.updateMatrix?.(); break search; }
+    }
+  }
+  return us;
 }
 const faceTo = (x, z, f) => (f ? Math.atan2(f[0] - x, f[1] - z) : undefined);
 // Auslöser: fn(g) | { objective, state='done' } | { zone: {x,z,r}, side='UA', min=2 } | { time } | { killed: tag, count } | { never: true }
@@ -822,7 +842,17 @@ export function holdHeight(g, o) {
   const squad = defendZone(g, { ...o, x: pos[0], z: pos[1], r: Math.max(18, (o.r || 50) * 0.5), garrison: o.garrison ?? 0, units: o.units, face: o.face });
   return { top, pos, squad };
 }
-const bridgeRef = (g, b) => (b && typeof b === 'object' && b.pts ? b : (typeof b === 'object' && b ? g.mapobj?.nearestBridge(b.x, b.z, b.r || 60) : g.mapobj?.bridgeById(b)));
+const bridgeRef0 = (g, b) => (b && typeof b === 'object' && b.pts ? b : (typeof b === 'object' && b ? g.mapobj?.nearestBridge(b.x, b.z, b.r || 60) : g.mapobj?.bridgeById(b)));
+// V7-E: Hinweis für Missionsautoren, wenn eine Brückenangabe ins Leere geht (einmal je Angabe und Mission, sonst stilles Nichtstun)
+const bridgeRef = (g, b) => {
+  const r = bridgeRef0(g, b);
+  if (!r && g.mapobj) {
+    const key = (g.mission?.id || '?') + '|' + (typeof b === 'object' && b ? `${b.x},${b.z},${b.r || 60}` : String(b));
+    const seen = (g.__kitBridgeWarn ||= new Set());
+    if (!seen.has(key)) { seen.add(key); console.warn(`[missionkit] Keine Brücke gefunden für ${typeof b === 'object' && b ? `{x:${b.x}, z:${b.z}, r:${b.r || 60}}` : `id ${b}`} (Mission ${g.mission?.id || '?'}) – Baustein wirkungslos.`); }
+  }
+  return r;
+};
 /** Brücke zu Missionsbeginn gesprengt (Umweg, Furt oder Pionierbrücke nötig). b = Brücken-id | { x, z, r } | Brückenobjekt */
 export function bridgeDestroyed(g, b) {
   const br = bridgeRef(g, b);
@@ -883,6 +913,34 @@ export function bridgeWatch(g, o) {
       return true;
     },
   });
+}
+/**
+ * V7-E (aus afghan_isaf/_l2.js von V7-L2 übernommen): zerstörte Brücke als Missionsphase. Brücke bei (x, z) zu Beginn sprengen
+ * (Gegner hat sie gesprengt); Pioniere (Befehl „Brücke bauen“, Notbrücke ~40 s) stellen sie wieder her. Damit die Mission auch
+ * ohne Pionierbefehl lösbar bleibt, schlägt der Pionierzug des Trosses die Notbrücke nach `wait` s selbst (mit eigenem Pionier
+ * vor Ort nach höchstens 25 s), sobald ≥ 2 eigene Einheiten ≤ 30 m an der Brücke stehen und kein Gegner ≤ 70 m ist.
+ * o = { r=40, wait=70, side (Spielerseite), speaker, msg, auto=false } – auto: true → der Baustein taktet sich selbst
+ * (sonst ruft die Mission step(dt) in ihrem update auf, wie bisher). Rückgabe: { ok() → Brücke befahrbar (oder keine), step(dt), b }.
+ */
+export function brokenBridge(g, x, z, { r = 40, wait = 70, side = 'UA', speaker = 'Pioniere', msg, auto = false } = {}) {
+  const b = bridgeDestroyed(g, { x, z, r });
+  const st = { b, t: 0, built: false, said: false };
+  if (b) g.on('bridgeBuilt', (bb) => { if (bb === b) { st.built = true; g.say(speaker, msg || 'Notbrücke steht – befahrbar!', 4); } });
+  Object.assign(st, {
+    ok() { return !st.b || st.b.state !== 'destroyed'; },
+    step(dt) {
+      const bb = st.b;
+      if (!bb || bb.state !== 'destroyed') return;
+      const own = g.units.filter((u) => u.alive && u.side === side && !u.type.structure && !u.type.air && Math.hypot(u.pos.x - bb.cx, u.pos.z - bb.cz) < 30);
+      const foe = g.units.some((u) => u.alive && u.side !== side && u.side !== 'N' && !u.type.structure && Math.hypot(u.pos.x - bb.cx, u.pos.z - bb.cz) < 70);
+      const eng = own.some((u) => u.type.engineer);
+      st.t = own.length >= 2 && !foe ? st.t + dt : Math.max(0, st.t - dt * 0.5);
+      if (own.length >= 2 && !st.said) { st.said = true; g.say(speaker, 'Brücke gesprengt. Pioniere: „Brücke bauen“ befehlen – sonst setzt der Trosspionierzug nach gut einer Minute eine Notbrücke, solange hier Ruhe herrscht.', 6); }
+      if (st.t >= (eng ? Math.min(wait, 25) : wait)) { st.t = 0; g.mapobj.buildBridge(bb); }
+    },
+  });
+  if (auto && b) g.every(0.5, () => { if (st.ok()) return false; st.step(0.5); });
+  return st;
 }
 /** Drohnenaufklärung (moderne Epoche): Aufklärungsdrohne (Orlan) kreist über (x, z) und deckt dem KI-Team auf, solange sie fliegt.
  *  o = { x, z, r=60, side, type='orlan', respawn=0 (s, 0 = nein) } → Steuerobjekt { drone } */
@@ -956,4 +1014,4 @@ export function ewZone(g, o) {
     },
   });
 }
-export const KIT = { defendZone, ambush, reserve, counterattack, retreatLine, wave, barrage, artilleryOnCluster, minefield, wire, reinforceOnObjective, holdHeight, bridgeDestroyed, blowBridgeOnRetreat, bridgeWatch, droneRecon, fpvStrikes, ewZone, byDiff, tune };
+export const KIT = { defendZone, ambush, reserve, counterattack, retreatLine, wave, barrage, artilleryOnCluster, minefield, wire, reinforceOnObjective, holdHeight, bridgeDestroyed, blowBridgeOnRetreat, bridgeWatch, brokenBridge, droneRecon, fpvStrikes, ewZone, byDiff, tune };

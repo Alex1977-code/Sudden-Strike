@@ -10,7 +10,7 @@ const T_END = 720, LIMIT = 1100;
 const feats = [
   river([[-110, -270], [-40, -140], [-10, -40], [30, 40], [58, 110], [130, 270]], 16, { depth: 2.2, bank: 4, name: 'Lopan' }),
   ...bridge([[-12, -6], [34, -6]], 11, 'Lopan-Brücke', true, 'concrete_beam'),
-  ...bridge([[-86, -110], [-40, -110]], 9, 'Brücke Nord', true, 'steel_truss'),
+  ...bridge([[-58, -110], [-6, -110]], 9, 'Brücke Nord', true, 'steel_truss'), // V7-E: spannt jetzt über den Lopan (vorher endete sie 9 m vor dem Ufer → keine Brücke, Sprengung wirkungslos)
   road([[-270, 16], [SQ[0], SQ[1]], [-60, 8], [-12, -6], [34, -6], [130, -10], [270, -14]], 10, true, { name: 'Prospekt' }),
   road([[SQ[0] - 20, SQ[1]], [SQ[0] + 20, SQ[1]]], 56, true, { square: true, name: 'Platz der Freiheit' }),
   road([[-86, -110], [-130, -40], [SQ[0], SQ[1] - 20]], 8, true), road([[-40, -110], [60, -110], [120, -100]], 8, true),
@@ -84,7 +84,7 @@ export default {
     if (!easy) reserve(g, { x: -6, z: 64, units: [[su.rifle, 6], [su.smg, 2], [su.at, 2], ['ww2_t34_76', 1]], tag: 'resC', radius: 24 });
     // Brücken: die Nordbrücke ist von Beginn an gesprengt (Umweg/Ponton), die Lopan-Brücke wird gesprengt, sobald deutsche Truppen
     // sich nähern – Pioniere an der Brückenmitte kappen die Zündleitung
-    bridgeDestroyed(g, { x: -63, z: -110, r: 50 });
+    bridgeDestroyed(g, { x: -32, z: -110, r: 50 }); // V7-E: Mitte der Nordbrücke über dem Lopan
     if (!easy) blowBridgeOnRetreat(g, { bridge: { x: BR[0] + 11, z: BR[1], r: 50 }, fuse: 24, msg: '⚠ Sowjetische Pioniere bereiten die Sprengung der Lopan-Brücke vor!' });
     if (!easy) counterattack(g, { trigger: { objective: 'sq' }, at: [SQ[0], SQ[1]], units: 'reserve', delay: 50, artyPrep: { weapon: 'mortar', shells: 5 }, msg: '⚠ Gegenstoß auf den Platz der Freiheit!' });
     g.addObjective('sq', 'Platz der Freiheit einnehmen');

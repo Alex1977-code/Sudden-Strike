@@ -54,7 +54,7 @@ export class HUD {
     game.on('bailout', () => this.refreshBuildbar());
     game.on('abilities', () => this.refreshAbilities());
     game.on('say', (s, t, d) => this.queueSay(s, t, d));
-    game.on('alert', (t, d) => this.showAlert(t, d));
+    game.on('alert', (t, d, k) => this.showAlert(t, d, k)); // V7-E: Meldungsart
     game.on('localPlayer', () => { this.refreshSelection(); this.refreshAbilities(); });
     game.on('players', () => { this.refreshSelection(); this.refreshAbilities(); });
     game.on('loaded', () => { this.refreshGroups(); this.refreshObjectives(); this.refreshSelection(); this.refreshAbilities(); this.sayQueue = []; this.subEl.classList.add('hidden'); this.alertEl.classList.add('hidden'); this.setupSkirmish(); });
@@ -236,7 +236,7 @@ export class HUD {
   }
   // V7-H: Oberkante der Leiste inkl. aufgeklapptem „Mehr“-Feld
   _barTop(bb) { const pm = bb.querySelector('.bb-more'); return Math.min(bb.getBoundingClientRect().top, pm ? pm.getBoundingClientRect().top : 1e9); }
-  showAlert(text, dur) { this.alertEl.textContent = text; this.alertEl.classList.remove('hidden'); this.alertT = dur; }
+  showAlert(text, dur, kind) { this.alertEl.textContent = text; this.alertEl.classList.remove('hidden'); this.alertT = dur; const k = kind || (/^\s*✔/.test(text) ? 'ok' : ''); this.alertEl.classList.toggle('ok', k === 'ok'); this.alertEl.classList.toggle('info', k === 'info'); } // V7-E: ✔-Meldungen/Kernarmee grün bzw. neutral statt rotem Alarm
 
   // ---------- Minikarte ----------
   _minimapClick(e, drag = false) {

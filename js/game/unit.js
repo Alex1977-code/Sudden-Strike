@@ -102,7 +102,7 @@ export class Unit {
     const L = !!game.logistics, A = !!game.ammoOn && !(game.ammoOnly && (type.air || type.structure)); // Kampagne: Flugzeuge/Bauwerke ohne Vorrat (kein Nachschub möglich)
     const sm = A && game.ammoOnly && side !== 'N' ? (side !== game.localSide ? ENEMY_STOCK : (game.mission?.stockMul || 1)) : 1; // mission.stockMul: größerer eigener Startvorrat (Luftlande-/Marinemissionen ohne Lkw)
     this.weapons = type.weaponDefs.map((w) => ({ def: w, cd: srand(0, w.reload || 1), ammo: w.ammo ?? Infinity, reloadT: 0, target: null, acqT: srand(0, 0.4), stock: A && w.stock ? Math.round(w.stock * sm) : Infinity, stockMax: A && w.stock ? Math.round(w.stock * sm) : Infinity }));
-    this.maxFuel = L && type.vehicle ? (type.fuel || (type.armor === 'heavy' ? 480 : 600)) : 0;
+    this.maxFuel = L && type.vehicle && !type.towable && (type.speed || 0) > 0 ? (type.fuel || (type.armor === 'heavy' ? 480 : 600)) : 0; // V7-E: gezogene Geschütze/Pak und Stellungen ohne Motor: kein Treibstoff
     this.fuel = this.maxFuel;
     this.maxMaterial = type.engineer ? type.engineer.material : 0; // Baumaterial-Ladungen (Pionier)
     this.material = this.maxMaterial;

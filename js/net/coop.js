@@ -71,7 +71,7 @@ export function purgeClient(g) {
 export function installCoop(d) {
   // d = { game, rec, online, currentMission(), findMission(m), resolveMission(ctx), loadWithSpinner(text, fn), coreFor(m), coreResult() } (V7-K)
   const { game } = d;
-  game.on('beginLoad', () => { game.coop = game._coopNext ? makeCoop(game, game._coopNext) : null; game._coopNext = null; });
+  game.on('beginLoad', () => { game.coop = game._coopNext ? makeCoop(game, game._coopNext) : null; game._coopNext = null; game._coreNames = null; }); // V7-E: _coreNames
   // Geteilte Fähigkeiten: der Partner liest/schreibt die Liste des Hosts (vor mission.setup → setAbilities)
   game.on('preSetup', () => {
     const c = game.coop; if (!c) return;
@@ -163,6 +163,10 @@ export function installCoop(d) {
         const key = JSON.stringify(ob), out = {};
         if (key !== sess._obKey || withPlayers) { out.ob = ob; sess._obKey = key; }
         out.cd = g.countdown ? [r1(g.countdown.t), String(g.countdown.label || '')] : 0;
+        // V7-E: Rufnamen der Kernarmee (Zuordnung rechnet nur der Host) an den Gast – nur bei Änderung bzw. mit Spielerliste
+        const cm = []; for (const u of g.units) if (u.alive && u.coreId && u.callsign) cm.push([u.id, u.callsign]);
+        const ck = cm.join(';');
+        if (ck !== sess._coreKey || withPlayers) { out.cn = cm; sess._coreKey = ck; }
         return out;
       };
       let inNotify = 0;
@@ -178,6 +182,8 @@ export function installCoop(d) {
       sess.onExtraSnap = (s) => {
         if (s.ob) { g.objectives = s.ob.map(([id, state, text, opt, hid]) => ({ id, state, text, optional: !!opt, hidden: !!hid })); g.emit('objectives'); }
         if (s.cd !== undefined) g.countdown = s.cd ? { t: s.cd[0], label: s.cd[1] } : null;
+        if (s.cn) g._coreNames = s.cn; // V7-E: Rufnamen der Kernarmee vom Host
+        if (g._coreNames) for (const [id, cs] of g._coreNames) { const u = g.unitById(id); if (u && u.callsign !== cs) { u.callsign = cs; if (u.name === u.type.name) u.name = `${u.type.name} „${cs}“`; } }
       };
       sess.onFb = (kind, a) => { if (kind === 'end' && !g.ended) { g.ended = true; g._coreFromHost = a[2] || null; g.emit('end', !!a[0], a[1] || ''); } }; // V7-K: Kernarmee vom Host
     }

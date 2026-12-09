@@ -25,6 +25,7 @@ export const foeCount = (g, tag) => (tag ? g.countTag(tag) : g.units.filter((u) 
 
 // Zone einnehmen: Gegner im Radius <= allow, eigene >= need, secs Sekunden lang → true (einmalig, bleibt true)
 export function capture(m, g, dt, key, o) {
+  if (m._capFor !== g.terrain) { m._cap = {}; m._capFor = g.terrain; } // V7-E: Einnahme-Zustand je Ladevorgang (vorher blieb er am Missionsobjekt – Neustart/Laden derselben Mission galt sofort als eingenommen)
   const st = ((m._cap ||= {})[key] ||= { t: 0, done: false });
   if (st.done) return true;
   const en = foes(g, o.x, o.z, o.enemyR ?? o.r + 4).length, us = ours(g, o.x, o.z, o.r).length;
