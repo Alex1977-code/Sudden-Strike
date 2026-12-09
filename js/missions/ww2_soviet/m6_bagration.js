@@ -1,6 +1,7 @@
 // Kampagne „WK2 – Rote Armee“, Mission 6 – Operation Bagration (Juni 1944): Partisanen-Überfall auf einen Zug, Durchbruch durch Sumpf und Wald.
 import { road, river, bridge, forest, grove, hill, water, settlement } from '../../maps/places/_kit.js';
-import { S, E, wave, capture, foes, setupMines, updateMines } from './_common.js';
+import { S, E, wave, capture, foes, setupMines, updateMines, lv } from './_common.js';
+import { bridgeDestroyed, blowBridgeOnRetreat, bridgeWatch, ambush, defendZone, counterattack, reinforceOnObjective } from '../../game/missionkit.js'; // V7-L4
 
 const J = [-150, 18];      // Knotenpunkt (Dorf an Bahn und Rollbahn)
 const RAIL = [[280, -52], [200, -66], [120, -86], [30, -96], [-60, -76], [-150, -40], [-280, -30]]; // Ost → West
@@ -15,10 +16,10 @@ export default {
   briefing: [
     { s: 'Oberst Karpow', t: 'Drei Jahre Besatzung, Dörfer verbrannt, Menschen verschleppt. Heute brechen wir die Heeresgruppe Mitte auf. Der Weg führt durch Wald und Sumpf, die der Gegner für unpassierbar hält – und über den Fluss, den er verteidigt.' },
     { s: 'Kommandeurin Wassiljewa (Partisanen)', t: 'Meine Leute liegen am Bahndamm. Ein Nachschubzug mit Munition rollt um diese Zeit nach Westen. Wir halten ihn auf. Zielt auf die Lokomotive, dann ist er stehen. Das nimmt dem Gegner die Reserven für den Gegenstoß.' },
-    { s: 'Oberst Karpow', t: 'Die Hauptmacht greift die Drut-Linie an: Hauptbrücke im Süden, ein Knüppeldamm im Norden, kaum bewacht. Danach der Knotenpunkt im Westen. Die Dörfer hier haben viel durchgemacht – bringt sie nicht unter Feuer, wo es nicht sein muss.' },
+    { s: 'Oberst Karpow', t: 'Die Hauptmacht greift die Drut-Linie an: Hauptbrücke im Süden – der Gegner hat sie zur Sprengung vorbereitet –, ein Knüppeldamm im Norden, den die Pioniere der Wehrmacht beim Rückzug schon abgebrannt haben. Dort muss eine Notbrücke her. Im Sumpf und an den Waldrändern liegen Pak und MG getarnt. Danach der Knotenpunkt im Westen. Die Dörfer hier haben viel durchgemacht – bringt sie nicht unter Feuer, wo es nicht sein muss.' },
   ],
-  objectivesPreview: ['Den Nachschubzug stoppen (Lokomotive ausschalten)', 'Die Drut-Linie durchbrechen', 'Den Eisenbahnknoten im Westen einnehmen', 'Optional: Mindestens 6 Partisanen überleben'],
-  forces: ['Partisanen: 6× PPSch, 5× Schützen, 2× DP-28, 2× Panzerbüchse, 1× Scharfschütze, 2× Pioniere', 'Hauptmacht: 7× T-34/85, 2× SU-76, 12× Schützen, 4× PPSch, 3× DP-28, 2× Panzerbüchse, 2× Pioniere, 1× Offizier, 1× Sanitäter', 'Fähigkeiten: Schlachtflieger (Il-2) ×2, Artillerie ×3'],
+  objectivesPreview: ['Den Nachschubzug stoppen (Lokomotive ausschalten)', 'Die Drut-Linie durchbrechen (Brücke retten oder Notbrücke am Knüppeldamm schlagen)', 'Den Eisenbahnknoten im Westen einnehmen', 'Optional: Mindestens 6 Partisanen überleben'],
+  forces: ['Partisanen: 6× PPSch, 5× Schützen, 2× DP-28, 2× Panzerbüchse, 1× Scharfschütze, 2× Pioniere', 'Hauptmacht: 7× T-34/85, 2× SU-76, 12× Schützen, 4× PPSch, 3× DP-28, 2× Panzerbüchse, 2× Pioniere, 1× Offizier, 1× Sanitäter, 1× Nachschub-Lkw', 'Belohnung für den gestoppten Zug: Beutemunition und eine SU-76', 'Fähigkeiten: Schlachtflieger (Il-2) ×2, Artillerie ×3'],
   map: {
     size: 560, seed: 1944622, season: 'summer', palette: 'mud', relief: 1.5, baseHeight: 3, scatterTrees: 70,
     railways: [{ pts: RAIL, id: 'main' }],
@@ -55,13 +56,21 @@ export default {
       { x: 106, z: -163, r: 18, label: 'Knüppeldamm', color: '#e9c34a' },
       { x: J[0], z: J[1], r: 44, label: 'Eisenbahnknoten', color: '#ff6b6b' },
     ];
-    setupMines(this, g, [[78, 40, 12], [74, 56, 12]]);
+    setupMines(this, g, [[78, 40, 12], [74, 56, 12], [176, 50, 12]]);
+    // V7-L4: Knüppeldamm ist abgebrannt (Notbrücke der Pioniere nötig), die Hauptbrücke wird bei Annäherung gesprengt (Zündleitung kappen!)
+    bridgeDestroyed(g, { x: 107, z: -163, r: 30 });
+    if (lv(g, 0, 1, 1)) blowBridgeOnRetreat(g, { bridge: { x: 109, z: 48, r: 30 }, fuse: 26, msg: '⚠ Pioniere der Wehrmacht legen Sprengladungen an die Drut-Brücke – Pioniere vor, Zündleitung kappen!' });
+    // V7-L4: getarnte Pak/MG an Sumpf- und Waldrand der Rollbahn (Flankenfeuer auf die Kolonne)
+    if (lv(g, 0, 1, 1)) ambush(g, { x: 196, z: 34, units: [[E.pak, 1]], range: 44, face: [196, 52] });
+    if (lv(g, 0, 1, 1)) ambush(g, { x: 168, z: 90, units: [[E.mg, 1], [E.rifle, 2]], range: 34, face: [168, 52] });
+    if (lv(g, 0, 0, 1)) ambush(g, { x: 150, z: -150, units: [[E.pak, 1]], range: 44, face: [128, -162] });
     // Partisanen im Wald am Bahndamm (Nordseite)
     const P = ['part'];
     g.spawnGroup([[S.smg, 6], [S.rifle, 5], [S.dp, 2], [S.at, 2], [S.sniper, 1], [S.eng, 2]], 'UA', 30, -118, { spacing: 3, cols: 6, heading: 0, tags: P });
     // Hauptmacht (Osten)
     g.spawnGroup([[S.t85, 7], [S.su76, 2]], 'UA', 262, 42, { spacing: 12, cols: 4, heading: Math.PI / 2, tags: ['tank'] });
-    g.spawnGroup([[S.rifle, 12], [S.smg, 4], [S.dp, 3], [S.at, 2], [S.eng, 2], [S.off, 1], [S.med, 1]], 'UA', 250, 62, { spacing: 3, cols: 8, heading: Math.PI / 2 });
+    g.spawnGroup([[S.rifle, 12], [S.smg, 4], [S.dp, 3], [S.at, 2], [S.eng, lv(g, 3, 2, 2)], [S.off, 1], [S.med, 1]], 'UA', 250, 62, { spacing: 3, cols: 8, heading: Math.PI / 2 });
+    g.spawn(S.truck, 'UA', 266, 74, { heading: Math.PI / 2 }); // V7-L4: Munitionsnachschub
     // Drut-Linie: Hauptbrücke stark, Knüppeldamm schwach
     const L = ['line'];
     g.spawn(E.pak, 'RU', 66, 36, { heading: Math.PI / 2, tags: L, ai: { mode: 'hold' } }); g.spawn(E.pak, 'RU', 64, 62, { heading: Math.PI / 2, tags: L, ai: { mode: 'hold' } });
@@ -69,6 +78,7 @@ export default {
     g.spawnGroup([[E.rifle, 8], [E.mg, 2], [E.at, 2]], 'RU', 60, 50, { spacing: 4, cols: 6, ai: { mode: 'guard', radius: 24 }, tags: L });
     g.spawn(E.stug, 'RU', 40, 46, { ai: { mode: 'guard', radius: 24 }, tags: L });
     g.spawn(E.mgnest, 'RU', 80, -156, { heading: Math.PI / 2, tags: L });
+    if (lv(g, 0, 1, 1)) bridgeWatch(g, { bridge: { x: 107, z: -163, r: 30 }, tag: 'line' });
     g.spawnGroup([[E.rifle, 4], [E.mg, 1]], 'RU', 70, -160, { spacing: 4, ai: { mode: 'guard', radius: 20 }, tags: L });
     g.spawn(E.flak37, 'RU', 20, 80, { ai: { mode: 'guard', radius: 18 } });
     // Knotenpunkt
@@ -85,6 +95,10 @@ export default {
     g.later(3, () => g.say('Wassiljewa', 'Die Streife läuft den Damm ab. Wartet, bis der Zug da ist: erst die Lok, dann der Rest. Ambush-Modus: Feuer auf mein Zeichen.', 7));
     // Zug: kommt aus dem Osten nach Westen (spawnTrain, sonst Lkw-Kolonne als Rückfall)
     g.later(20, () => this._train(g));
+    // V7-L4: Belohnung für den gestoppten Zug (Beutemunition, Selbstfahrlafette); Gegenstoß der Reserve gegen den Drut-Brückenkopf
+    reinforceOnObjective(g, { trigger: { objective: 'train' }, units: [[S.su76, 1], [S.truck, 1], [S.smg, 4]], at: [276, 50], to: [236, 50], heading: Math.PI / 2, speaker: 'Wassiljewa', msg: 'Beutemunition vom Zug – die Partisanen schicken eine SU-76 und einen Lkw zur Hauptmacht!' });
+    if (lv(g, 0, 1, 1)) counterattack(g, { trigger: { objective: 'line' }, at: [70, 50], units: [[E.pz4, 1], [E.stug, lv(g, 0, 1, 1)], [E.rifle, lv(g, 5, 6, 8)], [E.at, 2]].filter((x) => x[1] > 0), from: [-244, 4], delay: lv(g, 110, 60, 40),
+      artyPrep: { shells: lv(g, 4, 6, 8), weapon: 'mortar' }, msg: '⚠ Gegenstoß der Reserve auf den Drut-Brückenkopf!' });
     g.later(180, () => g.say('Karpow', 'Die Hauptmacht tritt an. Panzer über die Rollbahn, Schützen durch den Wald – und Pioniere zu den Minen vor der Brücke!', 7));
   },
 

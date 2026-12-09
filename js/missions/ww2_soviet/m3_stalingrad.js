@@ -1,6 +1,7 @@
 // Kampagne „WK2 – Rote Armee“, Mission 3 – Stalingrad, das Eckhaus am Platz (Herbst 1942): Häuserkampf, Haus besetzen und halten.
 import { PLACE_BY_ID, placeMission } from '../../maps/places/index.js';
-import { S, E, wave, foes, ours } from './_common.js';
+import { S, E, wave, foes, ours, lv } from './_common.js';
+import { defendZone, ambush, counterattack, artilleryOnCluster, reinforceOnObjective } from '../../game/missionkit.js'; // V7-L4
 
 const SQ = [92, 58];     // Platz des 9. Januar
 const FERRY = [128, 40]; // Anleger an der Wolga
@@ -17,10 +18,10 @@ export default placeMission(PLACE_BY_ID.stalingrad, {
   summary: 'Häuserkampf: Ein Wohnhaus am Platz besetzen, einen Hinterhalt legen und es gegen alle Angriffe halten – der Nachschub kommt nur über die Wolga.',
   briefing: [
     { s: 'Oberleutnant Sorokin', t: 'Ein vierstöckiges Wohnhaus am Platz, vom Gegner mit einem Vorposten besetzt. Wer es hält, sieht über den ganzen Platz bis zur Mühle. Meine Gruppe hat den Auftrag, es zu nehmen und zu halten.' },
-    { s: 'Feldwebel Bykowa', t: 'Wir sitzen im Haus, nicht davor. Fenster und Keller, Sandsäcke aus dem Hof. Wer im Haus ist, ist kaum zu treffen – aber auch nicht zu retten, wenn es einstürzt. Hinterhalt: Feuer erst auf kurze Distanz.' },
-    { s: 'Oberleutnant Sorokin', t: 'Munition und Verstärkung kommen nur über die Wolga, auf Booten und Fähren. Der Anleger liegt hinter uns. Wenn der Gegner ihn erreicht, sind wir abgeschnitten. In den Kellern sitzen noch Zivilisten – nicht in Kellerfenster schießen, die nicht feuern.' },
+    { s: 'Feldwebel Bykowa', t: 'Wir sitzen im Haus, nicht davor. Fenster und Keller, Sandsäcke aus dem Hof. Wer im Haus ist, ist kaum zu treffen – aber auch nicht zu retten, wenn es einstürzt. Hinterhalt: Feuer erst auf kurze Distanz. Drüben in den Ruinen sitzen ihre Scharfschützen, und die Panzer fahren erst auf, wenn wir drin sind – rechnet mit Mörsern und mit einem Stoß von hinten auf den Anleger.' },
+    { s: 'Oberleutnant Sorokin', t: 'Munition und Verstärkung kommen nur über die Wolga, auf Booten und Fähren. Der Anleger liegt hinter uns, mit jeder Fähre kommt auch Munition. Wenn der Gegner ihn erreicht, sind wir abgeschnitten. In den Kellern sitzen noch Zivilisten – nicht in Kellerfenster schießen, die nicht feuern.' },
   ],
-  objectivesPreview: ['Das Eckhaus am Platz besetzen (mindestens 4 Soldaten darin)', 'Das Haus gegen alle Angriffe halten', 'Optional: Den Fähranleger frei halten', 'Optional: Die Gerhardt-Mühle säubern'],
+  objectivesPreview: ['Das Eckhaus am Platz besetzen (mindestens 4 Soldaten darin)', 'Das Haus gegen alle Angriffe halten', 'Optional: Den Fähranleger frei halten', 'Optional: Die Gerhardt-Mühle säubern (Belohnung: Munition und Verstärkung)'],
   forces: ['13× Schützen', '4× DP-28', '4× PPSch', '3× Panzerbüchse', '2× ZiS-3 (76 mm, am Ufer in Stellung)', '2× Granatwerfer', '1× Pionier', '1× Scharfschütze', '1× Offizier', '1× Sanitäter', 'Verstärkung über die Wolga (Fähre, später auch ein T-34)', 'Fähigkeit: Artilleriefeuer (Wolga-Batterien)'],
   weather: { type: 'overcast', intensity: 0.6, changes: [{ at: 420, type: 'fog', intensity: 0.45, fade: 120 }] },
   time: { start: '07:20', speed: 3 },
@@ -46,12 +47,17 @@ export default placeMission(PLACE_BY_ID.stalingrad, {
     g.spawnGroup([[E.rifle, 4], [E.mg, 1], [E.sniper, 1]], 'RU', 92, 46, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 16 }, tags: ['outpost'] });
     g.spawn(E.mgnest, 'RU', 66, 52, { heading: Math.PI / 2 });
     g.spawnGroup([[E.rifle, 2]], 'RU', 70, 30, { spacing: 3, ai: { mode: 'guard', radius: 14 }, tags: ['outpost'] });
+    // V7-L4: Häuserkampf – Scharfschützen/MG in den Nachbarruinen, getarnte Pak mit Schussfeld auf den Platz
+    if (lv(g, 0, 1, 1)) defendZone(g, { x: 62, z: 88, r: 22, units: [[E.sniper, 1], [E.mg, 1], [E.rifle, lv(g, 2, 3, 4)]], garrison: 1, tag: 'outpost' });
+    if (lv(g, 0, 1, 1)) ambush(g, { x: 46, z: 84, units: [[E.pak, 1]], range: 40, face: [92, 40], tag: 'outpost' });
+    if (lv(g, 0, 1, 1)) defendZone(g, { x: 130, z: 98, r: 18, units: [[E.sniper, 1], [E.rifle, 2]], garrison: 1, tag: 'mill' });
     // Mühle: Stützpunkt
     g.spawnGroup([[E.rifle, 4], [E.mg, 1], [E.at, 1]], 'RU', MILL[0], MILL[1] + 6, { spacing: 4, cols: 3, ai: { mode: 'guard', radius: 16 }, tags: ['mill'] });
     g.addObjective('house', 'Das Eckhaus am Platz besetzen (4 Soldaten im Haus)');
     g.addObjective('hold', 'Das Haus halten, bis die Ablösung eintrifft');
     g.addObjective('ferry', 'Den Fähranleger frei halten', { optional: true });
     g.addObjective('mill', 'Die Gerhardt-Mühle säubern', { optional: true });
+    reinforceOnObjective(g, { trigger: { objective: 'mill' }, units: [[S.rifle, 4], [S.at, 1], [S.truck, 1]], at: [FERRY[0], FERRY[1] + 6], to: [118, 36], heading: -Math.PI / 2, speaker: 'Sorokin', msg: 'Die Mühle ist frei – eine Fähre bringt Munition und frische Schützen!' }); // V7-L4: Belohnung für das optionale Ziel
     g.later(2, () => g.say('Sorokin', 'Vorposten im Hof und am Platz. Erst die Gruppe vorn ausschalten, dann ins Haus – Befehl: besetzen (Rechtsklick auf das Gebäude).', 7));
     g.later(40, () => g.say('Bykowa', 'Tipp: Haltet das Feuer im Haus zurück – Hinterhalt-Modus –, bis der Gegner über den Platz kommt.', 6));
   },
@@ -100,8 +106,12 @@ export default placeMission(PLACE_BY_ID.stalingrad, {
     w(95, () => { g.alert('Angriff von Süden – Mühle!', 4); wave(g, 'RU', [[E.rifle, 5], [E.smg, 2]], 110, 130, [[112, 96], [100, 54]], { tags: ['w'] }); });
     w(170, () => { g.say('Bykowa', 'Panzer IV auf dem Platz! Panzerbüchsen – Seitenfenster!', 5); for (const u of wave(g, 'RU', [[E.pz4, 1], [E.rifle, 3]], -34, 64, [[30, 58], [70, 54]], { tags: ['w'] })) if (u.type.vehicle) u.maxHp = u.hp = 300; });
     w(240, () => { this._ferry(g, 'Zweite Fähre: Verwundete raus, Munition und ein T-34 rein.'); g.spawn(S.t34, 'UA', FERRY[0] - 4, FERRY[1] + 12, { heading: -Math.PI / 2 }); });
-    w(260, () => wave(g, 'RU', [[E.rifle, 4], [E.mg, 1]], 120, 140, [[114, 100], [100, 56]], { tags: ['w'] }));
-    w(340, () => { g.say('Sorokin', 'Das ist der stärkste Angriff bisher – haltet die Obergeschosse!', 5); wave(g, 'RU', [[E.rifle, 4], [E.smg, 1], [E.at, 1]], -34, 60, [[40, 58], [78, 50]], { tags: ['w'] }); });
+    w(260, () => wave(g, 'RU', [[E.rifle, lv(g, 3, 4, 6)], [E.mg, 1]], 120, 140, [[114, 100], [100, 56]], { tags: ['w'] }));
+    // V7-L4: Mörser/Haubitzen auf die Ansammlungen am Haus, Gegenstoß in den Rücken Richtung Fähranleger (Reserve sammelt sich, Feuerschlag, dann Sturm)
+    artilleryOnCluster(g, { interval: lv(g, 85, 55, 42), shells: 5, weapon: 'mortar', min: 4, first: 150 });
+    if (lv(g, 0, 1, 1)) counterattack(g, { trigger: () => this.t - this.takenT > 200, at: [FERRY[0] - 14, FERRY[1] + 6], units: [[E.rifle, lv(g, 4, 6, 8)], [E.smg, 2], [E.at, 1], [E.mg, 1]], from: [118, 150], delay: lv(g, 40, 22, 15),
+      artyPrep: { shells: 5, weapon: 'mortar', spread: 12 }, msg: '⚠ Gegenstoß auf den Fähranleger – Reserve nach hinten!' });
+    w(340, () => { g.say('Sorokin', 'Das ist der stärkste Angriff bisher – haltet die Obergeschosse!', 5); wave(g, 'RU', [[E.rifle, lv(g, 3, 4, 6)], [E.smg, 1], [E.at, 1]], -34, 60, [[40, 58], [78, 50]], { tags: ['w'] }); });
     w(400, () => this._ferry(g, 'Dritte Fähre – das ist die letzte vor der Ablösung.'));
   },
   _ferry(g, text) {
@@ -109,6 +119,7 @@ export default placeMission(PLACE_BY_ID.stalingrad, {
     this.ferries++;
     g.say('Sorokin', text, 5);
     g.spawnGroup([[S.rifle, 6], [S.smg, 2], [S.at, 1], [S.med, 1]], 'UA', FERRY[0], FERRY[1] + 4, { spacing: 3, cols: 4, heading: -Math.PI / 2 });
+    if (this.ferries === 1 || this.ferries === 3) g.spawn(S.truck, 'UA', FERRY[0] + 4, FERRY[1] + 14, { heading: -Math.PI / 2 }); // V7-L4: Munition kommt über die Wolga
     g.markerTo?.('UA', FERRY[0], FERRY[1], 0x5db8ff, 8, 14);
   },
   victory: 'Das Haus ist gehalten. In Stalingrad bedeutet das: einen Tag, vielleicht zwei. Die Stadt, in der Hunderttausende Soldaten und Zivilisten umkamen, wird zum Wendepunkt des Krieges – und zum Mahnmal.',

@@ -73,3 +73,22 @@ export function updateMines(m, g, dt, lines = {}) {
     }
   }
 }
+
+// ---- V7-L4: Gemeinsame Hilfen für die anspruchsvolleren Missionen --------------------------------------------------
+import { byDiff } from '../../game/missionkit.js';
+export { byDiff };
+// Je Schwierigkeit: lv(g, leicht, normal, schwer) – „veteran“ nimmt den Schwer-Wert
+export const lv = (g, easy, normal, hard) => byDiff(g, { easy, normal, hard });
+// Sperrlinie aus Bauwerken (Panzergraben/Draht/Igel) entlang pts [[x,z],…]; gaps = [[x,z,r],…] bleiben frei (Lücke = Kampfzone)
+export function barrier(g, key, pts, o = {}) {
+  const out = [], step = o.step || 8;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bx - ax, bz - az) + Math.PI / 2;
+    for (let s = 0; s <= L; s += step) {
+      const x = ax + (bx - ax) * s / L, z = az + (bz - az) * s / L;
+      if ((o.gaps || []).some(([gx, gz, gr]) => Math.hypot(x - gx, z - gz) < gr)) continue;
+      out.push(g.spawn(key, o.side || 'RU', x, z, { build: { progress: 1, time: 0 }, rot }));
+    }
+  }
+  return out;
+}
