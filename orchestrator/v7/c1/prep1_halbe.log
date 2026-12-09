@@ -1,0 +1,4 @@
+# altes pb_halbe.cjs (mit Verursacher-Protokoll: diag_halbe.cjs), Normal, Stand a2bdff1 (vor P1), ROOT = entpackter Schnappschuss
+preP1 halbe-old N 4242: win 273 trucks:done men:done riegel:done nan 0
+preP1 halbe-old N 4243: lose 1150 (Zeitlimit) trucks:open men:failed riegel:done nan 0 · own 7 lost 52
+preP1 halbe-old N 4244: lose 188 (Lkw verloren) trucks:failed men:open riegel:done nan 0

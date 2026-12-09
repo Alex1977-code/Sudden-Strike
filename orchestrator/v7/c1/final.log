@@ -1,0 +1,25 @@
+ww2-axis:5 easy 4242: win 219 Kapitulation. Am Ende bleiben Zehntausende Tote – So 222 trucks:done men:done riegel:done nan 0 [] killer: {'su_rifle': 5, 'artillery': 3, 'su_ptrd': 2, 'zis3': 2, 'su_ppsh': 2, 't34_85': 2, 'shell': 1} {'own': 38, 'lost': 17} 
+
+ww2-axis:5 easy 4243: win 252 Kapitulation. Am Ende bleiben Zehntausende Tote – So 254 trucks:done men:done riegel:done nan 0 [] killer: {'zis3': 5, 'su_rifle': 4, 't34_85': 3, 'su_ptrd': 2, 'su76': 2, 'su_dp28': 1, 'shell': 1, 'su_ppsh': 1, 'mgnest': 1} {'own': 37, 'lost': 20} 
+
+ww2-axis:5 easy 4244: win 231 Kapitulation. Am Ende bleiben Zehntausende Tote – So 234 trucks:done men:done riegel:done nan 0 [] killer: {'su_rifle': 6, 't34_85': 3, 'su_ptrd': 2, 'su_ppsh': 2, 'artillery': 2, 'zis3': 1, 'su76': 1, 'shell': 1} {'own': 39, 'lost': 18} 
+
+ww2-axis:5 normal 4242: lose 287 Zu viele Verwundetentransporte sind verloren. Der A 289 trucks:failed men:open riegel:open nan 0 [] killer: {'t34_85': 15, 'su_rifle': 12, 'su76': 8, 'artillery': 7, 'su_ppsh': 4, 'zis3': 3, 'su_dp28': 3, 'su_ptrd': 2, 'su_sniper': 1, 'mine_ap': 1, 'shell': 1} {'own': 4, 'lost': 57} 
+
+ww2-axis:5 normal 4243: win 281 Kapitulation. Am Ende bleiben Zehntausende Tote – So 283 trucks:done men:done riegel:done nan 0 [] killer: {'su_rifle': 7, 'artillery': 5, 'zis3': 4, 't34_85': 4, 'su_sniper': 2, 'su_ptrd': 2, 'su76': 2, 'su_dp28': 1, 'mine_ap': 1} {'own': 29, 'lost': 28} 
+
+ww2-axis:5 normal 4244: win 245 Kapitulation. Am Ende bleiben Zehntausende Tote – So 247 trucks:done men:done riegel:done nan 0 [] killer: {'su_rifle': 10, 't34_85': 4, 'artillery': 4, 'su_ppsh': 3, 'su76': 2, 'su_sniper': 1, 'su_dp28': 1} {'own': 30, 'lost': 25} 
+
+ww2-axis:3 easy 4242: win 720 Charkow ist wieder in deutscher Hand – für kurze Zei 722 sq:done br:done st:done hold:done men:failed nan 0 [] killer: {'su_rifle': 9, 'artillery': 9, 'su_ppsh': 3, 'zis3': 2, 'su_sniper': 2, 'su_ptrd': 1, 't34_76': 1, 'shell': 1} {'own': 22, 'lost': 28} 
+
+ww2-axis:3 easy 4243: win 720 Charkow ist wieder in deutscher Hand – für kurze Zei 722 sq:done br:done st:done hold:done men:failed nan 0 [] killer: {'su_rifle': 21, 'zis3': 3, 'su_sniper': 2, 'shell': 2, 'su_ptrd': 2, 'su_ppsh': 2, 'de_mp40': 1, 'artillery': 1, 'kv1': 1} {'own': 18, 'lost': 35} 
+
+ww2-axis:3 easy 4244: win 720 Charkow ist wieder in deutscher Hand – für kurze Zei 722 sq:done br:done st:done hold:done men:failed nan 0 [] killer: {'su_rifle': 9, 't34_76': 5, 'zis3': 3, 'su_sniper': 3, 'artillery': 3, 'shell': 3, 'su_ppsh': 1, 'mgnest': 1} {'own': 25, 'lost': 28} 
+
+ww2-axis:3 normal 4242: lose 1100 Die Straßen sind im Schlamm versunken, der Angriff 1102 sq:done br:done st:open hold:failed men:failed nan 0 [] killer: {'su_rifle': 15, 'su_sniper': 10, 'zis3': 5, 'artillery': 4, 'su_dp28': 4, 't34_76': 3, 'su_ptrd': 2, 'shell': 2} {'own': 8, 'lost': 45} 
+
+ww2-axis:3 normal 4243: win 720 Charkow ist wieder in deutscher Hand – für kurze Zei 722 sq:done br:done st:done hold:done men:failed nan 0 [] killer: {'su_rifle': 17, 'su_sniper': 8, 'artillery': 5, 'zis3': 4, 'su_ppsh': 1, 't34_76': 1, 'shell': 1, 'su_ptrd': 1, 'su_dp28': 1} {'own': 14, 'lost': 39} 
+
+ww2-axis:3 normal 4244: win 720 Charkow ist wieder in deutscher Hand – für kurze Zei 722 sq:done br:done st:done hold:done men:failed nan 0 [] killer: {'su_rifle': 13, 'su_sniper': 9, 'zis3': 6, 'su_dp28': 6, 'su_ptrd': 4, 'artillery': 3, 'su_ppsh': 1} {'own': 12, 'lost': 42} 
+
+ALL_DONE
