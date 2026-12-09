@@ -1,6 +1,7 @@
 // Kampagne „WK2 – Rote Armee“, Mission 1 – Festung Brest (Juni 1941): Zitadelle halten, dann Ausbruch aus dem Kessel.
 import { PLACE_BY_ID, placeMission } from '../../maps/places/index.js';
-import { S, E, wave, ours, foes, capture, ourCount } from './_common.js';
+import { S, E, wave, ours, foes, capture, ourCount, lv } from './_common.js';
+import { ambush, defendZone, counterattack, artilleryOnCluster } from '../../game/missionkit.js'; // V7-L4
 
 const HOLD = 420;            // Sekunden bis zum Ausbruchsbefehl
 const EXIT = [205, 128];     // Sammelpunkt jenseits des Cholmer Tors (Straße nach Osten)
@@ -16,10 +17,10 @@ export default placeMission(PLACE_BY_ID.brest, {
   briefing: [
     { s: 'Hauptmann Wolkow', t: 'Vor Sonnenaufgang Artilleriefeuer auf die ganze Anlage. Kein Befehl von oben, die Verbindung ist tot. Wir sind die Garnison der Zitadelle, und der Gegner steht schon an den Toren.' },
     { s: 'Leutnant Maslowa (Sanitätsdienst)', t: 'In den Kellern der Kasematten sind auch die Familien der Soldaten. Haltet den Ring, jede Stunde zählt für sie – und für die Verwundeten, die wir nicht wegbringen können.' },
-    { s: 'Hauptmann Wolkow', t: 'Wir halten, solange der Ring hält. Wenn der Gegner die Tore aufbricht, bleibt nur ein Weg: nach Osten über das Cholmer Tor, hinter den Muchawez, in die Wälder. Nicht alle werden es schaffen.' },
+    { s: 'Hauptmann Wolkow', t: 'Wir halten, solange der Ring hält. Wenn der Gegner die Tore aufbricht, bleibt nur ein Weg: nach Osten über das Cholmer Tor, hinter den Muchawez, in die Wälder. Nicht alle werden es schaffen. Am Tor liegt eine Pak getarnt, und sobald wir raus sind, setzen sie nach.' },
   ],
-  objectivesPreview: ['Die Zitadelle gegen die Angriffe halten', 'Ausbruch: mindestens 5 Soldaten jenseits des Cholmer Tors sammeln', 'Optional: Beide Sanitäter überleben'],
-  forces: ['14× Schützen', '3× DP-28', '2× PPSch', '2× Panzerbüchse PTRD', '2× 82-mm-Granatwerfer', '2× ZiS-3 (76 mm)', '1× BA-64', '1× Offizier', '2× Sanitäter'],
+  objectivesPreview: ['Die Zitadelle gegen die Angriffe halten', 'Ausbruch: mindestens 5 Soldaten jenseits des Cholmer Tors sammeln (getarnte Pak, Verfolger)', 'Optional: Beide Sanitäter überleben'],
+  forces: ['14× Schützen', '3× DP-28', '2× PPSch', '2× Panzerbüchse PTRD', '2× 82-mm-Granatwerfer', '2× ZiS-3 (76 mm)', '1× BA-64', '1× Munitionslkw (Vorrat im Hof)', '1× Offizier', '2× Sanitäter'],
   weather: { type: 'fog', intensity: 0.5, changes: [{ at: 240, type: 'clear', intensity: 0, fade: 90 }] },
   env: { season: 'summer', sunElev: 8, sunAzim: 70, fogDensity: 0.004 },
   time: { start: '03:50', speed: 5 },
@@ -40,11 +41,19 @@ export default placeMission(PLACE_BY_ID.brest, {
     g.spawn(S.med, 'UA', -6, -10, { tags: ['med'] }); g.spawn(S.med, 'UA', 8, -4, { tags: ['med'] });
     g.spawn(S.zis3, 'UA', -88, -34, { heading: -Math.PI / 2 }); g.spawn(S.zis3, 'UA', 4, -56, { heading: Math.PI });
     g.spawn(S.ba64, 'UA', 30, -4);
+    g.spawn(S.truck, 'UA', -14, 10, { heading: Math.PI }); // V7-L4: Munitionsvorrat der Garnison – Nachschub für Geschütze und MG
     // Gegner: Ausbruchsriegel im Osten (steht von Anfang an, greift nicht an)
     g.spawn(E.mgnest, 'RU', 196, 112, { heading: -2.2 });
     g.spawnGroup([[E.rifle, 4], [E.mg, 1]], 'RU', 182, 108, { spacing: 4, cols: 5, ai: { mode: 'guard', radius: 24 }, tags: ['exit'] });
     g.spawn(E.pak, 'RU', 222, 126, { heading: -2.4, ai: { mode: 'guard', radius: 20 }, tags: ['exit'] });
 
+    // V7-L4: getarnte Pak und MG am Cholmer Tor (lauern, bis der Ausbruch naht), Mörser auf die Hofansammlungen
+    ambush(g, { x: 214, z: 116, units: [[E.pak, 1]], range: 44, face: [150, 80], tag: 'exit' });
+    if (lv(g, 0, 1, 1)) ambush(g, { x: 168, z: 124, units: [[E.mg, 1], [E.rifle, 2]], range: 34, face: [150, 90], tag: 'exit' });
+    artilleryOnCluster(g, { interval: lv(g, 90, 60, 45), shells: 5, weapon: 'mortar', min: 5, first: 100, until: () => this.phase !== 'hold' });
+    // Verfolger: nach dem Ausbruchsbefehl setzt eine Kampfgruppe aus der Zitadelle nach (Sturmgeschütz + Infanterie)
+    counterattack(g, { trigger: () => this.phase === 'breakout', at: [150, 84], units: [[E.stug, lv(g, 0, 1, 1)], [E.rifle, lv(g, 4, 6, 8)], [E.smg, 2], [E.mg, 1]].filter((x) => x[1] > 0), from: [-30, -60], delay: lv(g, 70, 40, 25),
+      artyPrep: { shells: 4, weapon: 'mortar' }, msg: '⚠ Verfolger aus der Zitadelle – Ausbruch beschleunigen!' });
     g.addObjective('hold', 'Die Zitadelle halten, bis der Ausbruch möglich ist');
     g.addObjective('breakout', 'Ausbruch: 5 Soldaten jenseits des Cholmer Tors sammeln');
     g.addObjective('med', 'Beide Sanitäter überleben', { optional: true });

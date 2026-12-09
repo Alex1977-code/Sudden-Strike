@@ -1,6 +1,7 @@
 // Kampagne „WK2 – Rote Armee“, Mission 4 – Operation Uranus (November 1942): Durchbruch durch die Flankenstellung, Vereinigung bei Kalatsch.
 import { road, river, bridge, forest, hill, settlement, grove } from '../../maps/places/_kit.js';
-import { S, E, wave, capture, foeCount, setupMines, updateMines } from './_common.js';
+import { S, E, wave, capture, foeCount, setupMines, updateMines, lv } from './_common.js';
+import { holdHeight, ambush, blowBridgeOnRetreat, bridgeWatch, artilleryOnCluster } from '../../game/missionkit.js'; // V7-L4
 
 const BR = [150, 60];     // Donbrücke
 const LINE_X = -96;       // Flankenstellung
@@ -15,10 +16,10 @@ export default {
   briefing: [
     { s: 'Oberst Rjabow', t: 'Nach Monaten in den Ruinen von Stalingrad schlagen wir endlich von außen zu. Der Gegner hält die Flanken mit Verbänden der Verbündeten, schwach bewaffnet und weit auseinandergezogen. Wir sollen die Linie aufbrechen und das Donknie bei Kalatsch erreichen.' },
     { s: 'Hauptmann Tschernowa (Pioniere)', t: 'Vor der Linie liegen Minenfelder, aber der Nebel gibt uns Deckung. Meine Pioniere räumen Gassen – ein Panzer, der blind hineinfährt, kommt nicht wieder heraus.' },
-    { s: 'Oberst Rjabow', t: 'Hinter der Linie liegt der Don. Die Brücke bei Kalatsch muss unversehrt in unsere Hand fallen. Von Süden schiebt sich ein zweiter Stoß heran – wenn wir sie halten, schließt sich der Ring um die 6. Armee. Viele auf der anderen Seite sind Zwangsrekrutierte, die nicht mehr kämpfen wollen. Das ändert nichts daran, dass geschossen wird.' },
+    { s: 'Oberst Rjabow', t: 'Hinter der Linie liegt der Don. Die Brücke bei Kalatsch muss unversehrt in unsere Hand fallen – der Gegner hat sie zur Sprengung vorbereitet, Pioniere müssen die Zündleitung kappen oder die Brücke danach instand setzen. Auf der Höhe südlich der Straße sitzt ihre Pak. Von Süden schiebt sich ein zweiter Stoß heran – wenn wir sie halten, schließt sich der Ring um die 6. Armee. Viele auf der anderen Seite sind Zwangsrekrutierte, die nicht mehr kämpfen wollen. Das ändert nichts daran, dass geschossen wird.' },
   ],
-  objectivesPreview: ['Die Flankenstellung durchbrechen (alle Stützpunkte der Linie ausschalten)', 'Die Don-Brücke bei Kalatsch einnehmen', 'Die Brücke halten, bis sich beide Stoßkeile vereinigen', 'Optional: Brücke vor Ablauf von 14 Minuten erreichen'],
-  forces: ['6× T-34/76', '1× KW-1', '14× Schützen', '6× PPSch', '3× DP-28', '2× Panzerbüchse', '2× Pioniere', '2× BM-13', '1× Offizier', '1× Sanitäter', 'Verstärkung: 3× T-34 nach 5 Minuten', 'Fähigkeiten: Katjuscha-Salve, Artillerie, Schlachtflieger (Il-2)'],
+  objectivesPreview: ['Die Flankenstellung durchbrechen (alle Stützpunkte der Linie ausschalten)', 'Die Don-Brücke bei Kalatsch einnehmen', 'Die Brücke (intakt oder instand gesetzt) halten, bis sich beide Stoßkeile vereinigen', 'Optional: Brücke vor Ablauf von 14 Minuten erreichen'],
+  forces: ['6× T-34/76', '1× KW-1', '14× Schützen', '6× PPSch', '3× DP-28', '2× Panzerbüchse', '2× Pioniere', '2× BM-13', '1× Nachschub-Lkw', '1× Offizier', '1× Sanitäter', 'Verstärkung: 3× T-34, sobald die Linie durchbrochen ist (spätestens nach 9 Minuten)', 'Fähigkeiten: Katjuscha-Salve, Artillerie, Schlachtflieger (Il-2)'],
   map: {
     size: 520, seed: 1119, season: 'winter', terrainStyle: 'steppe', relief: 2, baseHeight: 4, scatterTrees: 10,
     features: [
@@ -53,8 +54,9 @@ export default {
     g.spawnGroup([[S.t34, 6]], 'UA', -238, 20, { spacing: 13, cols: 3, heading: Math.PI / 2, tags: ['tank'] });
     g.spawn(S.kv1, 'UA', -246, 50, { heading: Math.PI / 2, tags: ['tank'] });
     g.spawnGroup([[S.rifle, 14], [S.smg, 6], [S.dp, 3]], 'UA', -226, 74, { spacing: 3, cols: 8, heading: Math.PI / 2 });
-    g.spawnGroup([[S.at, 2], [S.eng, 2], [S.off, 1], [S.med, 1]], 'UA', -232, 96, { spacing: 3, cols: 6, heading: Math.PI / 2 });
+    g.spawnGroup([[S.at, 2], [S.eng, lv(g, 3, 2, 2)], [S.off, 1], [S.med, 1]], 'UA', -232, 96, { spacing: 3, cols: 6, heading: Math.PI / 2 });
     g.spawn(S.bm13, 'UA', -250, 100, { heading: Math.PI / 2 }); g.spawn(S.bm13, 'UA', -250, 112, { heading: Math.PI / 2 });
+    g.spawn(S.truck, 'UA', -256, 80, { heading: Math.PI / 2 }); // V7-L4: Munitionsnachschub
     // Flankenstellung (Stützpunkte entlang der Linie)
     const L = ['line'];
     for (const z of [-150, -92, -40, 6, 52, 98, 150]) g.spawn(E.mgnest, 'RU', LINE_X, z, { heading: -Math.PI / 2, tags: L });
@@ -66,6 +68,12 @@ export default {
     g.spawn(E.mgnest, 'RU', 98, 46, { heading: -Math.PI / 2 }); g.spawn(E.mgnest, 'RU', 100, 74, { heading: -Math.PI / 2 });
     g.spawn(E.pak, 'RU', 104, 60, { heading: -Math.PI / 2, ai: { mode: 'hold' }, tags: ['bridge'] });
     g.spawnGroup([[E.rifle, 8], [E.mg, 2], [E.at, 1]], 'RU', 120, 62, { spacing: 4, cols: 5, ai: { mode: 'guard', radius: 22 }, tags: ['bridge'] });
+    // V7-L4: Höhenstellung südlich der Straße (Pak + MG am Vorderhang, getarnt), Brücke zur Sprengung vorbereitet, Pak lauert in der Flanke der Linie
+    holdHeight(g, { x: 60, z: 130, r: 40, face: [110, 70], units: [[E.pak, 1], [E.mg, 1], [E.rifle, lv(g, 2, 3, 4)]], dig: true, camo: true, tag: 'bridge' });
+    if (lv(g, 0, 1, 1)) blowBridgeOnRetreat(g, { bridge: { x: BR[0], z: BR[1], r: 40 }, fuse: 26, msg: '⚠ Sprengladungen an der Donbrücke! Pioniere vor – Zündleitung kappen!' });
+    if (lv(g, 0, 1, 1)) bridgeWatch(g, { bridge: { x: BR[0], z: BR[1], r: 40 }, tag: 'bridge' });
+    ambush(g, { x: LINE_X + 34, z: -8, units: [[E.pak, 1]], range: 40, face: [LINE_X - 40, -8], tag: L[0] });
+    artilleryOnCluster(g, { interval: lv(g, 85, 60, 45), shells: 5, weapon: 'mortar', min: 4, first: 90, spotter: 'line' });
     g.spawn(E.flak37, 'RU', 208, 56, { heading: -Math.PI / 2, ai: { mode: 'guard', radius: 20 } });
     g.spawn(E.opel, 'RU', 222, 80); g.spawn(E.opel, 'RU', 232, 88);
     g.addObjective('line', 'Die Flankenstellung durchbrechen (alle Stützpunkte ausschalten)');
@@ -73,8 +81,15 @@ export default {
     g.addObjective('link', 'Die Brücke halten, bis sich die Stoßkeile vereinigen');
     g.addObjective('time', 'Die Brücke vor Ablauf von 14 Minuten erreichen', { optional: true });
     g.later(3, () => g.say('Rjabow', 'Katjuschas eröffnen den Angriff – Feuerwalze auf die Linie! Danach Panzer vor, Pioniere voraus.', 6));
-    g.later(300, () => { wave0(g); g.say('Rjabow', 'Zweite Welle trifft ein: drei T-34 und Schützen. Nachziehen!', 5); });
+    // V7-L4: Verstärkung als Belohnung für den Durchbruch (Fallback nach 9 min)
+    this.reinf = false;
+    g.later(540, () => { if (!this.reinf && !g.ended) this._reward(g); });
     g.every(75, () => { if (g.ended) return false; if (this.t > 120 && g.objState('line') === 'open') this._reserve(g); }, 120);
+  },
+  _reward(g) {
+    if (this.reinf) return;
+    this.reinf = true; wave0(g);
+    g.say('Rjabow', 'Zweite Welle trifft ein: drei T-34 und Schützen. Nachziehen!', 5);
   },
   _reserve(g) {
     if (this.reserveN >= 2) return;
@@ -89,7 +104,7 @@ export default {
     this.t += dt;
     updateMines(this, g, dt, { who: 'Tschernowa', found: 'Minenfeld! Pioniere räumen – alle anderen halten Abstand.' });
     if (g.ended) return;
-    if (g.objState('line') === 'open' && g.countTag('line') === 0) { g.setObjective('line', 'done'); g.say('Rjabow', 'Die Linie ist durchbrochen! Panzer – ohne Halt zum Don!', 5); }
+    if (g.objState('line') === 'open' && g.countTag('line') === 0) { g.setObjective('line', 'done'); g.say('Rjabow', 'Die Linie ist durchbrochen! Panzer – ohne Halt zum Don!', 5); g.later(20, () => { if (!g.ended) this._reward(g); }); }
     if (g.objState('bridge') === 'open' && capture(this, g, dt, 'br', { x: BR[0], z: BR[1], r: 30, need: 3, secs: 4, allow: 0, enemyR: 40 })) {
       g.setObjective('bridge', 'done'); this.bridgeT = this.t;
       if (this.t <= 840) g.setObjective('time', 'done'); else g.setObjective('time', 'failed');
@@ -102,7 +117,9 @@ export default {
       });
     }
     if (this.bridgeT !== null && g.objState('link') === 'open') {
-      if (this.linked && g.units.some((u) => u.alive && u.tags.has('east') && Math.hypot(u.pos.x - 200, u.pos.z - 66) < 34)) {
+      const brg = g.mapobj?.nearestBridge(BR[0], BR[1], 40);
+      if (this.linked && brg?.state === 'destroyed') { this.warnT = (this.warnT || 0) + dt; if (this.warnT > 25) { this.warnT = 0; g.say('Tschernowa', 'Die Brücke ist gesprengt – Pioniere: Brücke wählen und instand setzen, sonst kommt der Südkeil nicht herüber!', 5); } }
+      if (this.linked && brg?.state !== 'destroyed' && g.units.some((u) => u.alive && u.tags.has('east') && Math.hypot(u.pos.x - 200, u.pos.z - 66) < 34)) {
         g.setObjective('link', 'done');
         g.win('Bei Kalatsch schließt sich der Ring um die 6. Armee. Hunderttausende Soldaten auf beiden Seiten sind nun im Kessel oder davor – und der Winter kommt erst. Es ist der Wendepunkt, aber kein Grund zum Jubel: Das Sterben geht weiter.');
       }
