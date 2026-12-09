@@ -11,6 +11,7 @@ const LIGHTS = [[-150, -170], [-150, -70], [-150, 40], [-150, 150]];
 
 export default placeMission(PLACE_BY_ID.seelow, {
   structures: false, markers: false, defender: 'RU',
+  map: { ...PLACE_BY_ID.seelow.map, scatterTrees: 24 }, // V7-R2: weniger Streubäume (Handy-Budget Fernansicht ≤ 350 Draw Calls)
   id: 'sw7', era: 'ww2', difficulty: 3,
   title: 'Seelower Höhen',
   place: 'Oderbruch · Seelower Höhen (angelehnt an die Seelower Höhen)',
@@ -39,8 +40,8 @@ export default placeMission(PLACE_BY_ID.seelow, {
     // Eigene Kräfte (Ostufer der Alten Oder)
     g.spawnGroup([[S.t85, 13], [S.is2, 3], [S.su100, 2]], 'UA', 268, -90, { spacing: 12, cols: 5, heading: Math.PI / 2, tags: ['tank'] });
     g.spawnGroup([[S.rifle, 14], [S.smg, 8], [S.dp, 4], [S.at, 3], [S.eng, lv(g, 6, 4, 4)], [S.off, 1], [S.med, 2]], 'UA', 262, -10, { spacing: 3, cols: 10, heading: Math.PI / 2 });
-    g.spawn(S.bm13, 'UA', 282, 20, { heading: Math.PI / 2 }); g.spawn(S.bm13, 'UA', 282, 34, { heading: Math.PI / 2 });
-    g.spawn(S.truck, 'UA', 278, -30, { heading: Math.PI / 2 }); // V7-L4: Munition (Nachschub nur über die Notbrücke)
+    g.spawn(S.bm13, 'UA', 282, 56, { heading: Math.PI / 2 }); g.spawn(S.bm13, 'UA', 282, 70, { heading: Math.PI / 2 });
+    g.spawn(S.truck, 'UA', 284, 84, { heading: Math.PI / 2 }); // V7-L4: Munition (Nachschub nur über die Notbrücke)
     // V7-L4: Straßenbrücke über die Alte Oder ist gesprengt (Ponton/Notbrücke nötig); die Bahnbrücke weiter südlich wird bei Annäherung gesprengt
     bridgeDestroyed(g, { x: 165, z: -29, r: 25 });
     if (lv(g, 0, 1, 1)) blowBridgeOnRetreat(g, { bridge: { x: 175, z: 48, r: 25 }, fuse: 22, msg: '⚠ Der Gegner legt Sprengladungen an die Bahnbrücke – Pioniere!' });

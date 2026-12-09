@@ -72,13 +72,16 @@ export default placeMission(PLACE_BY_ID.prochorowka, {
       g.markerTo?.('UA', 230, 90, 0x5db8ff, 8, 14); g.say('Orlow', 'Frische Panzer aus der Reserve – am Ostrand sammeln!', 5);
     });
     else reinforceOnObjective(g, { trigger: { objective: 'wave' }, units: [[S.t34, 4], [S.rifle, 6], [S.at, 1]], at: [236, 92], to: [150, 60], heading: -3 * Math.PI / 4, speaker: 'Orlow', msg: 'Frische Panzer aus der Reserve – am Ostrand sammeln!' });
-    w(330, () => { wave(g, 'RU', [[E.tiger, lv(g, 1, 1, 2)], [E.panther, lv(g, 1, 2, 2)], [E.rifle, 5], [E.mg, 1]], -240, 250, [[-100, 150], [-10, 80], [50, 36]], { tags: ['w'], aggro: 60, spacing: 12 }); g.alert('Dritter Stoß: schwere Panzer!', 4); this.spawned = true; });
+    w(330, () => { wave(g, 'RU', [[E.tiger, lv(g, 1, 1, 2)], [E.panther, lv(g, 1, 2, 2)], [E.rifle, 5], [E.mg, 1]], -240, 250, [[-100, 150], [-10, 80], [50, 36]], { tags: ['w'], aggro: 60, spacing: 12 }); g.alert('Dritter Stoß: schwere Panzer!', 4); this.spawned = true; this.spawnT = this.t; });
   },
 
   update(g, dt) {
     this.t += dt;
     if (g.ended) return;
-    if (g.objState('wave') === 'open' && this.spawned && g.countTag('w') === 0) { g.setObjective('wave', 'done'); g.say('Orlow', 'Der Stoß ist gebrochen. Brennende Wracks auf dem ganzen Feld. Jetzt vor – Sowchos und Höhe!', 6); }
+    // V7-R2: Stoß gilt auch als gebrochen, wenn nur versprengte Reste (<= 3, alle > 120 m von der Pak-Front) übrig sind und der dritte Stoß >= 150 s zurückliegt
+    const wRest = this.spawned ? g.units.filter((u) => u.alive && !u.abandoned && u.tags?.has('w')) : [1];
+    const wBroken = this.spawned && (wRest.length === 0 || (this.t - this.spawnT > 150 && wRest.length <= 3 && wRest.every((u) => Math.hypot(u.pos.x - HILL[0], u.pos.z - HILL[1]) > 120)));
+    if (g.objState('wave') === 'open' && wBroken) { g.setObjective('wave', 'done'); g.say('Orlow', 'Der Stoß ist gebrochen. Brennende Wracks auf dem ganzen Feld. Jetzt vor – Sowchos und Höhe!', 6); }
     if (g.objState('sov') === 'open' && capture(this, g, dt, 'sov', { x: SOV[0], z: SOV[1], r: 38, need: 3, secs: 4, allow: 0, enemyR: 46 })) g.setObjective('sov', 'done');
     // V7-L4: Höhe 252,2 ist Schlüsselhöhe – nach der Besetzung folgt der Gegenstoß (Feuerschlag, Panzer, Grenadiere); halten, bis er gebrochen ist
     if (g.objState('hill') === 'open' && g.objState('wave') === 'done') {

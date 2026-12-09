@@ -58,7 +58,8 @@ export default placeMission(PLACE_BY_ID.berlin, {
     artilleryOnCluster(g, { interval: lv(g, 90, 60, 45), shells: 5, weapon: 'mortar', min: 4, first: 100 });
     g.spawn(E.flak88, 'RU', 0, 30, { heading: -Math.PI / 2, ai: { mode: 'hold' } });
     g.spawn(E.mgnest, 'RU', -10, -12, { heading: -Math.PI / 2 }); g.spawn(E.mgnest, 'RU', -10, 12, { heading: -Math.PI / 2 });
-    g.spawnGroup([[E.rifle, 8], [E.mg, 2], [E.at, 3], [E.smg, 2]], 'RU', RT[0] - 14, RT[1], { spacing: 5, cols: 8, ai: { mode: 'guard', radius: 36 }, tags: ['rt'] });
+    // V7-R2: Besatzung bezieht das Gebäude (vorher standen Schützen im Gebäudegrundriss – unsichtbar und unerreichbar, der Sieg blieb offen)
+    defendZone(g, { x: RT[0] - 4, z: RT[1] - 22, r: 22, units: [[E.rifle, 8], [E.mg, 2], [E.at, 3], [E.smg, 2]], garrison: 0.7, tag: 'rt' });
     g.spawnGroup([[E.rifle, 6], [E.mg, 1]], 'RU', RT[0] + 30, RT[1] - 8, { spacing: 4, cols: 4, ai: { mode: 'guard', radius: 28 }, tags: ['rt'] });
 
     g.addObjective('bridge', 'Die Moltkebrücke instand setzen, überqueren und das Ostufer sichern');
@@ -85,7 +86,8 @@ export default placeMission(PLACE_BY_ID.berlin, {
       if (!this.relief) { this.relief = true; g.spawnGroup([[S.t85, 3], [S.smg, 6], [S.rifle, 4]], 'UA', -212, -196, { spacing: 10, cols: 5, heading: Math.PI / 4, tags: ['tank'] }); g.markerTo?.('UA', -212, -196, 0x5db8ff, 8, 14); }
     }
     if (g.objState('min') === 'open' && g.countTag('min') === 0) g.setObjective('min', 'done');
-    if (g.objState('reichstag') === 'open' && g.objState('bridge') === 'done' && g.countTag('rt') === 0 && capture(this, g, dt, 'rt', { x: RT[0], z: RT[1], r: 44, need: 3, secs: 4, allow: 0, enemyR: 54 })) {
+    if (g.objState('reichstag') === 'open' && g.objState('bridge') === 'done' && g.countTag('rt') <= lv(g, 1, 0, 0) && // V7-R2: Leicht – ein im Gebäude eingeschlossener, nicht erreichbarer Einzelschütze blockiert den Sieg nicht
+       capture(this, g, dt, 'rt', { x: RT[0], z: RT[1], r: 44, need: 3, secs: 4, allow: lv(g, 1, 0, 0), enemyR: 54 })) {
       g.setObjective('reichstag', 'done');
       if (g.objState('tanks') === 'open') g.setObjective('tanks', 'done');
       g.win('Das Reichstagsgebäude ist in unserer Hand. Es ist still geworden zwischen den Ruinen. Wenige Tage später schweigen die Waffen in Europa. Wer hier überlebt hat – Soldaten wie Zivilisten – trägt das Erlebte ein Leben lang. Das NS-Regime ist zerschlagen; die Toten bleiben.');
