@@ -1,0 +1,41 @@
+lose 254 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 256 loss 76% (29/38) nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 27} []
+    recon
+    15 ww2_artillery
+    45 st0 inf18 eng6 tk6 fx106 mines0/6 vis3 break:open:0/4) – 16:15 flak:open: ausschalten sappers:open:er verlieren
+    54 Etappe 1
+    K 74 rifle@44,22 <- de_rifle@19,32
+    K 83 medic@24,37 <- de_rifle@13,46
+    87 Etappe 2
+    90 st2 inf16 eng6 tk6 fx13 mines0/6 vis1 break:open:0/4) – 15:30 flak:open: ausschalten sappers:open:er verlieren
+    102 Etappe 3
+    K 106 bren@-12,-13 <- pak40@-41,-3
+    K 107 rifle@-13,-14 <- de_mg42@-40,-8
+    K 110 rifle@-15,-2 <- pak40@-41,-3
+    K 114 officer@-28,-8 <- pak40@-41,-3
+    K 119 rifle@-19,0 <- pak40@-41,-3
+    K 127 piat@-17,-3 <- shell@-16,-4
+    K 128 bren@-21,7 <- artillery@-22,7
+    135 st3 inf9 eng6 tk6 fx-12 mines0/6 vis1 break:open:0/4) – 14:45 flak:open: ausschalten sappers:open:er verlieren
+    K 144 rifle@-12,7 <- artillery@-10,10
+    K 144 rifle@-13,8 <- artillery@-10,10
+    K 144 rifle@-11,-1 <- artillery@-12,5
+    K 144 rifle@-13,4 <- artillery@-12,5
+    K 144 rifle@-12,5 <- artillery@-12,5
+    K 179 crew@-7,35 <- pz4@-24,53
+    K 181 crew@-12,41 <- pz4@-24,52
+    K 183 ww2_carrier@1,20 <- pz4@-25,53
+    183 st3 inf4 eng6 tk6 fx-13 mines0/6 vis3 break:open:0/4) – 13:58 flak:open: ausschalten sappers:open:er verlieren
+    K 187 rifle@-15,-10 <- de_rifle@-35,-23
+    K 187 rifle@-16,-7 <- de_rifle@-35,-23
+    K 188 rifle@-16,-10 <- de_rifle@-35,-23
+    K 189 piat@-13,-11 <- de_rifle@-38,-20
+    K 200 crew@-22,15 <- de_rifle@-34,-7
+    201 ww2_artillery
+    K 202 crew@-17,30 <- de_mg42@-5,56
+    K 210 ww2_sherman@-11,24 <- pz4@-15,58
+    K 214 crew@-18,33 <- de_mg42@10,43
+    228 st3 inf0 eng6 tk4 fx-21 mines0/6 vis2 break:open:0/4) – 13:13 flak:open: ausschalten sappers:open:er verlieren
+    K 229 engineer@31,19 <- de_mg42@31,31
+    K 254 ww2_sherman@-17,17 <- pz4@15,42
+    WK {}
+    KILLERS {"de_rifle":7,"pak40":4,"de_mg42":4,"shell":1,"artillery":6,"pz4":5} APmines left 5 known 5

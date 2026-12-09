@@ -1,0 +1,6 @@
+PASS W2_raeumpionier_meidet_bekannte_nachbarfelder {"clear":{"befehl":true,"ausgeloestA":0,"minAbstandA":6.1,"pionierLebt":true,"Bgeraeumt":true},"pick":{"befehl":true,"ausgeloestA":0,"minAbstandA":6.1,"pionierLebt":true,"Bgeraeumt":true},"move":{"befehl":true,"ausgeloestA":0,"minAbstandA":6.3,"pionierLebt":true,"Bgeraeumt":false}}
+PASS W2b_angrenzendes_zielfeld_wird_geraeumt {"Bgeraeumt":true,"zeit":12.75,"ausgeloestA":0,"pionierLebt":true}
+PASS W3_neuplanung_gebuendelt {"felder":60,"einheitenMitWeg":40,"schritt_ms_median":0.7,"aufdecken":{"ms":16.9,"finds":8,"maxJeEinheit":1},"max_ms":16.9,"maxFindsJeSchritt":8,"maxJeEinheitJeSchritt":1,"findsGesamt10Schritte":40,"kreuzenVorher":40,"kreuzenNachher":0,"findsJeSchritt":"8/8/8/8/8/0/0/0/0/0","msJeSchritt":"16.9/7.9/10.3/9.1/12.9/3.6/1.7/0.5/1/0.3"}
+RESULT {"W2_raeumpionier_meidet_bekannte_nachbarfelder":true,"W2b_angrenzendes_zielfeld_wird_geraeumt":true,"W3_neuplanung_gebuendelt":true}
+ERRORS 0
+WARNINGS 0

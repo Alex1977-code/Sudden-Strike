@@ -1,0 +1,15 @@
+spotA {"x":-20.236396745354938,"z":-93.8428912958493,"dh":2.7,"forest":1}
+PASS A_bunker_zerstoert_durchfahrt {"gesperrteZellen":74,"wegVorher_maxSeite":22.8,"wegNachher_maxSeite":0,"fahrt":{"lat":1,"minD":1000000000,"end":[0.1,-2.4]}}
+PASS A2_raster_wie_vorher {"abweichendeZellen":0}
+PASS A3_haus_und_nachbar_bleiben {"houseKept":true,"nestKept":true,"zusaetzlichGesperrt":3,"abweichend":0}
+spotB {"x":-20.236396745354938,"z":-93.8428912958493,"dh":2.7,"forest":1}
+PASS B_pioniergasse_befahren {"wegVorher_maxSeite":40.8,"geraeumt":true,"raeumzeit":34,"wegNachher_maxSeite":0,"fahrt":{"lat":1,"minD":1000000000,"end":[0.1,-2.4]},"ausgeloest":0}
+spotC {"x":-20.236396745354938,"z":-93.8428912958493,"dh":2.6,"forest":1}
+PASS C_unentdeckt_durchfahren_dann_meiden {"wegVorher_abstand":0,"fahrt1":{"lat":null,"minD":3.1,"end":[1.1,-27.9]},"ausgeloest1":1,"bekannt":true,"minenRest":7,"wegNachher_abstand":8.2,"fahrt2":{"lat":null,"minD":8.3,"end":[0.6,-2.3]},"ausgeloest2":0,"infWeg_abstand":4.3}
+spotD {"x":-20.236396745354938,"z":-93.8428912958493,"dh":2.6,"forest":1}
+PASS D_gegner_ki_meidet_eigene_minen {"kiWeg_abstand":8.3,"kiFahrt_minAbstand":7.8,"kiInf_minAbstand":5,"angekommen":true,"gegnerWeg_abstand_unbekannt":0}
+PASS D2_geraeumt_frei {"weg_abstand":0,"restZellen":0}
+SUMMARY 7/7
+RESULT {"A_bunker_zerstoert_durchfahrt":true,"A2_raster_wie_vorher":true,"A3_haus_und_nachbar_bleiben":true,"B_pioniergasse_befahren":true,"C_unentdeckt_durchfahren_dann_meiden":true,"D_gegner_ki_meidet_eigene_minen":true,"D2_geraeumt_frei":true}
+ERRORS 0
+WARNINGS 0

@@ -254,9 +254,21 @@ export class Unit {
   computePath(x, z) {
     if (this.type.air) { this.path = [[x, z]]; return; }
     const mode = this.type.naval ? 'water' : 'ground';
-    // V7-P1: bekannte Minenfelder des eigenen Teams meiden (Pioniere mit Räumauftrag gehen hinein)
-    const team = this.job?.type === 'clear' ? null : this.side;
-    this.path = this.game.pathfinder.find(this.pos.x, this.pos.z, x, z, mode, this.type.crush ? 'heavy' : this.type.vehicle, this.radius, team); // V3-M2: 'heavy' = walzt Hecken
+    this._repath = false; // K2 (W3): vorgemerkte Neuplanung erledigt
+    const pf = this.game.pathfinder, veh = this.type.crush ? 'heavy' : this.type.vehicle; // V3-M2: 'heavy' = walzt Hecken
+    // V7-P1: bekannte Minenfelder des eigenen Teams meiden. K2 (W2): Pioniere mit Räumauftrag ebenso, nur ihr Zielfeld ist ausgenommen
+    // (vorher planten sie ganz ohne Minenraster und liefen durch bekannte Nachbarfelder).
+    const job = this.job;
+    if (job?.type === 'clear' && mode === 'ground') {
+      const t = this.game.unitById(job.target), reach = t ? Math.max(2.5, t.radius * 0.55) : 0; // Arbeitsabstand (logistics.updateJob 'clear')
+      const ov = t?.type.build?.mines ? this.game.mineNav?.without(this.side, t, reach + 1) : null;
+      const p = pf.find(this.pos.x, this.pos.z, x, z, mode, veh, this.radius, this.side, ov);
+      const e = p?.[p.length - 1];
+      // Ziel nur durch bekannte Felder erreichbar (dicht verlegte Gürtel): wie bisher geradewegs ohne Minenraster
+      this.path = e && Math.hypot(e[0] - x, e[1] - z) <= reach ? p : pf.find(this.pos.x, this.pos.z, x, z, mode, veh, this.radius, null);
+      return;
+    }
+    this.path = pf.find(this.pos.x, this.pos.z, x, z, mode, veh, this.radius, this.side);
   }
 
   // ---------------- Kampf ----------------

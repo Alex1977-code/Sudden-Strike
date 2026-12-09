@@ -90,8 +90,10 @@ export default {
     g.later(2, () => g.say('Cole', 'Sapper vor! Sobald die Minen sichtbar werden, stellt uns direkt davor – wir räumen eine Gasse.', 6));
     g.later(14, () => g.say('Hale', 'Artillerie auf die Pak-Stellungen legen und Nebel vor die Gasse, dann erst die Panzer nachziehen.', 6));
     // Gegenangriff der Achse aus dem Westen (Panzer + Infanterie)
+    // V7-K2: Seit K1 halten Schützen größeren Abstand zu bekannten Schützenminen; die Gasse zwischen den Gürteln wird enger und
+    //   langsamer. Der erste Gegenstoß bringt deshalb unterhalb von Schwer nur einen Pz IV (Schwer/Veteran: zwei, wie bisher).
     g.later(150, () => {
-      g.spawnGroup([['ww2_pz4', 2], ['ww2_de_rifle', 5]], 'RU', -175, 0, { spacing: 7, cols: 4, ai: { mode: 'attackMove', points: [[-60, 4], [10, 4]], aggressive: true, after: 'guard' } });
+      g.spawnGroup([['ww2_pz4', byDiff(g, { easy: 1, normal: 1, hard: 2 })], ['ww2_de_rifle', 5]], 'RU', -175, 0, { spacing: 7, cols: 4, ai: { mode: 'attackMove', points: [[-60, 4], [10, 4]], aggressive: true, after: 'guard' } });
       g.alert('⚠ Panzer-Gegenangriff von Westen!', 3); g.say('Hale', 'Deutsche Panzer rücken zum Gegenstoß vor. Sherman nach vorn!', 4);
     });
     g.later(420, () => {

@@ -82,6 +82,7 @@ import { setFortTerrain, setFortWeather } from './fortworks.js'; // V5-T7b
 // K1: Typangabe für Splash-Verursacher ohne Einheit (Verlustprotokolle zeigten „?“): Artillerie/Mörser (kind 'artillery' oder
 // Missions-Granaten KIT_SHELLS ohne kind) als „Artillerie“, sonst Waffenart/-name. Je Waffe einmal erzeugt, nie verändert.
 const BLAST_T = new WeakMap(), BOOM_T = { key: 'blast', name: 'Explosion', source: true };
+const REPATH_STEP = 8; // K2 (W3): höchstens so viele vorgemerkte Neuplanungen je Simulationsschritt (Rest im nächsten)
 function blastSrcType(w) {
   if (!w) return BOOM_T;
   let t = BLAST_T.get(w);
@@ -209,6 +210,7 @@ export class Game {
     fowUniforms.uFowEnabled.value = this.fow.enabled ? 1 : 0;
     this.pathfinder = new GamePathfinder(this.terrain);
     this.mineNav = new MineNav(this); // V7-P1: Minenfelder je Team in der Wegfindung
+    this.repathQ = []; // K2 (W3): vorgemerkte Neuplanungen (markRepath → flushRepaths)
     this.world = new THREE.Group();
     this.world.add(this.terrain.buildMesh());
     setFortTerrain(this.terrain); // V5-T7b: Erdanschüttung der Betonwerke in Geländefarbe auslaufen lassen (nur Optik)
@@ -492,23 +494,47 @@ export class Game {
   }
   // Neues Hindernis (Wrack): Einheiten, deren Weg hindurchführt, planen neu
   // team (V7-P1): nur Einheiten dieses Teams (Minenfeld wurde diesem Team bekannt)
-  onObstacleAdded(x, z, r, vehOnly = false, team = null) {
+  onObstacleAdded(x, z, r, vehOnly = false, team = null) { this.markRepath([x, z, r], vehOnly, team); }
+  // K2 (W3): Einheiten, deren Weg einen der Kreise C = [x, z, r, x, z, r, …] schneidet, nur vormerken (höchstens einmal).
+  //   Vorher plante jede betroffene Einheit sofort und je Hindernis neu: 60 auf einmal bekannte Minenfelder → 770 Wegsuchen in einem
+  //   Schritt. flushRepaths (Ende von stepSim) plant die Vorgemerkten in fester Reihenfolge, höchstens REPATH_STEP je Schritt.
+  markRepath(C, vehOnly = false, team = null) {
+    if (this.net?.isClient) return; // Online-Client: keine Simulation (stepClient), Wege kommen vom Host
+    const Q = this.repathQ || (this.repathQ = []);
     for (const u of this.units) {
-      if (!u.alive || u.type.air || u.type.naval || u.type.structure || !u.path || !u.path.length) continue;
+      if (u._repath || !u.alive || u.type.air || u.type.naval || u.type.structure || !u.path || !u.path.length) continue;
       if (vehOnly && !u.type.vehicle) continue; // Panzersperren sperren nur Fahrzeuge
       if (team && u.side !== team) continue;
       let hit = false, px = u.pos.x, pz = u.pos.z;
       for (const [wx, wz] of u.path) {
-        // Abstand Hindernis zur Wegstrecke
         const dx = wx - px, dz = wz - pz, l2 = dx * dx + dz * dz || 1;
-        const t = Math.max(0, Math.min(1, ((x - px) * dx + (z - pz) * dz) / l2));
-        if (Math.hypot(px + dx * t - x, pz + dz * t - z) < r + u.radius) { hit = true; break; }
+        for (let q = 0; q < C.length; q += 3) {
+          // Abstand Hindernis zur Wegstrecke
+          const x = C[q], z = C[q + 1];
+          const t = Math.max(0, Math.min(1, ((x - px) * dx + (z - pz) * dz) / l2));
+          if (Math.hypot(px + dx * t - x, pz + dz * t - z) < C[q + 2] + u.radius) { hit = true; break; }
+        }
+        if (hit) break;
         px = wx; pz = wz;
       }
       if (!hit) continue;
-      const end = u.path[u.path.length - 1];
-      u.path = this.pathfinder.find(u.pos.x, u.pos.z, end[0], end[1], 'ground', u.type.vehicle, undefined, u.side);
+      u._repath = true; Q.push(u);
     }
+  }
+  flushRepaths() {
+    const Q = this.repathQ;
+    if (!Q?.length) return;
+    let n = 0, i = 0;
+    for (; i < Q.length && n < REPATH_STEP; i++) {
+      const u = Q[i];
+      if (!u._repath) continue; // inzwischen selbst neu geplant (computePath)
+      u._repath = false;
+      if (!u.alive || !u.path || !u.path.length) continue;
+      const end = u.path[u.path.length - 1];
+      u.computePath(end[0], end[1]); // wie jede andere Planung: Fahrzeugbreite, schwere Fahrzeuge, Räumauftrag
+      n++;
+    }
+    Q.splice(0, i);
   }
   nearHouse(x, z) {
     const k = this.terrain.cellIndex(x, z);
@@ -1040,6 +1066,7 @@ export class Game {
     if (this.trackedMissile?.dead) this.trackedMissile = null;
     this.updateVision(dt);
     this.mineNav?.sync(); // V7-P1: neu bekannte/geräumte Minenfelder in die Wegfindung je Team übernehmen
+    this.flushRepaths(); // K2 (W3): vorgemerkte Neuplanungen (Minenfelder, Wracks, Sperren) gebündelt
     this.fow.upload(dt); // nur die Textur des lokalen Teams
     // Countdown
     if (this.countdown) {

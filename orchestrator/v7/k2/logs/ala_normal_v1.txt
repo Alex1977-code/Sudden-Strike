@@ -1,0 +1,9 @@
+== ww2-allies:1 pb_alamein_r3.cjs normal seed 4242
+lose 1020 Die Zeit ist abgelaufen. Der Durchbruch ist nicht gelungen. t 1022 loss 84% (36/43) nan 0 break:failed flak:open sappers:failed {'tanks': 4, 'lost': 35} []
+    KILLERS {"de_rifle":6,"de_mg42":10,"artillery":2,"pak40":5,"shell":5,"pz4":6,"stug3":1} APmines left 7 known 7
+== ww2-allies:1 pb_alamein_r3.cjs normal seed 4243
+lose 190 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 192 loss 61% (23/38) nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 21} []
+    KILLERS {"artillery":5,"de_rifle":2,"de_mg42":3,"pak40":7,"shell":2,"de_panzer":1,"pz4":1} APmines left 7 known 7
+== ww2-allies:1 pb_alamein_r3.cjs normal seed 4244
+lose 386 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 388 loss 64% (25/39) nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 23} []
+    KILLERS {"artillery":14,"de_rifle":1,"pak40":3,"pz4":4,"shell":1} APmines left 5 known 5

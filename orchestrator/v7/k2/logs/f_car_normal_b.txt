@@ -1,0 +1,3 @@
+== ww2-allies:4 pb_carentan_k2.cjs normal seed 4242
+win 862 Carentan ist gehalten. Die Brückenköpfe Utah und Omaha sind nun verbunden. t 864 loss 83% (52/63) nan 0 town:done hold:done stugs:open station:failed {'inf': 3, 'lost': 52} []
+    KILLERS {"mine_ap":1,"pak40":1,"shell":1,"de_sniper":1,"mgnest":1,"de_mg42":4,"de_fj":7,"de_rifle":12,"de_mp40":1,"artillery":15,"stug3":8}

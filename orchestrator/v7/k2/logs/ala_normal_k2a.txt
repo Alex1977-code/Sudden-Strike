@@ -1,0 +1,9 @@
+== ww2-allies:1 pb_alamein_k2.cjs normal seed 4242
+lose 236 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 239 loss 89% (32/36) nan 0 break:failed flak:open sappers:failed {'tanks': 3, 'lost': 31} []
+    KILLERS {"de_rifle":4,"de_mg42":4,"artillery":13,"shell":2,"pz4":4,"pak40":1,"de_panzer":2,"de_crew":1} APmines left 8 known 8
+== ww2-allies:1 pb_alamein_k2.cjs normal seed 4243
+lose 237 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 239 loss 66% (29/44) nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 25} []
+    KILLERS {"artillery":11,"de_rifle":4,"de_mg42":6,"pak40":3,"pz4":1} APmines left 7 known 7
+== ww2-allies:1 pb_alamein_k2.cjs normal seed 4244
+lose 267 Zu viele Panzer sind in den Minen und im Pak-Feuer geblieben – der Durchbruch ist gescheitert. t 269 loss 75% (27/36) nan 0 break:failed flak:open sappers:open {'tanks': 3, 'lost': 26} []
+    KILLERS {"artillery":6,"de_rifle":4,"pak40":3,"de_mg42":2,"pz4":8,"shell":2,"de_panzer":1} APmines left 6 known 6
