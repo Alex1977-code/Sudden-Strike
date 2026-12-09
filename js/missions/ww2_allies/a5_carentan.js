@@ -47,7 +47,7 @@ const mission = placeMission(PLACE, {
     // V7-L3 (Normal nachgeschärft): Hecken-Stellungen, Hinterhalt-Pak, Minen auf den Feldwegen, Scharfschütze, Mörser, Reserve mit frühem Gegenstoß
     // R2-L3: Leicht ohne die Schützen-Hinterhalte in den Hecken (nur die Pak lauert) – Einsteiger sollen die Stadt erreichen können
     ambush(g, { x: 14, z: 40, units: byDiff(g, { easy: [['ww2_pak40', 1]], normal: [['ww2_pak40', 1], ['ww2_de_mg42', 1]], hard: [['ww2_pak40', 1], ['ww2_de_mg42', 1]] }), range: 52, face: [-20, -10], tag: 'hedge' });
-    if (g.diff?.id !== 'easy') ambush(g, { x: 46, z: -34, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 40, face: [10, -20], tag: 'hedge' });
+    if (g.diff?.id !== 'easy' && g.diff?.id !== 'normal') ambush(g, { x: 46, z: -34, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 40, face: [10, -20], tag: 'hedge' }); // E2a: Normal ohne den zweiten Hecken-Hinterhalt
     minefield(g, { x: -2, z: -4, w: 30, h: 26, density: byDiff(g, { easy: 0.12, normal: 0.55, hard: 0.8 }), kind: 'mixed' });
     minefield(g, { x: 30, z: 66, w: 34, h: 16, density: byDiff(g, { easy: 0, normal: 0.45, hard: 0.7 }), kind: 'ap' });
     wire(g, [[22, -14], [34, -2], [40, 20]]);
@@ -56,7 +56,7 @@ const mission = placeMission(PLACE, {
     artilleryOnCluster(g, { interval: byDiff(g, { easy: 100, normal: 56, hard: 44 }), shells: byDiff(g, { easy: 3, normal: 5, hard: 6 }), weapon: 'mortar', min: 4, first: 60 });
     reserve(g, { x: -30, z: 200, units: [['ww2_stug3', 1], ['ww2_de_rifle', 5], ['ww2_de_mg42', 1]], tag: 'resv' });
     if (g.diff?.id !== 'easy') counterattack(g, { trigger: () => this.captured.size >= 1 && this.tCap === null, at: [70, 30], units: 'tag:resv', delay: byDiff(g, { easy: 90, normal: 55, hard: 40 }), artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Gegenstoß der Reserve auf den Marktplatz – die Stadt ist noch nicht unser!' });
-    if (E) g.later(35, () => { // R2-L3: Leicht – zwei Shermans und eine Schützengruppe stoßen früh über den Damm nach
+    if (E || g.diff?.id === 'normal') g.later(E ? 35 : 90, () => { // R2-L3: Leicht – zwei Shermans und eine Schützengruppe stoßen früh über den Damm nach (E2a: Normal ebenso, nach 90 s)
       g.spawnGroup([['ww2_sherman', 2], [us.rifle, 6], [us.at, 1]], 'UA', -70, -52, { spacing: 7, cols: 3, heading: -2.2, ai: { mode: 'attackMove', points: [[10, -10]], after: 'hold' } });
       g.say('Doyle', 'Zwei Shermans und eine Schützengruppe stoßen über den Damm nach – Panzer vor, Infanterie dahinter!', 5);
     });

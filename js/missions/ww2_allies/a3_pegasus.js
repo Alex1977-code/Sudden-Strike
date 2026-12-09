@@ -59,7 +59,7 @@ const mission = placeMission(PLACE, {
       first = Math.min(first, t); if (gl.i === 1) second = t;
     }
     // V7-L3: Nicht alles schläft – verdeckte MG-Nester/Scharfschütze am Ostufer, Draht und Schützenminen auf den Zufahrten, Reserve mit Gegenstoß
-    if (g.diff?.id !== 'easy') ambush(g, { x: 168, z: 22, units: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]], range: 38, face: [141, 0], tag: 'flank' }); // R2-L3: Leicht ohne verdeckte Ost-Gruppe
+    if (g.diff?.id !== 'easy') ambush(g, { x: 168, z: 22, units: byDiff(g, { normal: [['ww2_de_mg42', 1]], hard: [['ww2_de_mg42', 1], ['ww2_de_rifle', 2]] }), range: 38, face: [141, 0], tag: 'flank' }); // R2-L3: Leicht ohne verdeckte Ost-Gruppe; E2a: Normal nur das MG
     if (byDiff(g, { easy: 0, normal: 1, hard: 1 })) {
       ambush(g, { x: -62, z: 30, units: [['ww2_de_sniper', 1]], range: 60, face: [-40, 0], tag: 'flank' });
       ambush(g, { x: -110, z: -8, units: [['ww2_pak40', 1]], range: 60, face: [-60, 2], tag: 'flank' });

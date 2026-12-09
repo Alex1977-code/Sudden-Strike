@@ -51,7 +51,8 @@ registerModel('ww2_adler_prisoner', (side, type, ctx) => {
 registerUnitTypes({
   ww2_adler_radar: { era: 'ww2', name: 'Funkmessgerät (Radar)', icon: '📡', cls: 'struct', model: 'ww2_adler_radar', armor: 'struct', sight: 0, weapons: [], noAutoTarget: true, hp: 160, radius: 3.2, desc: 'Ortungsgerät der Festung: Ohne Radar bleibt der Alarm klein.' },
   ww2_adler_stand: { era: 'ww2', name: 'Raketenprüfstand', icon: '🚀', cls: 'struct', model: 'ww2_adler_stand', armor: 'struct', sight: 0, weapons: [], noAutoTarget: true, hp: 700, radius: 9, desc: 'Prüfstand für Flüssigkeitsraketen – mit Sprengladung zu zerstören.' },
-  ww2_adler_prisoner: { ...UNIT_TYPES.ww2_uk_rifle, name: 'Befreite Häftlinge', icon: '🕊️', model: 'ww2_adler_prisoner', weapons: [], hp: 45, speed: 3.4, sight: 22, desc: 'Zwangsarbeiter aus dem Lager – unbewaffnet, geschwächt. Bringt sie in Sicherheit.' },
+  // E2a: noAutoTarget – die Häftlinge sind keine Ziele (vorher beschossen die Lagerwachen sie ab Normal aus ihrer Deckung, das löste nach ~30 s den Alarm aus)
+  ww2_adler_prisoner: { ...UNIT_TYPES.ww2_uk_rifle, name: 'Befreite Häftlinge', icon: '🕊️', model: 'ww2_adler_prisoner', weapons: [], noAutoTarget: true, hp: 45, speed: 3.4, sight: 22, desc: 'Zwangsarbeiter aus dem Lager – unbewaffnet, geschwächt. Bringt sie in Sicherheit.' },
 });
 
 const START = { x: -214, z: 176 };                  // Absetzpunkt = Ausgang
@@ -113,6 +114,7 @@ const mission = {
     { x: CAMP.x, z: CAMP.z, r: 18, label: 'Häftlingslager', color: '#7ee0a0' },
   ],
   abilities: [{ id: 'smoke', charges: 3 }],
+  mai: { mortar: false }, // E2a: kein Bataillonsmörser der Missions-KI (ab Normal) – er belegte die zusammenstehenden Häftlinge im Lager mit Feuer
 
   setup(g) {
     this.t0 = g.time; this.alarm = false; this.engaged = 0; this.docsT = 0; this.docs = false; this.chargeT = 0; this.charge = null; this.standDone = false;

@@ -56,7 +56,8 @@ export default {
     g.spawnGroup([['ww2_sherman', 4], ['ww2_churchill', 2]], 'UA', 192, 4, { spacing: 12, cols: 2, heading: Math.PI / 2, tags: ['tank'] });
     g.spawnGroup([['ww2_carrier', 2]], 'UA', 176, 24, { spacing: 8, cols: 2, heading: Math.PI / 2 });
     // Minengürtel: Reihe aus Panzerminen-Feldern (je 3 Minen), lückenlos
-    for (const bx of [BELT1, BELT2]) for (let z = Z0; z <= Z1; z += 8) fort(g, 'ww2_mines_at', 'RU', bx, z, { mines: 3, tags: ['mine'] });
+    this.belt = []; // E2a: Gürtelfelder merken – geräumte Felder geben die Gasse auch für die Wegfindung frei (siehe update)
+    for (const bx of [BELT1, BELT2]) for (let z = Z0; z <= Z1; z += 8) this.belt.push(fort(g, 'ww2_mines_at', 'RU', bx, z, { mines: 3, tags: ['mine'] }));
     // Achsen-Verteidigung zwischen und hinter den Gürteln
     g.spawn('ww2_pak40', 'RU', 30, -40, { heading: -Math.PI / 2, ai: { mode: 'hold' } });
     g.spawn('ww2_pak40', 'RU', 28, 30, { heading: -Math.PI / 2, ai: { mode: 'hold' } });
@@ -107,6 +108,14 @@ export default {
   update(g, dt) {
     if (g.ended) return;
     clearByEngineers(g, dt);
+    // E2a: Ein Minenfeld-Bauwerk sperrt beim Spawn sein Wegfindungsraster und gibt es beim Räumen nicht wieder frei – die geräumte
+    // Gasse blieb für die Wegfindung zu, Panzer fuhren um das Südende der Gürtel herum. Geräumte Felder hier freigeben, Nachbarn neu sperren.
+    for (const m of this.belt) {
+      if (m.alive || m._navFree) continue;
+      m._navFree = true; const r = Math.max(2, m.radius * 0.8);
+      g.terrain.blockCircle(m.pos.x, m.pos.z, r + 1.5, 0);
+      for (const o of this.belt) if (o.alive && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) < 2 * r + 6) g.terrain.blockCircle(o.pos.x, o.pos.z, r);
+    }
     const left = LIMIT - (g.time - this.t0);
     // Durchbruch zählen: Panzer, die die Linie im Westen überquert haben (zählt auch, wenn sie danach fallen)
     for (const u of g.units) if (u.alive && u.side === 'UA' && u.tags.has('tank') && u.pos.x < LINE_X) this.through.add(u.id);
