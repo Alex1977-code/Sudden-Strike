@@ -53,7 +53,7 @@ export default {
   abilities: [{ id: 'ww2_nebelwerfer', charges: 1 }, { id: 'ww2_artillery', charges: 2 }, { id: 'smoke', charges: 3 }],
 
   setup(g) {
-    this.t0 = g.time; this.br = {}; this.phase = 'attack'; this.strikes = 0; this.nextStrike = 0; this.fwd = new Set(); this.exitM = this.markers[1];
+    this.t0 = g.time; this.br = {}; this.phase = 'attack'; this.strikes = 0; this.nextStrike = 0; this.fwd = new Set(); this.exitM = this.markers[1]; this.exitM.hidden = true; // V7-F1-Fund: beim Neustart wieder verdecken
     const tanks = g.spawnGroup([['ww2_panther', 3], ['ww2_stug3', 2]], 'UA', 220, 4, { spacing: 12, cols: 3, heading: -Math.PI / 2, tags: ['tank'] });
     for (const u of tanks) if (u.maxFuel) u.fuel = START_FUEL;
     for (const u of g.spawnGroup([['ww2_sdkfz251', 2]], 'UA', 226, 34, { spacing: 10, cols: 2, heading: -Math.PI / 2, tags: ['htr'] })) if (u.maxFuel) u.fuel = START_FUEL;

@@ -35,6 +35,7 @@ export default {
   noDefaultDefeat: true,
 
   setup(g) {
+    this._t = 0; // V7-F1-Fund: Zeit beim Neustart zurücksetzen
     this.lost = 0; this.inTunnel = 0; this.cleared = new Set();
     this.bridge = brokenBridge(g, BRIDGE_AT[0], BRIDGE_AT[1], { r: 45, wait: 75, speaker: 'Pioniere', msg: 'Notbrücke steht – die Kolonne kann den Bach queren!' });
     const trucks = [0, 1, 2, 3].map((i) => g.spawn('af_sa_ural', 'UA', -42 + (i % 2) * 6, 250 + i * 11, { heading: Math.PI, tags: ['convoy'] }));

@@ -52,6 +52,7 @@ export default {
   abilities: ['af_bw_drone', { id: 'af_bw_cas', charges: 1 }, { id: 'smoke', charges: 2 }],
 
   setup(g) {
+    this._t = 0; // V7-F1-Fund: Zeit beim Neustart zurücksetzen
     this.st = {}; this.cleared = new Set(); this.done = false; this.t2 = null; this.trig = {};
     // Kolonne (Lkw) und Begleitschutz
     const trucks = [0, 1, 2].map((i) => g.spawn('af_bw_truck', 'UA', 20, 200 + i * 10, { heading: Math.PI, tags: ['convoy'] }));

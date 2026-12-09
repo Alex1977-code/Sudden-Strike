@@ -46,6 +46,7 @@ export default {
   noDefaultDefeat: true,
 
   setup(g) {
+    this._t = 0; // V7-F1-Fund: Zeit beim Neustart zurücksetzen
     this.st = {}; this.phase = 'load'; this.load = 0; this.rearLost = 0; this.out = new Set(); this.tW = 0;
     const trucks = [0, 1, 2, 3].map((i) => g.spawn('af_bw_truck', 'UA', -30 + i * 20, -96, { heading: Math.PI, tags: ['convoy'] }));
     this.trucks = trucks;

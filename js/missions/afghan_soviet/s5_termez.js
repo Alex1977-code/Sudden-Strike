@@ -46,6 +46,7 @@ export default {
   noDefaultDefeat: true,
 
   setup(g) {
+    this._t = 0; // V7-F1-Fund: Zeit beim Neustart zurücksetzen
     this.st = {}; this.lost = 0; this.phase = 'drive';
     const col = [['af_sa_uaz', 0], ['af_sa_ural', 1], ['af_sa_ural', 1], ['af_sa_t62', 0], ['af_sa_ural', 1], ['af_sa_ural', 1]];
     this.col = col.map(([k, tr], i) => g.spawn(k, 'UA', -8 + (i % 2) * 5, 190 + i * 8, { heading: Math.PI, tags: tr ? ['column', 'truck'] : ['column'] }));

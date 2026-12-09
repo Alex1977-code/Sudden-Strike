@@ -250,6 +250,7 @@ export function drawMapSketch(canvas, map, opts = {}) {
   }
   const fs = Math.max(9, Math.round(W / 22));
   for (const mk of opts.markers || []) {
+    if (mk.hidden) continue; // V7-F1-Fund: verdeckte Ziele nicht im Briefing verraten
     const [x, y] = P(mk.x, mk.z);
     ctx.strokeStyle = mk.color || '#ff6b6b'; ctx.lineWidth = 2; ctx.setLineDash([3, 2]);
     ctx.beginPath(); ctx.arc(x, y, Math.max(5, (mk.r || 10) * sc), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);

@@ -36,6 +36,7 @@ export default {
   noDefaultDefeat: true,
 
   setup(g) {
+    this._t = 0; // V7-F1-Fund: Zeit beim Neustart zurücksetzen
     this.st = {}; this.held = new Set(); this.phase = 'land'; this.out = 0; this.tCol = 0;
     // Stellungen der Gegenseite auf den Höhen
     // V7-L2: Leicht – schwächere Besatzungen (ohne schweres MG) auf den Höhen
