@@ -7,7 +7,7 @@
 import { canDo } from '../canDo.js';
 import { KIND } from './classify.js';
 import { rangeOf, isAtThreat } from './sense.js';
-import { d2, dist, clamp, GOLD, skey } from './util.js';
+import { d2, dist, clamp, GOLD, skey, overlap } from './util.js';
 
 const STRIKE_RX = /arty|artiller|himars|tornado|storm|airstrike|_cas|su25|mig|hind|grad|katyusha|nebelwerfer|mortar|fpv|lancet|bomb|stuka|jabo/;
 const RECON_RX = /scan|drone|recon|flare|aufkl/;
@@ -26,7 +26,30 @@ export class Tactics {
   }
   moveTo(u, key, x, z, attackMove = true, near = 4) {
     if (d2(u.pos.x, u.pos.z, x, z) < near * near) { const st = this.C.unit(u); if (st.key !== key) { st.key = key; st.t = this.g.time; } return false; }
+    const v = this.via(u, x, z);
+    if (v) return this.order(u, key + '~' + v[2], { t: 'move', x: v[0], z: v[1], attackMove: attackMove && u.weapons.length > 0 }, 4);
     return this.order(u, key, { t: 'move', x, z, attackMove: attackMove && u.weapons.length > 0 });
+  }
+  // erkannte (markierte) Minenfelder umgehen: liegt eines auf der Geraden zum Ziel, erst seitlich daran vorbei
+  via(u, x, z) {
+    const ms = this.mineMarks;
+    if (!ms || !ms.length || this.C.unit(u).role === 'eng') return null;
+    const px = u.pos.x, pz = u.pos.z, dx = x - px, dz = z - pz, L = Math.hypot(dx, dz);
+    if (L < 6) return null;
+    for (const m of ms) {
+      const R = m.r + 7;
+      const tt = clamp(((m.x - px) * dx + (m.z - pz) * dz) / (L * L), 0, 1);
+      const cx = px + dx * tt, cz = pz + dz * tt;
+      const off = Math.hypot(m.x - cx, m.z - cz);
+      if (off >= R || d2(x, z, m.x, m.z) < R * R && d2(px, pz, m.x, m.z) < R * R) continue;
+      // seitlicher Wegpunkt auf der Seite, auf der die Gerade ohnehin vorbeiführt
+      let nx = cx - m.x, nz = cz - m.z; const nl = Math.hypot(nx, nz);
+      if (nl < 0.5) { nx = -dz / L; nz = dx / L; } else { nx /= nl; nz /= nl; }
+      const wx = m.x + nx * (R + 8), wz = m.z + nz * (R + 8);
+      if (d2(px, pz, wx, wz) < 36) continue;
+      return [wx, wz, Math.round(m.x) + ':' + Math.round(m.z)];
+    }
+    return null;
   }
   halt(u, key) {
     const st = this.C.unit(u);
@@ -43,7 +66,31 @@ export class Tactics {
   nearestVis(W, x, z, r, f) {
     let best = null, bd = r * r;
     for (const e of W.vis) { if (e.type.air || (f && !f(e))) continue; const d = d2(e.pos.x, e.pos.z, x, z); if (d < bd) { bd = d; best = e; } }
+    if (best || f) return best;
+    // kein beweglicher Gegner in der Nähe: erkundete Anlagen (Bunker, MG-Nester, Zielobjekte)
+    bd = Math.min(r, 60) ** 2;
+    for (const e of W.visStruct) { const d = d2(e.pos.x, e.pos.z, x, z); if (d < bd) { bd = d; best = e; } }
     return best;
+  }
+  // Munition leer: zum Versorgungs-Lkw gehen und auffüllen
+  resupply(W) {
+    const C = this.C;
+    const trucks = W.support.filter((u) => u.supply && u.supply.ammo > 0);
+    if (!trucks.length) return;
+    for (const u of W.fighters.concat(W.arty)) {
+      const ai = u.ammoInfo?.();
+      if (!ai || !(ai.max > 0)) continue;
+      const us = C.unit(u), f = ai.cur / ai.max;
+      if (!us.rs && f < 0.1) us.rs = true; else if (us.rs && f > 0.6) us.rs = false;
+      if (!us.rs) continue;
+      let tr = null, bd = 160 * 160;
+      for (const q of trucks) { const d = d2(q.pos.x, q.pos.z, u.pos.x, u.pos.z); if (d < bd) { bd = d; tr = q; } }
+      if (!tr) { us.rs = false; continue; }
+      this.busy.add(u.id);
+      const rad = (tr.type.supply?.radius || 15) * 0.6;
+      const a = u.id * GOLD;
+      if (bd > rad * rad) this.moveTo(u, 'rs' + tr.id, tr.pos.x + Math.sin(a) * rad * 0.6, tr.pos.z + Math.cos(a) * rad * 0.6, false, 3);
+    }
   }
   slotAt(s, u, k = 0.5) {
     const a = u.id * GOLD, rr = Math.min(s.r * k, 14) * (0.35 + ((u.id * 7) % 10) / 15);
@@ -63,7 +110,9 @@ export class Tactics {
   execute(W, plan) {
     const C = this.C, a = plan.active;
     this.busy = new Set();
+    this.mineMarks = W.markers.filter((m) => /minen|sprengfalle|ied/i.test(m.label || '') && !(this.mines.get(skey(m))?.t > 14));
     this.transports(W, plan);
+    this.resupply(W);
     this.engineers(W, plan);
     // Besatzungen der Halteorte
     const groups = new Map();
@@ -72,14 +121,20 @@ export class Tactics {
     // Stoßgruppe
     let T = null;
     if (a && plan.strike.length) {
-      if (a.mode === 'attack') { T = a.spot; this.advance(W, plan.strike, T, a); }
-      else if (a.mode === 'comb') { T = a.spot; this.comb(W, plan.strike, T); }
-      else if (a.mode === 'move') { T = a.spot; this.march(W, plan.strike, T); }
+      if (a.parts) {
+        T = a.spot;
+        for (const p of a.parts) {
+          if (p.mode === 'comb') this.comb(W, p.units, p.spot);
+          else if (p.mode === 'move') this.march(W, p.units, p.spot);
+          else this.advance(W, p.units, p.spot, a);
+        }
+      }
       else if (a.mode === 'escort') { T = this.escortPoint(W, plan, a); this.advance(W, plan.strike, T, a); }
       else if (a.mode === 'search') { T = this.searchPoint(W, plan); if (T) this.advance(W, plan.strike, T, a); }
     }
     plan.T = T;
     this.artillery(W, plan, T);
+    this.interceptors(W);
     this.followers(W, plan, T);
     this.airNaval(W, plan, T);
     this.abilities(W, plan, T);
@@ -100,7 +155,7 @@ export class Tactics {
     for (const u of inf) {
       const r = rangeOf(u);
       const e = this.nearestVis(W, u.pos.x, u.pos.z, Math.max(50, r + 12));
-      if (e) { if (r >= 38) this.attack(u, e); else this.moveTo(u, 'e' + e.id, e.pos.x, e.pos.z, true, 3); continue; }
+      if (e) { if (r >= 38 || e.type.structure) this.attack(u, e); else this.moveTo(u, 'e' + e.id, e.pos.x, e.pos.z, true, 3); continue; }
       const p = proj(u), dT = dist(u.pos.x, u.pos.z, T.x, T.z);
       if (inf.length >= 4 && p > med + 30 && dT > T.r + 12 && L > 40) { this.halt(u, 'w' + tk); continue; }   // Spitze wartet auf den Trupp
       const [x, z] = this.slotAt(T, u);
@@ -131,7 +186,7 @@ export class Tactics {
       if (this.busy.has(u.id)) continue;
       const e = this.nearestVis(W, u.pos.x, u.pos.z, Math.max(50, rangeOf(u) + 10));
       if (e) { if (!u.type.infantry) this.attack(u, e); else this.moveTo(u, 'e' + e.id, e.pos.x, e.pos.z, true, 3); continue; }
-      const a = (u.id + ph * 3) * GOLD, rr = T.r * (0.3 + ((u.id + ph) % 4) * 0.2);
+      const a = (u.id + ph * 3) * GOLD, rr = T.r * (0.3 + ((u.id + ph) % 4) * 0.2) * (1 + 0.35 * (this.C.plan?.active?.grow || 0));
       this.moveTo(u, 'c' + skey(T) + ':' + ph, T.x + Math.sin(a) * rr, T.z + Math.cos(a) * rr, true, 3);
     }
   }
@@ -151,7 +206,15 @@ export class Tactics {
     if (dst) for (const v of conv) { const d = d2(v.pos.x, v.pos.z, dst.x, dst.z); if (d < bd) { bd = d; lead = v; } }
     let dx, dz;
     if (dst) { dx = dst.x - lead.pos.x; dz = dst.z - lead.pos.z; } else { dx = Math.sin(lead.heading); dz = Math.cos(lead.heading); }
-    const L = Math.hypot(dx, dz) || 1, s = Math.min(45, L);
+    const L = Math.hypot(dx, dz) || 1;
+    // steht die Kolonne, liegt vorn etwas im Weg: Sicherungsraum schrittweise weiter voraus schieben
+    const e = this.esc || (this.esc = { x: lead.pos.x, z: lead.pos.z, t: this.g.time, look: 45 });
+    if (d2(e.x, e.z, lead.pos.x, lead.pos.z) > 36) { e.x = lead.pos.x; e.z = lead.pos.z; e.t = this.g.time; e.look = Math.max(45, e.look - 30); }
+    else if (this.g.time - e.t > 16) {
+      const c = plan.c, ahead = (c[0] - lead.pos.x) * dx / L + (c[1] - lead.pos.z) * dz / L;
+      if (ahead > e.look - 25) e.look += 20;          // Stoßgruppe ist am Sicherungsraum angekommen → weiter voraus
+    }
+    const s = Math.min(e.look, L);
     return { x: lead.pos.x + dx / L * s, z: lead.pos.z + dz / L * s, r: 16, label: 'Kolonne' };
   }
   // kein Ort bekannt: nächsten sichtbaren Gegner angehen, sonst das Gelände abstreifen
@@ -159,6 +222,8 @@ export class Tactics {
     const C = this.C, c = plan.c;
     const e = this.nearestVis(W, c[0], c[1], 9999);
     if (e) return { x: e.pos.x, z: e.pos.z, r: 14, label: 'Gegner' };
+    const via = plan.active?.via;
+    if (via && d2(via.x, via.z, c[0], c[1]) > (via.r + 12) ** 2) return via;
     const h = W.half * 0.62;
     if (!this.pat) {
       this.pat = [];
@@ -166,7 +231,13 @@ export class Tactics {
       this.pat.sort((p, q) => d2(q.x, q.z, C.home[0], C.home[1]) - d2(p.x, p.z, C.home[0], C.home[1]));   // fern vom Start zuerst (dort steht der Gegner)
     }
     for (const p of this.pat) if (!p.seen && d2(p.x, p.z, c[0], c[1]) < 35 * 35) p.seen = true;
-    return this.pat.find((p) => !p.seen) || null;
+    let cur = this.pat.find((p) => !p.seen);
+    if (!cur) { for (const p of this.pat) p.seen = false; cur = this.pat[0]; }      // Runde beendet: von vorn
+    // kein Vorankommen (Fluss, Sperre): Punkt auslassen
+    const sp = this.patS || (this.patS = { x: c[0], z: c[1], t: this.g.time, p: cur });
+    if (sp.p !== cur || d2(sp.x, sp.z, c[0], c[1]) > 144) { sp.x = c[0]; sp.z = c[1]; sp.t = this.g.time; sp.p = cur; }
+    else if (this.g.time - sp.t > 40) { cur.seen = true; sp.t = this.g.time; }
+    return cur;
   }
 
   // ================================================================== Halten
@@ -216,12 +287,29 @@ export class Tactics {
       const fr = free();
       if (bb && fr.length) { this.brT = g.time; if (C.cmd({ t: 'buildbridge', ids: fr.map((u) => u.id), target: bb.id })) for (const u of fr) { this.busy.add(u.id); C.unit(u).key = 'bridge'; } }
     }
-    // Pionieraufgabe am aktiven Ort (Sperre räumen, Ladung entschärfen, Sprengen): in die Mitte gehen und dort arbeiten
+    // Pionieraufgabe am aktiven Ort (Sperre räumen, Ladung entschärfen, Sprengen): hingehen und dort arbeiten.
+    // Erkannte Sperren/Sprengfallen einzeln angehen (stehen bleiben, bis sie geräumt sind), sonst Stationen im Ort abgehen.
     if (a && a.spot && (a.task.kind === KIND.ENG || a.task.flags.eng) && (a.mode === 'attack' || a.mode === 'comb')) {
-      const s = a.spot;
-      const hot = W.anyVisNear(s.x, s.z, Math.min(24, s.r + 8));
-      const near = dist(c[0], c[1], s.x, s.z) < s.r + 45;
-      if (!hot && near) for (const u of free().slice(0, 3)) { this.busy.add(u.id); this.moveTo(u, 'eng' + skey(s), s.x + (u.id % 3 - 1) * 1.5, s.z + ((u.id >> 2) % 3 - 1) * 1.5, false, 2); }
+      const s = a.spot, st = C.spot(s);
+      const hot = W.anyVisNear(s.x, s.z, Math.min(22, s.r + 6));
+      const near = dist(c[0], c[1], s.x, s.z) < s.r + 50;
+      if (!hot && near) {
+        const obst = W.obst.filter((o) => d2(o.pos.x, o.pos.z, s.x, s.z) < (s.r + 14) ** 2).sort((p, q) => d2(p.pos.x, p.pos.z, s.x, s.z) - d2(q.pos.x, q.pos.z, s.x, s.z) || p.id - q.id);
+        const ph = Math.floor((st.engT || 0) / 10);
+        const fr = free().sort((p, q) => d2(p.pos.x, p.pos.z, s.x, s.z) - d2(q.pos.x, q.pos.z, s.x, s.z) || p.id - q.id).slice(0, 4);
+        fr.forEach((u, i) => {
+          this.busy.add(u.id);
+          if (obst.length) {
+            const o = obst[i % obst.length], dd = dist(u.pos.x, u.pos.z, o.pos.x, o.pos.z);
+            if (dd > 5.5) { const k = (dd - 4) / dd; this.moveTo(u, 'ob' + o.id, u.pos.x + (o.pos.x - u.pos.x) * k, u.pos.z + (o.pos.z - u.pos.z) * k, false, 1.5); }
+            else if (u.order) this.halt(u, 'obw' + o.id);
+            return;
+          }
+          const k = (ph + i) % 5, rr = Math.min(7, s.r * 0.45);
+          const ox = k === 1 ? rr : k === 3 ? -rr : 0, oz = k === 2 ? rr : k === 4 ? -rr : 0;
+          this.moveTo(u, 'eng' + skey(s) + ':' + k, s.x + ox, s.z + oz, false, 1.5);
+        });
+      }
     }
     // erkannte Minenfelder am Weg räumen
     for (const m of W.markers) {
@@ -244,8 +332,12 @@ export class Tactics {
     for (const v of W.carriers) {
       const us = C.unit(v);
       if (us.role === 'air' || us.role === 'naval') {
-        const s = a?.spot || plan.holdSpots[0];
-        if (s && (us.ulKey !== skey(s) || (!v.order && t - (us.ulT || -99) > 12))) { us.ulKey = skey(s); us.ulT = t; C.cmd({ t: 'unload', ids: [v.id], x: s.x, z: s.z }); }
+        const s = a?.spot || plan.holdSpots[0] || plan.T;
+        if (s && (us.ulKey !== skey(s) || (!v.order && t - (us.ulT || -99) > 12))) {
+          let x = s.x, z = s.z;
+          if (us.role === 'naval') [x, z] = this.beach(v, s);
+          us.ulKey = skey(s); us.ulT = t; C.cmd({ t: 'unload', ids: [v.id], x, z });
+        }
         this.busy.add(v.id);
         continue;
       }
@@ -254,6 +346,19 @@ export class Tactics {
         || (a.mode !== 'move' && W.anyVisNear(v.pos.x, v.pos.z, 60)) || v.hp < v.maxHp * 0.5 || (a.mode === 'search');
       if (close && t - (us.ulT || -99) > 10) { us.ulT = t; C.cmd({ t: 'unload', ids: [v.id] }); }
     }
+  }
+
+  // Anlandepunkt eines Boots: letzter Wasserpunkt auf der Geraden zum Ziel (dort absitzen)
+  beach(v, s) {
+    const T = this.g.terrain;
+    const dx = s.x - v.pos.x, dz = s.z - v.pos.z, L = Math.hypot(dx, dz) || 1;
+    let x = v.pos.x, z = v.pos.z;
+    for (let d = 3; d <= L; d += 3) {
+      const qx = v.pos.x + dx / L * d, qz = v.pos.z + dz / L * d;
+      if (!T.isWater(qx, qz)) break;
+      x = qx; z = qz;
+    }
+    return [x, z];
   }
 
   // ================================================================== eigene Steilfeuerwaffen
@@ -304,12 +409,25 @@ export class Tactics {
     }
     for (const u of W.support) {
       if (this.busy.has(u.id)) continue;
-      const march = a && a.mode === 'move' && T;
+      // Marsch (Rückzug) – oder der Zielort eines Durchbruchs/Transports ist freigekämpft: Tross zieht nach
+      const arrive = a && a.spot && T === a.spot && (a.task.kind === KIND.REACH || a.task.kind === KIND.ESCORT) && dist(c[0], c[1], T.x, T.z) < T.r + 25 && !W.anyVisNear(T.x, T.z, T.r + 30);
+      const march = a && T && ((a.mode === 'move' && !a.breakout) || arrive);   // beim Ausbruch bleibt der Tross hinter den Kämpfern
       if (march) { const [x, z] = this.slotAt(T, u, 0.7); this.moveTo(u, 'm' + skey(T), x, z, false, 5); continue; }
       const role = C.unit(u).role;
       const back = role === 'medic' ? 6 : 22;
       const x = anchor[0] - ax * back + ((u.id % 5) - 2) * 3, z = anchor[1] - az * back + (((u.id >> 2) % 5) - 2) * 3;
       if (dist(u.pos.x, u.pos.z, x, z) > 16) this.moveTo(u, 'f' + Math.round(x / 12) + ':' + Math.round(z / 12), x, z, false, 5);
+    }
+  }
+
+  // Knappe Abfangflugkörper gegen Hyperschallziele aufsparen: „Feuer halten“ lässt solche Starter nur noch auf die
+  // Bedrohung schießen, die sonst niemand abfangen kann (Waffe mit threatsOnly)
+  interceptors(W) {
+    for (const u of W.statics) {
+      const us = this.C.unit(u);
+      if (us.icpt) continue;
+      us.icpt = true;
+      if (u.weapons.some((w) => w.def.threatsOnly && (w.def.intercept?.hypersonic || 0) >= 0.5) && !u.holdFire) this.C.cmd({ t: 'hold', ids: [u.id], value: true });
     }
   }
 
@@ -348,6 +466,14 @@ export class Tactics {
     for (const a of pl.abilities) {
       if (!g.abilityAvailable(a)) continue;
       const id = a.id, nm = (id + ' ' + (a.def.name || '')).toLowerCase();
+      // im Zieltext genannte Fähigkeit („MEDEVAC anfordern“): am Ort dieses Ziels einsetzen, sobald eigene Truppen dort stehen
+      const named = plan.tasks.find((q) => q.spots.length && overlap(q.text, (a.def.name || '') + ' ' + id.replace(/_/g, ' ')) >= 1);
+      if (named && !STRIKE_RX.test(nm)) {
+        const s = named.spots[0];
+        if (W.units.filter((u) => d2(u.pos.x, u.pos.z, s.x, s.z) < (s.r + 10) ** 2).length >= 2 && !W.anyVisNear(s.x, s.z, s.r + 15)
+          && C.cmd({ t: 'ability', ability: id, x: s.x, z: s.z })) { C.stats.abil++; return; }
+        continue;
+      }
       if (/smoke|nebel(?!werfer)|medevac|\bew\b|eloka|seadrone|seedrohn/.test(nm)) continue;
       if (DROP_RX.test(nm)) {
         // Verstärkung absetzen: hinter der eigenen Truppe am Ziel bzw. am Halteort

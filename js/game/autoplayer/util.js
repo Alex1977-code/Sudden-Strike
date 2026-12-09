@@ -14,9 +14,10 @@ export function norm(s) {
 const STOP = new Set(('der die das den dem des ein eine einen einem einer und oder mit von vom zum zur zu im in am an auf aus bei bis vor nach uber unter durch gegen ohne fur '
   + 'nicht kein keine mindestens hochstens mehr als alle beide beiden dann bevor sobald ist sind wird werden darf nie ganz noch sich '
   + 'halten nehmen einnehmen besetzen sichern ausschalten zerstoren bringen erreichen raumen schutzen stellung gegner gegnerischen feind feindliche feindlichen '
+  + 'den des ein vor bei von bis zum zur mit und aus auf '
   + 'eigene sudlich nordlich ostlich westlich norden suden osten westen nord sud ost west optional mann soldaten').split(' '));
 export function tokens(s) {
-  return norm(s).split(' ').filter((w) => (w.length >= 4 || /^\d+$/.test(w)) && !STOP.has(w));
+  return norm(s).split(' ').filter((w) => (w.length >= 3 || /^\d+$/.test(w)) && !STOP.has(w));
 }
 // Ähnlichkeit zweier Texte: gemeinsame Wortstämme (Teilwort ab 4 Zeichen, Zahlen exakt); 0 = nichts gemeinsam
 export function overlap(a, b) {
@@ -25,6 +26,7 @@ export function overlap(a, b) {
   for (const x of ta) for (const y of tb) {
     if (x === y) { s += /^\d+$/.test(x) ? 1.5 : 2; continue; }
     if (/^\d+$/.test(x) || /^\d+$/.test(y)) continue;
+    if (x.length < 4 || y.length < 4) { if (x.length === 3 && y.endsWith(x) || y.length === 3 && x.endsWith(y)) s += 1; continue; }
     const sx = x.slice(0, Math.max(4, x.length - 2)), sy = y.slice(0, Math.max(4, y.length - 2));
     if (y.includes(sx) || x.includes(sy)) s += 1;
   }

@@ -36,16 +36,19 @@ export function roleOf(u) {
 export function sense(g, C) {
   const me = C.me, side = C.side;
   const W = { t: g.time, half: g.terrain.half, units: [], fighters: [], inf: [], armor: [], arty: [], eng: [], support: [], statics: [], air: [], naval: [], carriers: [],
-    passive: [], vis: [], visStruct: [], markers: [], bridges: [] };
+    passive: [], vis: [], visStruct: [], obst: [], wards: [], assets: [], markers: [], bridges: [], engCarried: 0 };
   const fow = g.fowFor(side);
   for (const u of g.units) {
     if (!u.alive) continue;
     if (u.side === side) {
+      if (u.type.structure || !(u.speed > 0)) { if (u.name && !u.type.build) W.assets.push(u); }
       if (u.owner !== me || u.type.structure || u.abandoned || u.type.kamikaze) continue;
-      if (u.carrier) continue;                                   // aufgesessen
+      if (u.carrier) { if (u.type.engineer) W.engCarried++; continue; }   // aufgesessen
       const st = C.unit(u);
-      if (st.passive === undefined) st.passive = !!(u.ai || u.train || u.type.rail || C.passiveTags.some((t) => u.tags.has(t)));
-      if (st.passive) { W.passive.push(u); continue; }
+      if (st.tagged === undefined) st.tagged = !!(u.train || u.type.rail || C.passiveTags.some((t) => u.tags.has(t)));
+      // von der Mission geführt (Kolonne) oder mit eigener Missions-KI (Verstärkung, die selbst anmarschiert/sichert)
+      if (st.tagged || u.ai) { W.passive.push(u); continue; }
+      if (st.ward) { W.units.push(u); W.wards.push(u); W.support.push(u); if (u.cargo?.length) W.carriers.push(u); continue; }   // Schützling einer Begleitaufgabe
       W.units.push(u);
       if (u.cargo?.length) W.carriers.push(u);
       const r = st.role;
@@ -60,6 +63,8 @@ export function sense(g, C) {
       }
     } else if (u.side !== 'N') {
       if (u.type.structure) {
+        const b = u.type.build;
+        if (u.seenBy?.[side] && (b?.mines > 0 || b?.blocksInfantry || u.tags.has('sperre'))) { W.obst.push(u); continue; }
         if (u.weapons.length && !u.type.build?.hidden && fow.isExplored(u.pos.x, u.pos.z)) W.visStruct.push(u);
         else if (u.tags.size && !u.type.build?.hidden && !u.type.noAutoTarget && fow.isExplored(u.pos.x, u.pos.z)) W.visStruct.push(u);
         continue;

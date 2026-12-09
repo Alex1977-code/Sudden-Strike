@@ -11,6 +11,7 @@
 //       opts   wird an createCommander durchgereicht (z. B. { "period": 2 })
 //   Umgebung: ROOT=<Verzeichnis> spielt einen anderen Stand (Standard: diese Arbeitskopie). Kein lokaler HTTP-Server:
 //   die Dateien liefert route.cjs per Playwright-Routing (wie orchestrator/v6/a/route_shim.cjs).
+// Die Kernarmee ist abgeschaltet (Einstellung coreArmy: false), damit jeder Lauf unabhängig von vorherigen Siegen ist.
 // Ausgabe je Lauf „RUN {json}“, am Ende „SUM“. Felder: res win|lose|open · t · own/lost/lossPct · kills · obj erledigt/Pflicht ·
 //   objs (id:zustand) · err/nan · hash (Zustandsprüfsumme für den Determinismus-Vergleich) · cmds · apMs (ms Kommandeur je Spielsekunde)
 const fs = require('fs');
@@ -34,7 +35,7 @@ async function getPage(b) {
   const errs = [];
   p.on('pageerror', (e) => errs.push('PE ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-  await p.addInitScript(() => { try { localStorage.setItem('steppensturm.settings.v2', JSON.stringify({ quality: 'low', upscale: 'native', bloom: false, shadows: false })); } catch (x) { /* egal */ } });
+  await p.addInitScript(() => { try { localStorage.setItem('steppensturm.settings.v2', JSON.stringify({ quality: 'low', upscale: 'native', bloom: false, shadows: false, coreArmy: false })); } catch (x) { /* egal */ } });
   await p.goto('http://localhost:8765/?unlock=all');
   await p.waitForFunction(() => !!window.__startMission && window.__game, null, { timeout: 1800000 });
   POOL = { ctx, p, errs, n: 1 };
