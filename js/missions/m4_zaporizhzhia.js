@@ -89,7 +89,7 @@ export default {
     if (rank(g) > 0) reserve(g, { x: 6, z: -118, units: byDiff(g, { easy: [['bmp', 1], ['e_rifle', 3]], normal: [['bmp', 1], ['t72', 1], ['e_rifle', 4]], hard: [['bmp', 2], ['t72', 1], ['e_rifle', 5], ['e_rpg', 1]] }), tag: 'reserve', radius: 24 });
     if (rank(g) > 0) counterattack(g, { trigger: { objective: 'village' }, at: [VILLAGE[0], VILLAGE[1]], units: 'reserve', delay: 30, max: 10, radius: 120, artyPrep: { shells: 5, weapon: 'mortar' }, msg: '⚠ Gegenstoß aus der Reserve auf Nowa Dolyna!' });
     // Belohnung: Batterie zerstört → Schützentrupp mit Javelin als Nachschub
-    reinforceOnObjective(g, { trigger: { objective: 'arty' }, units: [['rifle', 4], ['javelin', 1]], at: [0, 140], to: [0, 96], msg: 'Die Batterie schweigt – ein Schützentrupp mit Javelin stößt zur Spitze.' });
+    reinforceOnObjective(g, { trigger: { objective: 'arty' }, units: [['rifle', 4], ['javelin', 1]], at: [0, 124], to: [0, 96], msg: 'Die Batterie schweigt – ein Schützentrupp mit Javelin stößt zur Spitze.' });
     this.holdStarted = false; this.st = {};
     g.addObjective('arty', 'Artilleriebatterie hinter dem Dorf zerstören');
     g.addObjective('depot', 'Munitionsdepot im Nordwesten zerstören');
@@ -140,7 +140,8 @@ export default {
     if (g.objState('depot') === 'open' && g.countTag('depot') === 0) { g.setObjective('depot', 'done'); g.say('Koval', 'Das Depot fliegt in die Luft! Das wird ihnen wochenlang fehlen.', 4); }
     // Dorf einnehmen
     if (g.objState('village') === 'open') {
-      const enemies = g.unitsInArea(VILLAGE[0], VILLAGE[1], 36, 'RU').filter((u) => !u.type.air);
+      // V7-R2: Draht und verdeckte Minen (Gegnerseite, liegen am Dorfrand im Radius) blockierten die Einnahme dauerhaft – nur kämpfende Einheiten/Bunker zählen
+      const enemies = g.unitsInArea(VILLAGE[0], VILLAGE[1], 36, 'RU').filter((u) => !u.type.air && !/mine|wire/.test(u.type.key));
       const ours = g.unitsInArea(VILLAGE[0], VILLAGE[1], 32, 'UA').filter((u) => !u.type.air);
       if (enemies.length === 0 && ours.length >= 2) {
         this.capT += dt;

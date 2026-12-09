@@ -12,7 +12,7 @@ export default {
   date: 'Mai 2023',
   briefing: [
     { s: 'Oberst Koval', t: 'Der Gegner hat genug von Panzern verloren. Jetzt greift er die Städte an – mit Schwärmen von Shahed-Drohnen, Kalibr-Marschflugkörpern und Kinschal-Hyperschallraketen. Die Kinschal galt als „nicht abfangbar".' },
-    { s: 'Major Iryna Bondar (Patriot-Batterie)', t: 'Wir haben eine Patriot-Batterie. Zwei Starter, ein Radar. Jeder PAC-3-Flugkörper zählt. Für die Kinschal brauchen wir bis zu drei Abfangraketen – verschwendet sie nicht an Drohnen.' },
+    { s: 'Major Iryna Bondar (Patriot-Batterie)', t: 'Wir haben eine Patriot-Batterie. Zwei Starter, ein Radar. Jeder PAC-3-Flugkörper zählt. Für die Kinschal brauchen wir bis zu drei Abfangraketen – verschwendet sie nicht an Drohnen. Ohne Radar sind die Starter blind – fällt es aus, ist die Nacht verloren.' },
     { s: 'Sova', t: 'Die Shahed übernehmen Gepard, IRIS-T und unsere mobilen Feuergruppen. Und Vorsicht: Eine Sabotagegruppe könnte versuchen, das Patriot-Radar am Boden auszuschalten.' },
     { s: 'Sova', t: 'Rechnen Sie nicht mit nur einer Gruppe: Ihre Orlan zeichnet unsere Stellungen auf, danach kommen Lancet-Drohnen auf die Starter – und aus dem Süden könnte ein zweiter Trupp mit Panzerabwehr anrücken. Der Versorgungs-Lkw füllt die Starter nach; stellen Sie ihn nahe an die Batterie.' },
   ],
@@ -43,11 +43,11 @@ export default {
   setup(g) {
     this.markers = [];
     this.drg = null; this.drgSeen = false;
-    g.spawn('powerplant', 'UA', PLANT[0], PLANT[1], { tags: ['protect', 'plant'], name: 'Wärmekraftwerk', hpMul: 1.5 });
+    g.spawn('powerplant', 'UA', PLANT[0], PLANT[1], { tags: ['protect', 'plant'], name: 'Wärmekraftwerk', hpMul: rank(g) === 0 ? 2.2 : 1.5 });
     g.spawn('substation', 'UA', SUB[0], SUB[1], { tags: ['protect', 'sub'] });
     g.spawn('patriot', 'UA', BATT[0] - 8, BATT[1] - 2, { heading: Math.PI, tags: ['patriot'] });
     g.spawn('patriot', 'UA', BATT[0] + 8, BATT[1] - 2, { heading: Math.PI, tags: ['patriot'] });
-    g.spawn('patriot_radar', 'UA', BATT[0], BATT[1] + 9, { heading: Math.PI, tags: ['protect', 'radar'] });
+    g.spawn('patriot_radar', 'UA', BATT[0], BATT[1] + 9, { heading: Math.PI, tags: ['protect', 'radar'], hpMul: rank(g) === 0 ? 3 : 1 }); // V7-R2: Leicht – Radar/Kraftwerk robuster (der Radarverlust ist jetzt eine Niederlage)
     g.spawn('irist', 'UA', -24, -8, { heading: Math.PI });
     g.spawn('irist', 'UA', 44, -6, { heading: Math.PI });
     g.spawn('gepard', 'UA', 46, -34, { heading: Math.PI * 0.75 });
@@ -60,7 +60,7 @@ export default {
       fpvStrikes(g, { from: [112, -118], interval: 85, count: 1, type: 'lancet', zone: { x: 10, z: 10, r: 90 }, first: 140 });
     }
     // Belohnung: Sabotagegruppe vernichtet → zwei weitere mobile Feuergruppen aus der Stadt
-    reinforceOnObjective(g, { trigger: () => this.drgSeen && !g.units.some((u) => u.alive && u.tags.has('drg')), units: [['pickup', 2]], at: [-62, 125], to: [-20, 40], msg: 'Sabotagegruppe vernichtet – zwei weitere mobile Feuergruppen rücken aus der Stadt nach.' });
+    reinforceOnObjective(g, { trigger: () => this.drgSeen && !g.units.some((u) => u.alive && u.tags.has('drg')), units: [['pickup', 2]], at: [-62, 116], to: [-20, 40], msg: 'Sabotagegruppe vernichtet – zwei weitere mobile Feuergruppen rücken aus der Stadt nach.' });
 
     g.addObjective('plant', 'Wärmekraftwerk schützen');
     g.addObjective('radar', 'Patriot-Radar einsatzbereit halten');
@@ -75,7 +75,10 @@ export default {
       if (this.kinzhalShot >= 4) g.setObjective('kinzhal', 'done');
     };
     g.setCountdown(360, 'Morgengrauen in', () => {
+      if (g.objState('radar') === 'failed') { g.lose('Das Patriot-Radar ging verloren – die Nacht war nicht zu halten.'); return; }
       g.setObjective('dawn', 'done');
+      if (g.objState('radar') === 'open') g.setObjective('radar', 'done');
+      if (g.objState('plant') === 'open') g.setObjective('plant', 'done');
       if (g.objState('sub') === 'open') g.setObjective('sub', 'done');
       g.win('Die Nacht ist vorbei. Das Kraftwerk liefert weiter Strom – und die „unbesiegbare" Kinschal ist vom Himmel geholt worden.');
     });
@@ -99,7 +102,7 @@ export default {
         const tg = targets[i % targets.length];
         const tu = g.byTag(tg)[0];
         const t = tu ? [tu.pos.x, tu.pos.z] : PLANT;
-        g.launchCruise(125, -60 + g.rng() * 120, t[0], t[1], { speed: 38, dmg: 1400 });
+        g.launchCruise(125, -60 + g.rng() * 120, t[0], t[1], { speed: 38, dmg: rank(g) === 0 ? 450 : 1400 }); // V7-R2: Leicht – schwächere Gefechtsköpfe
       });
       g.alert(`⚠ ${n} Kalibr-Marschflugkörper aus Osten!`, 3);
     };
@@ -138,7 +141,8 @@ export default {
   },
   onKill(g, u) {
     if (u.tags.has('plant')) { g.setObjective('plant', 'failed'); g.lose('Das Wärmekraftwerk wurde zerstört. Die Stadt liegt im Dunkeln.'); }
-    if (u.tags.has('radar')) { g.setObjective('radar', 'failed'); g.say('Bondar', 'Radar verloren! Die Patriot-Starter sind blind!', 5); }
+    // V7-R2: Pflichtziel Radar – ohne Radar sind die Patriot-Starter blind und die Kinschal nicht mehr abzufangen: Niederlage (wie beim Kraftwerk)
+    if (u.tags.has('radar')) { g.setObjective('radar', 'failed'); g.say('Bondar', 'Radar verloren! Die Patriot-Starter sind blind!', 5); g.lose('Das Patriot-Radar wurde zerstört. Ohne Radar sind die Starter blind – die Kinschal schlagen ungehindert ein.'); }
     if (u.tags.has('sub')) g.setObjective('sub', 'failed');
   },
   update(g) {},
