@@ -692,16 +692,17 @@ export class Logistics {
         const mk = m.type.build.mineKind || m.type.mineKind; // 'at' Panzermine (Infanterie zu leicht) · 'ap' Schützenmine
         if (mk === 'at' && !veh) continue;
         u.mineCd = g.time + 2.2;
+        const victimSide = u.side; // V7-P1: vor dem Schaden merken – steigt die Besatzung aus, ist u.side danach 'N'
         g.effects.explosion(u.pos.x, u.pos.y + 0.3, u.pos.z, veh ? 0.9 : 0.5, { crater: false });
         const dmg = (veh ? LOGI.mineDmg.veh : LOGI.mineDmg.inf) * (mk === 'ap' && veh ? 0.25 : mk === 'at' ? 1.4 : 1);
         g.applyDamage(u, dmg, MINE_W, { pos: m.pos, alive: false, side: m.side, owner: m.owner }, { topAttack: true });
         if (veh && u.alive && mk !== 'ap' && !u.immobilized && srandom() < 0.5 * (1 - (u.type.iedResist || 0))) { u.immobilized = true; u.selfFixT = 0; g.alertTo(u.owner, `⚠ ${u.name}: Mine – Kette zerstört`, 3); }
         m.mines -= 1;
-        m.seenBy[u.side] = true; // Opfer-Team kennt das Minenfeld jetzt
+        m.seenBy[victimSide] = true; // Opfer-Team kennt das Minenfeld jetzt
         this.stats.mines++;
         g.emit('mineTriggered', m, u);
         g.sayTo(m.side, 'Pionier', 'Minenfeld hat ausgelöst!', 2);
-        g.alertTo(u.side, '⚠ Minenfeld!', 2.5);
+        g.alertTo(victimSide, '⚠ Minenfeld!', 2.5);
         if (m.mines <= 0.0001) { this.removeBuilding(m); break; }
       }
     }

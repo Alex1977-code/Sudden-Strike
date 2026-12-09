@@ -6,6 +6,8 @@
 // V3-M2: Walzbare Hindernisse (terrain.gCrush: Heckenzellen) sind für schwere Fahrzeuge (type.crush) passierbar mit Kosten:
 //   find(…, vehicle = 'heavy') plant über einen eigenen Pathfinder (eigenes Abstandsfeld, Hecken kein hartes Hindernis,
 //   Hecke +4, Baum/Wald +0,6). Der Grundflächentest (unit.js footPen) nutzt hardBlockHeavy().
+// V7-P1: Verdeckte Minenfelder sperren das gemeinsame Raster nicht mehr (sonst verrät der Umweg der eigenen Einheiten unentdeckte
+//   gegnerische Minen). Stattdessen je Team ein Zusatzraster (MineNav unten, terrain.gMine[team]); find(…, team) blendet es ein.
 import { Pathfinder } from '../engine/pathfinding.js';
 
 export const BLOCK_TRAP = 4;
@@ -40,19 +42,97 @@ export class GamePathfinder extends Pathfinder {
     const t = this.t;
     if (mode === 'water') return t.gDeepWater[k] === 1 && t.gBlocked[k] !== 2;
     const b = t.gBlocked[k];
-    return t.gWater[k] === 0 && (b === 0 || (b === BLOCK_TRAP && !veh) || (b === BLOCK_WIRE && veh));
+    if (t.gWater[k] !== 0 || !(b === 0 || (b === BLOCK_TRAP && !veh) || (b === BLOCK_WIRE && veh))) return false;
+    const mz = this._mz; // V7-P1: bekannte Minenfelder des suchenden Teams (nur während find)
+    return !mz || mz[k] < (veh ? 1 : 2);
   }
   hardBlock(k) {
     if (this.heavyMode && this.t.gCrush[k] && this.t.gBlocked[k] === 0) return false;
     return this.t.gBlocked[k] === BLOCK_TRAP || super.hardBlock(k);
   }
-  find(sx, sz, ex, ez, mode = 'ground', vehicle = false, radius) {
+  // team (V7-P1, optional): Minenfelder meiden, die dieses Team kennt (ohne team: Minen spielen keine Rolle)
+  find(sx, sz, ex, ez, mode = 'ground', vehicle = false, radius, team) {
     if (vehicle === 'heavy' && mode === 'ground' && !this.heavyMode) {
       if (!this.heavy) this.heavy = new GamePathfinder(this.t, true);
-      return this.heavy.find(sx, sz, ex, ez, mode, true, radius);
+      return this.heavy.find(sx, sz, ex, ez, mode, true, radius, team);
     }
-    const prev = this._veh;
+    const prev = this._veh, prevM = this._mz;
     this._veh = !!vehicle;
-    try { return super.find(sx, sz, ex, ez, mode, vehicle, radius); } finally { this._veh = prev; }
+    this._mz = mode === 'ground' && team ? this.t.gMine?.[team] || null : null;
+    try { return super.find(sx, sz, ex, ez, mode, vehicle, radius); } finally { this._veh = prev; this._mz = prevM; }
+  }
+}
+
+// V7-P1: Minenfelder in der Wegfindung je Team.
+// Betrifft Minen-Bauwerke (type.build.mines), die eine Mission ohne noBlock setzt (missionkit.minefield, fort('ww2_mines_at') …);
+// früher sperrten sie per blockCircle das gemeinsame Raster für alle – auch für den Gegner, der sie noch gar nicht kannte.
+// Gelegte/gebaute Minen der Spieler (noBlock) bleiben wie bisher ohne Wirkung auf die Wegfindung.
+// Je Team ein Uint8-Raster terrain.gMine[team] (erst angelegt, wenn es solche Minen gibt; kein Abstandsfeld, keine Kopie des Rasters):
+//   0 frei · 1 für Fahrzeuge gesperrt (Zellmitte näher als Auslöseradius + 3,5 m bei Panzerminen: geglättete Wegstücke schneiden
+//   Zellen bis 1,4 m neben der Mitte, dazu Lenkabweichung und Gedränge – früher hielten Sperre + Abstandsfeld Fahrzeuge ähnlich weit
+//   weg; bei Schützenminen, die Fahrzeugen nur ein Viertel schaden, + 1 m) · 2 für alle gesperrt (Zellmitte ≤ max(2, 0,8·Radius),
+//   wie die frühere Sperre). Ein Team kennt ein Minenfeld, wenn es seins ist oder seenBy[team] gilt (Aufklärung durch Pioniere/Aufklärer
+//   in logistics.detectMines, Auslösung in logistics.mineTick, Missionsskript). Unentdeckte gegnerische Minen werden also durchfahren
+//   und lösen aus; danach meidet das Opfer-Team das Feld (Einheiten mit Weg hindurch planen neu, game.onObstacleAdded mit team).
+// sync() läuft in jedem Simulationsschritt (game.stepSim, deterministisch aus dem Spielzustand); geändert wird nur bei Wechseln.
+const MINE_TEAMS = ['UA', 'RU'];
+const CELL = 2; // Rasterweite (terrain.js CELL)
+const mineRadii = (m) => {
+  const ri = Math.max(2, m.radius * 0.8), ap = (m.type.build?.mineKind || m.type.mineKind) === 'ap';
+  return [ri, Math.max(ri, m.radius * 0.9 + (ap ? 1 : 3.5))];
+};
+export class MineNav {
+  constructor(g) { this.g = g; this.list = []; }
+  add(m) { m._mnav = 0; this.list.push(m); this._set(m, this.known(m)); }
+  remove(m) {
+    const i = this.list.indexOf(m);
+    if (i < 0) return;
+    this.list.splice(i, 1);
+    this._set(m, 0);
+  }
+  known(m) {
+    if (!m.alive) return 0;
+    let b = 0;
+    for (let q = 0; q < MINE_TEAMS.length; q++) if (m.side === MINE_TEAMS[q] || m.seenBy?.[MINE_TEAMS[q]]) b |= 1 << q;
+    return b;
+  }
+  sync() {
+    const L = this.list;
+    for (let i = 0; i < L.length; i++) { const m = L[i], b = this.known(m); if (b !== m._mnav) this._set(m, b); }
+  }
+  _set(m, b) {
+    const old = m._mnav | 0;
+    if (old === b) return;
+    m._mnav = b;
+    for (let q = 0; q < MINE_TEAMS.length; q++) {
+      const bit = 1 << q;
+      if ((old & bit) === (b & bit)) continue;
+      this._paint(MINE_TEAMS[q], bit, m);
+      if (b & bit) this.g.onObstacleAdded?.(m.pos.x, m.pos.z, mineRadii(m)[1], false, MINE_TEAMS[q]);
+    }
+  }
+  // Zellen im Einflusskreis von m für ein Team neu bestimmen (Maximum über alle bekannten Minenfelder dieses Teams)
+  _paint(team, bit, m) {
+    const T = this.g.terrain, gw = T.gw, G = T.gMine || (T.gMine = {});
+    const A = G[team] || (G[team] = new Uint8Array(gw * gw));
+    const R = mineRadii(m)[1], near = [];
+    for (const o of this.list) {
+      if (!(o._mnav & bit)) continue;
+      const [ri, rv] = mineRadii(o);
+      if (Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) < R + rv) near.push(o.pos.x, o.pos.z, ri, rv);
+    }
+    const [ci, cj] = T.cellOf(m.pos.x, m.pos.z), cr = Math.ceil(R / CELL) + 1;
+    for (let j = cj - cr; j <= cj + cr; j++) for (let i = ci - cr; i <= ci + cr; i++) {
+      if (i < 0 || j < 0 || i >= gw || j >= gw) continue;
+      const [cx, cz] = T.cellCenter(i, j);
+      if (Math.hypot(cx - m.pos.x, cz - m.pos.z) >= R) continue; // nur hier wirkt m
+      let lv = 0;
+      for (let q = 0; q < near.length; q += 4) {
+        const d = Math.hypot(cx - near[q], cz - near[q + 1]);
+        if (d <= near[q + 2]) { lv = 2; break; }
+        if (d < near[q + 3]) lv = 1;
+      }
+      A[j * gw + i] = lv;
+    }
   }
 }

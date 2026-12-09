@@ -624,8 +624,8 @@ export class Terrain {
       if (i < 0 || j < 0 || i >= this.gw || j >= this.gw) continue;
       const [cx, cz] = this.cellCenter(i, j);
       const k = j * this.gw + i;
-      if (Math.hypot(cx - x, cz - z) <= r) { this.gBlocked[k] = v; this.gHard[k] = v ? 1 : 0; }
-      else if (v && Math.hypot(Math.max(0, Math.abs(cx - x) - H), Math.max(0, Math.abs(cz - z) - H)) < r - 0.05) this.gHard[k] = 1;
+      if (Math.hypot(cx - x, cz - z) <= r) { this.gBlocked[k] = v; this.gHard[k] = v ? 1 : 0; this._under(k, v, v ? 1 : 0); }
+      else if (v && Math.hypot(Math.max(0, Math.abs(cx - x) - H), Math.max(0, Math.abs(cz - z) - H)) < r - 0.05) { this.gHard[k] = 1; this._under(k, -1, 1); }
     }
   }
   blockRect(x, z, w, d, rot, v = 1) {
@@ -640,9 +640,55 @@ export class Terrain {
       const dx = cx - x, dz = cz - z;
       const lx = dx * c - dz * s, lz = dx * s + dz * c;
       const k = j * this.gw + i;
-      if (Math.abs(lx) <= w / 2 + 0.6 && Math.abs(lz) <= d / 2 + 0.6) { this.gBlocked[k] = v; this.gHard[k] = v ? 1 : 0; }
-      else if (v && Math.abs(dx) < ex + H - E && Math.abs(dz) < ez + H - E && Math.abs(lx) < w / 2 + H * (ac + as) - E && Math.abs(lz) < d / 2 + H * (ac + as) - E) this.gHard[k] = 1;
+      if (Math.abs(lx) <= w / 2 + 0.6 && Math.abs(lz) <= d / 2 + 0.6) { this.gBlocked[k] = v; this.gHard[k] = v ? 1 : 0; this._under(k, v, v ? 1 : 0); }
+      else if (v && Math.abs(dx) < ex + H - E && Math.abs(dz) < ez + H - E && Math.abs(lx) < w / 2 + H * (ac + as) - E && Math.abs(lz) < d / 2 + H * (ac + as) - E) { this.gHard[k] = 1; this._under(k, -1, 1); }
     }
+  }
+  // V7-P1: Bauwerks-Sperren mit Freigabe. stampStruct sperrt wie blockCircle(x, z, r, 1), zählt aber je Zelle die lebenden
+  // Bauwerke (sCntB: Zellmitte im Kreis → gBlocked/gHard, sCntH: nur Rand → gHard) und merkt sich beim ersten Bauwerk den Zellwert
+  // darunter (sPrevB/sPrevH: Hang, Haus, Wrack …; spätere blockRect/blockCircle-Sperren auf belegten Zellen pflegt _under nach).
+  // releaseStruct (Bauwerk zerstört/geräumt/entfernt) zählt herunter und stellt erst dann, wenn kein anderes Bauwerk die Zelle mehr
+  // sperrt, den Wert darunter wieder her – Hänge, Häuser, Wracks und Nachbarbauwerke bleiben gesperrt, Wasser (gWater) bleibt unberührt.
+  // Rückgabe true: unter dem Bauwerk lagen Panzersperren-/Drahtzellen (4/5) → Aufrufer trägt sie neu ein (logistics.rebuildTraps).
+  stampStruct(x, z, r) { this._structCells(x, z, r, 1); return { x, z, r }; }
+  releaseStruct(s) { return s ? this._structCells(s.x, s.z, s.r, -1) : false; }
+  _under(k, b, h) { // Sperre ohne Freigabe auf einer von Bauwerken belegten Zelle: Wert darunter nachführen
+    const C = this.sCntB;
+    if (!C || !(C[k] | this.sCntH[k])) return;
+    if (b >= 0) this.sPrevB[k] = b;
+    this.sPrevH[k] = h;
+  }
+  _structCells(x, z, r, d) {
+    const gw = this.gw;
+    if (!this.sCntB) { const n = gw * gw; this.sCntB = new Uint8Array(n); this.sCntH = new Uint8Array(n); this.sPrevB = new Uint8Array(n); this.sPrevH = new Uint8Array(n); }
+    const CB = this.sCntB, CH = this.sCntH, PB = this.sPrevB, PH = this.sPrevH, B = this.gBlocked, HB = this.gHard;
+    const [ci, cj] = this.cellOf(x, z);
+    const cr = Math.ceil(r / CELL) + 1, H = CELL / 2;
+    let traps = false;
+    for (let j = cj - cr; j <= cj + cr; j++) for (let i = ci - cr; i <= ci + cr; i++) {
+      if (i < 0 || j < 0 || i >= gw || j >= gw) continue;
+      const [cx, cz] = this.cellCenter(i, j);
+      const inC = Math.hypot(cx - x, cz - z) <= r; // gleiche Zellwahl wie blockCircle
+      if (!inC && !(Math.hypot(Math.max(0, Math.abs(cx - x) - H), Math.max(0, Math.abs(cz - z) - H)) < r - 0.05)) continue;
+      const k = j * gw + i, C = inC ? CB : CH;
+      if (d > 0) {
+        if (!(CB[k] | CH[k])) { PB[k] = B[k]; PH[k] = HB[k]; }
+        if (C[k] < 255) C[k]++;
+        HB[k] = 1;
+        if (inC) B[k] = 1;
+        continue;
+      }
+      if (!C[k]) continue;
+      C[k]--;
+      if (CB[k]) continue; // ein anderes Bauwerk sperrt die Zelle noch ganz
+      if (B[k] === 1) { // (anderer Wert: inzwischen von anderer Stelle überschrieben, z. B. Wrack 3 – bleibt)
+        let p = PB[k];
+        if (p === 4 || p === 5) { p = 0; traps = true; }
+        B[k] = p;
+      }
+      if (!CH[k]) HB[k] = B[k] === 2 || B[k] === 3 ? 1 : PH[k];
+    }
+    return traps;
   }
 
   // ---------- Objekte verteilen ----------

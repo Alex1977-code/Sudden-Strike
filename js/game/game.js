@@ -53,7 +53,7 @@
 import * as THREE from 'three';
 import { Terrain, CELL } from '../engine/terrain.js';
 import { FogOfWar, fowUniforms } from '../engine/fow.js';
-import { GamePathfinder } from './gamepath.js';
+import { GamePathfinder, MineNav } from './gamepath.js';
 import { Logistics } from './logistics.js';
 import { Vision, VIS } from './vision.js';
 import { Garrison, GAR } from './garrison.js';
@@ -195,6 +195,7 @@ export class Game {
     fowUniforms.uFowSize.value = this.terrain.size;
     fowUniforms.uFowEnabled.value = this.fow.enabled ? 1 : 0;
     this.pathfinder = new GamePathfinder(this.terrain);
+    this.mineNav = new MineNav(this); // V7-P1: Minenfelder je Team in der Wegfindung
     this.world = new THREE.Group();
     this.world.add(this.terrain.buildMesh());
     setFortTerrain(this.terrain); // V5-T7b: Erdanschüttung der Betonwerke in Geländefarbe auslaufen lassen (nur Optik)
@@ -305,7 +306,8 @@ export class Game {
     const t = u.type;
     if (t.structure) {
       if (typeKey === 'house') this.terrain.blockRect(x, z, opts.house.w, opts.house.d, opts.house.rot);
-      else if (!t.bridge && !opts.noBlock) this.terrain.blockCircle(x, z, Math.max(2, u.radius * 0.8));
+      else if (t.build?.mines && !opts.noBlock) this.mineNav?.add(u); // V7-P1: Minen sperren nur für Teams, die sie kennen (gamepath.js MineNav)
+      else if (!t.bridge && !opts.noBlock) u._navStamp = this.terrain.stampStruct(x, z, Math.max(2, u.radius * 0.8)); // V7-P1: beim Entfernen freigegeben
       if (opts.y !== undefined) { u.pos.y = opts.y; u.root.position.y = opts.y; u.root.updateMatrix(); }
       if (opts.rot !== undefined) { u.heading = opts.rot; u.root.rotation.y = opts.rot; u.root.updateMatrix(); }
     }
@@ -349,6 +351,9 @@ export class Game {
     if (s >= 0) { this.selected.splice(s, 1); this.emit('selection'); }
     if (u.ring) { this.scene.remove(u.ring); u.ring = null; }
     if (u.detonated) this.scene.remove(u.root);
+    // V7-P1: Rasterzellen des Bauwerks freigeben (nur Zellen ohne andere Sperre) bzw. Minenfeld aus der Wegfindung nehmen
+    if (u._navStamp) { const s = u._navStamp; u._navStamp = null; if (this.terrain.releaseStruct(s) && !(u.type.build?.blocks || u.type.build?.blocksInfantry)) this.logi?.rebuildTraps(); }
+    if (u._mnav !== undefined) this.mineNav?.remove(u);
     if (u.type.build) this.logi?.onBuildingGone(u);
     if (u.garrison || u.occupants) this.gar?.onRemove(u);
     if (u.cargo?.length || u.towing || u.towedBy) this.trans?.onRemove(u);
@@ -470,10 +475,12 @@ export class Game {
     }
   }
   // Neues Hindernis (Wrack): Einheiten, deren Weg hindurchführt, planen neu
-  onObstacleAdded(x, z, r, vehOnly = false) {
+  // team (V7-P1): nur Einheiten dieses Teams (Minenfeld wurde diesem Team bekannt)
+  onObstacleAdded(x, z, r, vehOnly = false, team = null) {
     for (const u of this.units) {
       if (!u.alive || u.type.air || u.type.naval || u.type.structure || !u.path || !u.path.length) continue;
       if (vehOnly && !u.type.vehicle) continue; // Panzersperren sperren nur Fahrzeuge
+      if (team && u.side !== team) continue;
       let hit = false, px = u.pos.x, pz = u.pos.z;
       for (const [wx, wz] of u.path) {
         // Abstand Hindernis zur Wegstrecke
@@ -484,7 +491,7 @@ export class Game {
       }
       if (!hit) continue;
       const end = u.path[u.path.length - 1];
-      u.path = this.pathfinder.find(u.pos.x, u.pos.z, end[0], end[1], 'ground', u.type.vehicle);
+      u.path = this.pathfinder.find(u.pos.x, u.pos.z, end[0], end[1], 'ground', u.type.vehicle, undefined, u.side);
     }
   }
   nearHouse(x, z) {
@@ -1014,6 +1021,7 @@ export class Game {
     this.missiles = this.missiles.filter((m) => !m.dead);
     if (this.trackedMissile?.dead) this.trackedMissile = null;
     this.updateVision(dt);
+    this.mineNav?.sync(); // V7-P1: neu bekannte/geräumte Minenfelder in die Wegfindung je Team übernehmen
     this.fow.upload(dt); // nur die Textur des lokalen Teams
     // Countdown
     if (this.countdown) {

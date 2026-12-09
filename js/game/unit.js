@@ -254,7 +254,9 @@ export class Unit {
   computePath(x, z) {
     if (this.type.air) { this.path = [[x, z]]; return; }
     const mode = this.type.naval ? 'water' : 'ground';
-    this.path = this.game.pathfinder.find(this.pos.x, this.pos.z, x, z, mode, this.type.crush ? 'heavy' : this.type.vehicle, this.radius); // V3-M2: 'heavy' = walzt Hecken
+    // V7-P1: bekannte Minenfelder des eigenen Teams meiden (Pioniere mit Räumauftrag gehen hinein)
+    const team = this.job?.type === 'clear' ? null : this.side;
+    this.path = this.game.pathfinder.find(this.pos.x, this.pos.z, x, z, mode, this.type.crush ? 'heavy' : this.type.vehicle, this.radius, team); // V3-M2: 'heavy' = walzt Hecken
   }
 
   // ---------------- Kampf ----------------
