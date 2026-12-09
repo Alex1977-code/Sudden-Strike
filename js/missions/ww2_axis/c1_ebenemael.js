@@ -56,8 +56,9 @@ export default placeMission(PLACE, {
   setup(g) {
     this.t0 = g.time; this.lost = 0; this.phase = 'assault'; this.relief = false;
     // Besatzung: Kampfstände (Beton, eingegraben – V5-EMAEL), MG-Nester, Flak, Infanterie in kleinen Gruppen
-    const easy = g.diff?.id === 'easy'; // Leicht: bisherige Besatzung, nur Brücken/Draht/Minen neu
-    const casHp = byDiff(g, { easy: 1000, normal: 1400, hard: 1800 }); // V7-L5: stärkerer Beton (Hohlladungen brauchen mehr Treffer)
+    const easy = g.diff?.id === 'easy';
+    const normalLight = g.diff?.id === 'normal'; // V7-R3: Normal ohne die vier zusätzlichen Zugangs-MG-Nester (Hard behält sie) // Leicht: bisherige Besatzung, nur Brücken/Draht/Minen neu
+    const casHp = byDiff(g, { easy: 1000, normal: 1150, hard: 1800 }); // V7-L5: stärkerer Beton (Hohlladungen brauchen mehr Treffer); V7-R3: Normal weniger
     for (const [name, x, z, kind, heading] of CAS) {
       const u = fort(g, kind, 'RU', x, z, { heading, tags: name === 'Kuppel 120' ? ['cas', 'kup'] : ['cas'], name });
       if (u) { u.hp = u.maxHp = casHp; }
@@ -65,7 +66,7 @@ export default placeMission(PLACE, {
     fort(g, 'ww2_mgnest', 'RU', -70, 10, { heading: -Math.PI / 2 });
     fort(g, 'ww2_mgnest', 'RU', 10, 30, { heading: 0 });
     fort(g, 'ww2_foxhole', 'RU', -50, -40, {});
-    g.spawn('ww2_bofors_uk', 'RU', 40, -30, { ai: { mode: 'hold' } });
+    if (!normalLight) g.spawn('ww2_bofors_uk', 'RU', 40, -30, { ai: { mode: 'hold' } }); // V7-R3: Normal ohne die Plateau-Flak (sie mähte die Pioniere im Anmarsch nieder)
     g.spawn('ww2_bofors_uk', 'RU', -75, 70, { ai: { mode: 'hold' } });
     // V7-L5: Besatzung nutzt Deckung (Gräben, MG-Nester an den Kampfständen), Flanken-MG im Hinterhalt, Draht und Schützenminen
     // vor den Zugängen zu den Kampfständen (Pioniere räumen sie – oder sie kosten Männer)
@@ -76,7 +77,7 @@ export default placeMission(PLACE, {
     if (!easy) ambush(g, { x: -78, z: -24, units: [[uk.lmg, 2]], range: 34, face: [-20, -40] });                // Bren-Teams in der Westflanke der Landefläche
     if (!easy) ambush(g, { x: 52, z: 40, units: [[uk.lmg, 1], [uk.rifle, 2]], range: 32, face: [10, 45] });      // Südostflanke
     if (!easy) ambush(g, { x: -30, z: 150, units: [['ww2_6pdr', 1]], range: 50, face: [-40, 100] });           // Pak am Südeingang (Visé) gegen Fahrzeuge/Gerät
-    if (!easy) {
+    if (!easy && !normalLight) {
       fort(g, 'ww2_mgnest', 'RU', -34, -142, { heading: Math.PI }); fort(g, 'ww2_mgnest', 'RU', 24, -100, { heading: Math.PI });
       fort(g, 'ww2_mgnest', 'RU', -30, 112, { heading: 0 }); fort(g, 'ww2_mgnest', 'RU', 28, 100, { heading: 0 });
     }
@@ -128,6 +129,13 @@ export default placeMission(PLACE, {
       const p = g.players.find((q) => q.team === 'UA');
       g.say('Hofer', 'Ju 52 über uns – die Verstärkung springt! Sammelt die Männer am Nordrand des Plateaus.', 5);
       g.support?.paraDrop(p, PARA[0], PARA[1], { unit: de.fj, model: 'ju52', n: 6, noFlak: true, tags: ['trupp', 'para'], onUnit: () => { this.paraLanded++; } });
+    });
+    // V7-R3: Normal – zusätzlich springen vier Pioniere mit (die Hohlladungen reichen sonst nicht für sechs Kampfstände)
+    if (normalLight) g.later(first + 100, () => {
+      if (g.ended) return;
+      const p = g.players.find((q) => q.team === 'UA');
+      g.say('Hofer', 'Auch vier Pioniere springen mit – sie bringen Ladungen für die Kampfstände.', 5);
+      g.support?.paraDrop(p, PARA[0] + 10, PARA[1], { unit: de.engineer, model: 'ju52', n: 4, noFlak: true, tags: ['trupp', 'para'], onUnit: () => { this.paraLanded++; } });
     });
     g.later(70, () => g.say('Hofer', 'Maastricht 1 und 2 decken die Brücken im Norden, Visé 1 und 2 im Süden. Die Kuppel 120 ist der große Doppelturm in der Mitte.', 6));
     // Gegenangriffe der Besatzung und der Reserve im Dorf (V7-L5: Reserve sammelt sich und stößt nach Feuervorbereitung vor;
